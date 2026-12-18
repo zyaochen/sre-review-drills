@@ -1,0 +1,111 @@
+{
+  "type": "state_machine",
+  "title": "消费超时叠加 Eager 重平衡会把全组有效占空比压跌至 28%",
+  "subtitle": "演练 3：Kafka 消费组（96 分区 / 48 Pod）在慢下游与滚发期陷入全局 STW 死循环及破环状态机",
+  "width": 1120,
+  "row_height": 165,
+  "states": [
+    {
+      "id": "steady",
+      "label": "稳态消费",
+      "sub": "48 Pod / 96 分区\n24k/s (70% 水位)",
+      "row": 0,
+      "col": 0,
+      "tone": "green",
+      "icon": "server"
+    },
+    {
+      "id": "slow_poll",
+      "label": "批次超限",
+      "sub": "1,000 条 × 75ms = 75s\n破 60s poll 上限",
+      "row": 0,
+      "col": 1,
+      "tone": "amber",
+      "icon": "clock"
+    },
+    {
+      "id": "stw_storm",
+      "label": "Eager STW 风暴",
+      "sub": "25s 一轮 / 冻结 18s\n占空比 28% (9.6k/s)",
+      "row": 0,
+      "col": 2,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "lag_trap",
+      "label": "积压与重复消费",
+      "sub": "CommitFailed 丢位点\n10m 积压 864 万条",
+      "row": 1,
+      "col": 2,
+      "tone": "red",
+      "icon": "bolt"
+    },
+    {
+      "id": "coop_safe",
+      "label": "静态 + 协作稳态",
+      "sub": "50 条批 / 300s 上限\n97.92% 分区零中断",
+      "row": 1,
+      "col": 0,
+      "tone": "teal",
+      "icon": "crown"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "steady",
+      "to": "slow_poll",
+      "label": "下游锁慢至 75ms",
+      "tone": "amber",
+      "curve": -16
+    },
+    {
+      "from": "slow_poll",
+      "to": "stw_storm",
+      "label": "协调器踢出成员",
+      "tone": "red",
+      "curve": -16
+    },
+    {
+      "from": "stw_storm",
+      "to": "stw_storm",
+      "label": "成员错峰超时反复重平衡",
+      "tone": "red"
+    },
+    {
+      "from": "stw_storm",
+      "to": "lag_trap",
+      "label": "净积压 +14.4k/s",
+      "tone": "red",
+      "curve": 24
+    },
+    {
+      "from": "lag_trap",
+      "to": "slow_poll",
+      "label": "拉满 1,000 条大包加重超时",
+      "tone": "amber",
+      "style": "dashed",
+      "curve": 28
+    },
+    {
+      "from": "lag_trap",
+      "to": "coop_safe",
+      "label": "切 Cooperative + 缩批 50",
+      "tone": "teal",
+      "curve": 18
+    },
+    {
+      "from": "coop_safe",
+      "to": "steady",
+      "label": "10.3k/s 净速率 14m 追平",
+      "tone": "green",
+      "curve": -18
+    }
+  ],
+  "guards": [
+    "启用 KIP-345 静态成员（group.instance.id）且 session.timeout.ms(45s) > Pod 重启耗时(20s)，滚动发布零重平衡",
+    "切换 KIP-429 CooperativeStickyAssignor（或 KIP-848 协议），单 Pod 宕机仅迁移 2/96 分区（2.08% 影响面）",
+    "严格满足 max.poll.records(50) × 最坏单条耗时(75ms) = 3.75s << max.poll.interval.ms(300s)，保留 80 倍余量"
+  ],
+  "note": "未开静态成员时，48 Pod 滚动发布可触发 48 次 Eager 重平衡（冻结 14.4 分钟，积压 2,073.6 万条）；开启后瞬态积压降至 1 万条。"
+}

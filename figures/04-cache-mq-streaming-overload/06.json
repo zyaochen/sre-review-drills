@@ -1,0 +1,79 @@
+{
+  "type": "log_tape",
+  "title": "反压下对齐检查点因屏障排队超 327 秒失败，非对齐仅作止血而非根治",
+  "subtitle": "演练 5：Flink 64 并发流作业（320k/s）在下游反压与 RocksDB 写放大下的屏障行为对比",
+  "width": 1140,
+  "panels": [
+    {
+      "label": "场景 A：Aligned Checkpoint（默认对齐模式 · 反压 + 热分区 600/s）",
+      "callout": "屏障必须跟在 196,608 条在途缓冲数据后排队，热分区对齐耗时 327.68s > 120s 超时，连续 3 小时失败将导致宕机重放 34.56 亿条。",
+      "replicas": [
+        {
+          "label": "普通通道 (3,125/s)",
+          "role": "96 MiB 积压",
+          "icon": "server",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "cmd": "Msg#1..64k", "state": "uncommitted"},
+            {"idx": 2, "cmd": "Msg#65..128k", "state": "uncommitted"},
+            {"idx": 3, "cmd": "Msg#129..196k", "state": "uncommitted"},
+            {"idx": 4, "cmd": "Barrier(62.9s)", "state": "ghost"},
+            {"idx": 5, "cmd": "阻塞等待对齐", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "热键通道 (600/s)",
+          "role": "极慢反压源",
+          "icon": "crash",
+          "tone": "red",
+          "entries": [
+            {"idx": 1, "cmd": "Hot#1..64k", "state": "conflict"},
+            {"idx": 2, "cmd": "Hot#65..128k", "state": "conflict"},
+            {"idx": 3, "cmd": "Hot#129..196k", "state": "conflict"},
+            {"idx": 4, "cmd": "Barrier(327.7s)", "state": "conflict"},
+            {"idx": 5, "cmd": "TIMEOUT 120s", "state": "conflict"}
+          ]
+        }
+      ]
+    },
+    {
+      "label": "场景 B：Unaligned Checkpoint（应急止血 · 屏障越过缓冲立即落盘）",
+      "callout": "屏障跳到队首 <1s 完成对齐，但须把 6.0 GiB 在途缓冲一并写进快照（总量 4.58→10.58 GiB，膨胀 2.31x），5.64s 上传完毕保住位点。",
+      "replicas": [
+        {
+          "label": "越队屏障通道",
+          "role": "缓冲并入快照",
+          "icon": "bolt",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "cmd": "Barrier 越队", "state": "committed"},
+            {"idx": 2, "cmd": "Snap 6.0GiB Buf", "state": "ghost"},
+            {"idx": 3, "cmd": "SST Δ 4.58GiB", "state": "uncommitted"},
+            {"idx": 4, "cmd": "S3 上传 5.64s", "state": "committed"},
+            {"idx": 5, "cmd": "总快照 10.58GiB", "state": "committed"}
+          ]
+        }
+      ]
+    },
+    {
+      "label": "场景 C：根治态（State TTL 控 7 天 + 两阶段打散热键 + RocksDB WA 16→7）",
+      "callout": "补齐 TTL 后 14 天 534 GiB 膨胀归零，追赶物理写从 937.5 MiB/s（187.5% 撞盘）降至 273.4 MiB/s（54.7% NVMe），安全切回 Aligned。",
+      "replicas": [
+        {
+          "label": "RocksDB NVMe 落盘",
+          "role": "500 MiB/s 上限",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "cmd": "逻辑写 19.5M/s", "state": "committed"},
+            {"idx": 2, "cmd": "TTL 消L4层", "state": "committed"},
+            {"idx": 3, "cmd": "WA: 16 -> 7", "state": "committed"},
+            {"idx": 4, "cmd": "2x追赶 273M/s", "state": "committed"},
+            {"idx": 5, "cmd": "零 Write Stall", "state": "committed"}
+          ]
+        }
+      ]
+    }
+  ],
+  "note": "Unaligned 仅适合作为反压下的应急止血手段，长期仍须消除 Sink 瓶颈、热键倾斜与缺失 State TTL 三大病根（spec/calc/04.py）。"
+}

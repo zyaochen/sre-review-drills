@@ -1,0 +1,98 @@
+{
+  "type": "state_machine",
+  "title": "生产 Ops Agent 必须靠控制面硬状态机与全局配额锁死爆炸半径",
+  "subtitle": "演练 5：阻断 Agent 30 s 轮询与 HPA 扩容形成自残共振的四态权限熔断机（200 Pod 集群基线）",
+  "width": 1120,
+  "row_height": 168,
+  "states": [
+    {
+      "id": "l0_triage",
+      "label": "L0 只读定界",
+      "sub": "收集指标/日志/Trace，APF 隔离限流，零写权限",
+      "row": 0,
+      "col": 0,
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "l1_guarded",
+      "label": "L1 单体可逆动作",
+      "sub": "抢占互斥租约，在途上限 <=10 Pod (5%)，速率 <=5/min",
+      "row": 0,
+      "col": 1,
+      "tone": "green",
+      "icon": "bolt"
+    },
+    {
+      "id": "cooldown",
+      "label": "观察冷却与验效",
+      "sub": "静默 180 s 等待 Pod 90 s 预热，核对 SLI 斜率",
+      "row": 1,
+      "col": 1,
+      "tone": "amber",
+      "icon": "clock"
+    },
+    {
+      "id": "breaker_open",
+      "label": "熔断开路 · 人工接管",
+      "sub": "撤销写 Token，锁定所有自动变更并升级值班指挥官",
+      "row": 1,
+      "col": 0,
+      "tone": "red",
+      "icon": "crash"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "l0_triage",
+      "to": "l1_guarded",
+      "label": "证据齐备 + 租约空闲 + 未超预算",
+      "tone": "green",
+      "curve": -22
+    },
+    {
+      "from": "l1_guarded",
+      "to": "cooldown",
+      "label": "执行单次可逆操作并写审计日志",
+      "tone": "amber",
+      "curve": 28
+    },
+    {
+      "from": "cooldown",
+      "to": "l0_triage",
+      "label": "SLI 恢复且 HPA 稳定 -> 释放租约",
+      "tone": "blue",
+      "curve": -28
+    },
+    {
+      "from": "cooldown",
+      "to": "breaker_open",
+      "label": "SLI 恶化 / 连续 2 次无效 / 触碰 PDB",
+      "tone": "red",
+      "curve": 22
+    },
+    {
+      "from": "l1_guarded",
+      "to": "breaker_open",
+      "label": "越权调用 / API 429 / 并发超 10 Pod",
+      "tone": "red",
+      "style": "dashed",
+      "curve": 26
+    },
+    {
+      "from": "breaker_open",
+      "to": "l0_triage",
+      "label": "仅限人工复核后显式复位",
+      "tone": "purple",
+      "style": "dashed",
+      "curve": -28
+    }
+  ],
+  "guards": [
+    "硬约束强制落在 IAM/RBAC、K8s Admission Webhook 与全局令牌桶，绝不依赖 LLM System Prompt 自觉遵守",
+    "全局不可用上限 = 1 - (0.65 / 0.80) = 18.75%（37 Pod）；扣留 10% 给自然故障与发布后，Agent 严守 5%（10 Pod）硬顶",
+    "Agent 与 HPA、Rollout Controller 共享服务级互斥租约：任一业务控制器处于扩缩/发布中，Agent 自动退回 L0 只读",
+    "L2（改配置/切流）必须生成确定性 Diff 并由人类审批签字；L3（删库/改鉴权/改控制面）在权限层永久 Deny"
+  ],
+  "note": "月执行 600 次写操作时，哪怕单步准确率达 99.5%，月度至少误伤一次的概率仍高达 95.06%，防线必须建在爆炸半径而非祈祷零幻觉。"
+}

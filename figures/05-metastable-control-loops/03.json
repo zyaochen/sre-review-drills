@@ -1,0 +1,150 @@
+{
+  "type": "spacetime",
+  "title": "采集与冷启动总滞后超过半个控制周期必然驱动 HPA 锯齿振荡",
+  "subtitle": "演练 2：2x 流量脉冲遇上 210s 控制死区与 1:2 CPU limit，扩出 300 副本后在 30s 短稳窗下反复锯齿震荡",
+  "width": 1140,
+  "lane_height": 102,
+  "nodes": [
+    {
+      "id": "traffic",
+      "label": "入口突发流量",
+      "role": "12k -> 24k RPS",
+      "tone": "amber",
+      "icon": "bolt"
+    },
+    {
+      "id": "metrics",
+      "label": "指标采集链",
+      "role": "scrape+sync 60s",
+      "tone": "purple",
+      "icon": "clock"
+    },
+    {
+      "id": "hpa",
+      "label": "HPA 控制器",
+      "role": "target 60% CPU",
+      "tone": "blue",
+      "icon": "crown"
+    },
+    {
+      "id": "cluster",
+      "label": "节点与 Pod 池",
+      "role": "boot+warm 150s",
+      "tone": "red",
+      "icon": "server"
+    }
+  ],
+  "events": [
+    {
+      "node": "traffic",
+      "t": 0.6,
+      "label": "t=0s: 24k 突刺",
+      "tone": "amber",
+      "pos": "above"
+    },
+    {
+      "node": "metrics",
+      "t": 0.6,
+      "t2": 2.4,
+      "kind": "gc_pause",
+      "label": "60s 采集窗口滞后",
+      "tone": "purple",
+      "pos": "above"
+    },
+    {
+      "node": "cluster",
+      "t": 2.8,
+      "t2": 7.0,
+      "kind": "gc_pause",
+      "label": "90s 建机 + 60s 预热",
+      "tone": "red",
+      "pos": "below"
+    },
+    {
+      "node": "cluster",
+      "t": 7.2,
+      "kind": "commit",
+      "label": "t=210s: 300 Pod 落地",
+      "tone": "red",
+      "pos": "above"
+    },
+    {
+      "node": "traffic",
+      "t": 8.6,
+      "label": "t=480s: 回落 12k",
+      "tone": "green",
+      "pos": "above"
+    },
+    {
+      "node": "hpa",
+      "t": 9.6,
+      "kind": "crash",
+      "label": "30s 稳窗激进猛缩",
+      "tone": "red",
+      "pos": "above"
+    }
+  ],
+  "messages": [
+    {
+      "from": "traffic",
+      "to": "cluster",
+      "t1": 0.8,
+      "t2": 1.6,
+      "label": "100 Pod 撞 20k 墙",
+      "tone": "red",
+      "label_pos": 0.55
+    },
+    {
+      "from": "metrics",
+      "to": "hpa",
+      "t1": 2.5,
+      "t2": 3.0,
+      "label": "上报 180% CPU",
+      "tone": "purple",
+      "label_pos": 0.5
+    },
+    {
+      "from": "hpa",
+      "to": "cluster",
+      "t1": 3.1,
+      "t2": 3.6,
+      "label": "扩至 300 (+50% 过冲)",
+      "tone": "blue",
+      "label_pos": 0.5
+    },
+    {
+      "from": "cluster",
+      "to": "metrics",
+      "t1": 7.4,
+      "t2": 8.2,
+      "label": "CPU 骤跌至 40%->20%",
+      "tone": "teal",
+      "label_pos": 0.45
+    },
+    {
+      "from": "hpa",
+      "to": "cluster",
+      "t1": 9.8,
+      "t2": 10.6,
+      "label": "猛缩踩空 -> 下一波雪崩",
+      "tone": "red",
+      "style": "dashed",
+      "label_pos": 0.5
+    }
+  ],
+  "callouts": [
+    {
+      "node": "cluster",
+      "t": 4.8,
+      "text": "210s 死区内每秒缺口 4,000 RPS，累计丢弃 840,000 请求。",
+      "tone": "red"
+    },
+    {
+      "node": "hpa",
+      "t": 9.6,
+      "text": "自然振荡周期 7–14 min；需热池把死区压到 55s 且缩容稳窗 >=315s。",
+      "tone": "amber"
+    }
+  ],
+  "note": "控制理论中滞后环节总死区 T_d=210s 对应 2*T_d 到 4*T_d（420s–840s）锯齿振荡窗口；数据取自 spec/calc/05.py 演练 2。"
+}

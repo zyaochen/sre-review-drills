@@ -1,0 +1,113 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "单国黑洞靠带外 RUM 切片与 3/5 拨测多数派破除全绿假象",
+  "subtitle": "演练 3：ISP-M 仅占全球 0.80%（4k RPS）却 95% 断链，通过独立信标与 ASN 局部切流避免全球误切",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {
+      "id": "isp_m",
+      "label": "ISP-M 用户",
+      "tag": "4k RPS / 95% 断链",
+      "angle": -135,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "cdn_a",
+      "label": "主 CDN-A",
+      "tag": "5xx 增量 0% (假绿)",
+      "angle": -45,
+      "tone": "amber",
+      "icon": "server"
+    },
+    {
+      "id": "global",
+      "label": "全球大盘",
+      "tag": "500k / 误率 0.91%",
+      "angle": 0,
+      "tone": "slate",
+      "icon": "clock"
+    },
+    {
+      "id": "cdn_b",
+      "label": "备 CDN-B",
+      "tag": "局部承接 4k RPS",
+      "angle": 45,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "rum",
+      "label": "带外 RUM 站",
+      "tag": "独立域名+IP兜底",
+      "angle": 120,
+      "tone": "blue",
+      "icon": "bolt"
+    },
+    {
+      "id": "syn1",
+      "label": "ISP 拨测 A/B/C",
+      "tag": "3/5 多数派告警",
+      "angle": 180,
+      "tone": "teal",
+      "icon": "server"
+    }
+  ],
+  "groups": [
+    {
+      "label": "黑洞盲区（包未抵边缘）",
+      "members": ["isp_m", "cdn_a"],
+      "tone": "red",
+      "dashed": true
+    },
+    {
+      "label": "可信观测双环（误报降 1,238x）",
+      "members": ["rum", "syn1"],
+      "tone": "blue"
+    },
+    {
+      "label": "局部逃逸闭环（源站仅 +2.49%）",
+      "members": ["cdn_b"],
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "isp_m",
+      "to": "rum",
+      "label": "带外信标上报",
+      "tone": "blue",
+      "curve": -26
+    },
+    {
+      "from": "syn1",
+      "to": "cdn_b",
+      "label": "EDNS0/HTTP-DNS 切 ASN",
+      "tone": "green",
+      "curve": 28
+    },
+    {
+      "from": "cdn_a",
+      "to": "global",
+      "label": "幸存者偏差",
+      "tone": "amber",
+      "dashed": true,
+      "curve": 18
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "分母稀释与燃烧率",
+      "text": "ISP-M 仅占全球 0.80%，流量跌幅 0.76% 被 ±2.5% 波动吞没；\n但该人群 99.9% 预算燃烧率达 950x，45.47 min 烧光整月预算。",
+      "tone": "red"
+    },
+    {
+      "title": "局部逃逸 vs 全球恐慌切流",
+      "text": "只切 ISP-M (4k) 源站冷未命中仅 +1,120 RPS (+2.49%)；\n若恐慌全球切 CDN-B (500k) 则直冲 +140k RPS (311.1%)。",
+      "tone": "green"
+    }
+  ],
+  "note": "RUM 切片门限 n≥200/min 且失败≥10 次时误报率 9.256e-8、检出功效 99.65%；3/5 拨测把单探针 9.61% 误报压至 0.00776%。"
+}

@@ -1,0 +1,93 @@
+{
+  "type": "decision_tree",
+  "title": "万卡训练突破 92% ETTR 靠异步快照加 2% 热备机而非死调同步周期",
+  "subtitle": "演练 1：16,384 GPU（MTBF=180 min，6,480 GiB 状态）下的 Checkpoint 路线与慢卡踢除决策",
+  "width": 1180,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "question",
+      "label": "16,384 卡同步训练 ETTR 仅 72.53%\n瓶颈在周期、I/O 停顿还是慢卡？",
+      "tone": "amber"
+    },
+    {
+      "id": "q_ckpt",
+      "kind": "question",
+      "label": "能否改造两阶段异步落盘\n并配 2% 热备池（41 节点）？",
+      "tone": "blue"
+    },
+    {
+      "id": "q_strag",
+      "kind": "question",
+      "label": "单张降频慢卡拖慢步时 40%\n持续时长是否超过 28.0 min？",
+      "tone": "purple"
+    },
+    {
+      "id": "ap_sync",
+      "kind": "anti_pattern",
+      "label": "反模式：只调同步周期（Young-Daly）",
+      "detail": "周期调到最优 29.86 min（Daly 30.89 min），ETTR 仍锁死在 76.22%，距 92% 红线差 15.8 个百分点。",
+      "tone": "red"
+    },
+    {
+      "id": "ok_async",
+      "kind": "choice",
+      "label": "推荐架构：6 s 异步快照 + 5 min 热备恢复",
+      "detail": "周期缩至 6.0 min，ETTR 跃升至 94.08%，净增 3,531.3 张有效卡，相对 328 张备卡 ROI 达 10.77 倍。",
+      "tone": "green"
+    },
+    {
+      "id": "ap_wait",
+      "kind": "anti_pattern",
+      "label": "反模式：硬扛慢卡等次日人工维护",
+      "detail": "1 张慢卡拖累全组损失 28.57% 吞吐，相当于 4,681.1 张 GPU 空转，每小时白烧近 4,700 卡时。",
+      "tone": "red"
+    },
+    {
+      "id": "ok_kick",
+      "kind": "choice",
+      "label": "推荐止血：超过 28 min 自动隔离替换",
+      "detail": "热备替换 + 回滚总代价仅 8.0 min，持续超 28.0 min 自动踢卡即净赚算力，且不阻塞排障取证。",
+      "tone": "teal"
+    }
+  ],
+  "edges": [
+    {
+      "from": "root",
+      "to": "q_ckpt",
+      "label": "快照与恢复",
+      "tone": "blue"
+    },
+    {
+      "from": "root",
+      "to": "q_strag",
+      "label": "慢卡治理",
+      "tone": "purple"
+    },
+    {
+      "from": "q_ckpt",
+      "to": "ap_sync",
+      "label": "3m 同步落盘",
+      "tone": "red"
+    },
+    {
+      "from": "q_ckpt",
+      "to": "ok_async",
+      "label": "异步 + 热备",
+      "tone": "green"
+    },
+    {
+      "from": "q_strag",
+      "to": "ap_wait",
+      "label": "容忍不踢卡",
+      "tone": "red"
+    },
+    {
+      "from": "q_strag",
+      "to": "ok_kick",
+      "label": "自动热替换",
+      "tone": "teal"
+    }
+  ],
+  "note": "仅做异步落盘但保留 15 min 冷重启时 ETTR 为 89.26%，仍低于 92%；必须把同步阻塞与重启时长同步压低。"
+}

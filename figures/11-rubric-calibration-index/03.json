@@ -1,0 +1,159 @@
+{
+  "type": "spacetime",
+  "title": "60 分钟架构评审与桌面推演标准节奏：三轮递进加压把口头背书剥离到算术与反模式",
+  "subtitle": "五段硬时间切片：主持人控制信息披露节拍，候选人或评审方依次完成定界、算术权衡与逃生门设计",
+  "width": 1160,
+  "lane_height": 94,
+  "nodes": [
+    {
+      "id": "host",
+      "label": "主持人 / 面试官",
+      "role": "把控节拍与加压",
+      "tone": "purple",
+      "icon": "crown"
+    },
+    {
+      "id": "cand",
+      "label": "推演方 / 候选人",
+      "role": "定界、算术与取舍",
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "board",
+      "label": "白板与复算验证",
+      "role": "拓扑、公式与约束",
+      "tone": "amber",
+      "icon": "clock"
+    },
+    {
+      "id": "rubric",
+      "label": "三档标尺与反模式",
+      "role": "Pass / Strong / Staff",
+      "tone": "teal",
+      "icon": "bolt"
+    }
+  ],
+  "messages": [
+    {
+      "from": "host",
+      "to": "cand",
+      "t1": 0.4,
+      "t2": 1.1,
+      "label": "0-5m 给出残缺拓扑与硬约束",
+      "tone": "purple"
+    },
+    {
+      "from": "cand",
+      "to": "board",
+      "t1": 1.1,
+      "t2": 1.8,
+      "label": "复述 SLO 与未知项边界",
+      "tone": "blue"
+    },
+    {
+      "from": "host",
+      "to": "cand",
+      "t1": 2.2,
+      "t2": 3.0,
+      "label": "5-20m R1 注入首波异常信号",
+      "tone": "amber"
+    },
+    {
+      "from": "cand",
+      "to": "board",
+      "t1": 3.0,
+      "t2": 4.0,
+      "label": "5 分钟止血定界 + 信号选取",
+      "tone": "blue"
+    },
+    {
+      "from": "host",
+      "to": "cand",
+      "t1": 4.4,
+      "t2": 5.3,
+      "label": "20-40m R2 叠加热点/共因加压",
+      "tone": "red"
+    },
+    {
+      "from": "cand",
+      "to": "board",
+      "t1": 5.3,
+      "t2": 6.6,
+      "label": "15 分钟信封背面算术求拐点",
+      "tone": "amber"
+    },
+    {
+      "from": "host",
+      "to": "cand",
+      "t1": 7.0,
+      "t2": 7.8,
+      "label": "40-52m R3 追问长期根治与护栏代价",
+      "tone": "purple"
+    },
+    {
+      "from": "cand",
+      "to": "rubric",
+      "t1": 7.8,
+      "t2": 8.6,
+      "label": "设计逃生门、演练口径与成本边界",
+      "tone": "teal"
+    },
+    {
+      "from": "host",
+      "to": "rubric",
+      "t1": 8.9,
+      "t2": 9.7,
+      "label": "52-60m 核对反模式命中并落档评级",
+      "tone": "green"
+    }
+  ],
+  "events": [
+    {
+      "node": "board",
+      "t": 1.8,
+      "label": "约束对齐完成",
+      "tone": "blue",
+      "pos": "below"
+    },
+    {
+      "node": "board",
+      "t": 4.0,
+      "label": "R1 止血不扩损",
+      "tone": "amber",
+      "pos": "below"
+    },
+    {
+      "node": "board",
+      "t": 6.6,
+      "label": "R2 拐点数量级验证",
+      "tone": "red",
+      "pos": "below"
+    },
+    {
+      "node": "rubric",
+      "t": 9.7,
+      "kind": "commit",
+      "label": "输出定级与正传阅读单",
+      "tone": "green",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "host",
+      "t": 5.0,
+      "side": "top",
+      "text": "主持人禁忌：前 20 分钟不提前剧透隐藏共因，让推演方暴露默认假设。",
+      "tone": "red"
+    },
+    {
+      "node": "cand",
+      "t": 8.2,
+      "side": "bottom",
+      "text": "Staff 级信号：不等追问，主动指出新护栏会引入什么新失效模式与成本账单。",
+      "tone": "teal"
+    }
+  ],
+  "note": "适用于 60 分钟 Senior/Staff 技术面试、架构评审委员会（ARB）预审与季度 Game Day 桌面演练。"
+}

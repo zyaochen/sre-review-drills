@@ -1,0 +1,112 @@
+{
+  "type": "spacetime",
+  "title": "XOFF 低于 ECN 起点会让 PFC 在 2.1 微秒内越过 DCQCN 并沿三跳锁死无关通信组",
+  "subtitle": "演练 2：400G RoCEv2（50 GB/s）错配 T_xoff=1.5 MiB < K_min=2.0 MiB 时的微秒级反压级联",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "senders",
+      "label": "16 路发送端",
+      "role": "400G NIC (Incast)",
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "leaf",
+      "label": "Leaf-07 交换机",
+      "role": "XOFF 1.5M < K_min 2M",
+      "tone": "amber",
+      "icon": "bolt"
+    },
+    {
+      "id": "spine",
+      "label": "Spine-03 核心",
+      "role": "共享缓冲队列",
+      "tone": "purple",
+      "icon": "server"
+    },
+    {
+      "id": "victim",
+      "label": "邻轨无辜训练组",
+      "role": "同优先级 Queue 3",
+      "tone": "red",
+      "icon": "crash"
+    }
+  ],
+  "messages": [
+    {
+      "from": "senders",
+      "to": "leaf",
+      "t1": 0.4,
+      "t2": 1.8,
+      "label": "16:1 Incast 净灌入 750 GB/s",
+      "tone": "blue"
+    },
+    {
+      "from": "leaf",
+      "to": "senders",
+      "t1": 2.3,
+      "t2": 3.8,
+      "label": "跳过 ECN 直接发 PFC PAUSE (83.9 us)",
+      "tone": "red",
+      "style": "dashed"
+    },
+    {
+      "from": "leaf",
+      "to": "spine",
+      "t1": 4.4,
+      "t2": 6.2,
+      "label": "入队列 31.5 us 满溢，向上游反压",
+      "tone": "amber"
+    },
+    {
+      "from": "spine",
+      "to": "victim",
+      "t1": 6.8,
+      "t2": 8.6,
+      "label": "3 跳 94.4 us 扩散，冻结无关通信组",
+      "tone": "red"
+    }
+  ],
+  "events": [
+    {
+      "node": "leaf",
+      "t": 2.1,
+      "label": "t=2.1 us 触 XOFF",
+      "tone": "red",
+      "pos": "below"
+    },
+    {
+      "node": "senders",
+      "t": 5.5,
+      "label": "无 CNP，解停即满速复炸",
+      "tone": "amber",
+      "pos": "above"
+    },
+    {
+      "node": "victim",
+      "t": 8.9,
+      "t2": 9.8,
+      "kind": "gc_pause",
+      "label": "全组同步屏障卡死",
+      "tone": "red",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "leaf",
+      "t": 2.1,
+      "text": "2.1 us 远快于 12 us DCQCN RTT：端到端拥塞控制根本来不及介入",
+      "tone": "amber"
+    },
+    {
+      "node": "victim",
+      "t": 8.9,
+      "text": "正确阶梯：K_min 256 KiB < K_max 1 MiB < XOFF 2 MiB，并强制开启 PFC Watchdog（200 ms 熔断）",
+      "tone": "green"
+    }
+  ],
+  "note": "若单条 Spine-Leaf 链路仅存在 10^-4 丢包而非彻底中断，RoCEv2 Go-Back-N 触发 4 ms RTO 会把 16 MiB 分块传输从 0.336 ms 拖慢 5.88 倍至 1.974 ms。"
+}

@@ -1,0 +1,78 @@
+{
+  "type": "matrix_diff",
+  "title": "数据库评审五道生死线都卡在日志、锁队列与物理带宽边界",
+  "subtitle": "DRILL-03 五道开放推演的常见误区、真实击穿机理、核心定量拐点与 Staff 级架构护栏总览",
+  "width": 1160,
+  "name_col_title": "演练题",
+  "name_col_width": 185,
+  "col_weights": [1.0, 1.15, 1.1, 1.25],
+  "columns": [
+    "评审常见盲区",
+    "真实击穿机理",
+    "核心定量拐点",
+    "Staff 级架构护栏"
+  ],
+  "rows": [
+    {
+      "name": "演练 1 · 高延迟切主",
+      "subtitle": "RPO vs RTO 抉择",
+      "badge": "双延迟解耦",
+      "tone": "blue",
+      "cells": [
+        "把 Seconds_Behind 96s 混为一谈，盲目 RESET 强切",
+        "半同步 1s 超时静默退化，未发送 18s 与已落盘 78s 混剪",
+        "强丢中继日志令损失放大 5.33x；等捞盘 30min 堵单 2,880 万美元",
+        "WRITESET 并行追平 45s RTO + 代理围栏旧主离线提差 + 3 节点强同步"
+      ]
+    },
+    {
+      "name": "演练 2 · 在线 DDL 雪崩",
+      "subtitle": "十亿行表 MDL 队列",
+      "badge": "锁队限速",
+      "tone": "red",
+      "cells": [
+        "以为 INPLACE 在线 DDL 不会阻塞业务读写流量",
+        "40min 长事务持共享 MDL，排他请求入队阻断后续全部 SQL",
+        "125 ms 打满 1,200 连接池；瓶颈在从库 35 MiB/s 余量而非主库盘",
+        "lock_wait_timeout=3s + gh-ost 限速 28 MiB/s（9.75h）+ 低峰切表"
+      ]
+    },
+    {
+      "name": "演练 3 · 双写分片漂移",
+      "subtitle": "静默分叉与回切",
+      "badge": "单主 CDC",
+      "tone": "amber",
+      "cells": [
+        "靠应用层双写加凌晨离线扫描就能无痛迁 4 TiB 分片库",
+        "99.995% 双写仍日漂 34,560 行；无快照扫描撞 99.97% 误报",
+        "90s 抖动漂 9 万行；无 DB 围栏 2 台僵尸 Pod 30s 漏写 2,400 条",
+        "单主直写 + CDC 追平 + 影子读流式 VDiff + Epoch 围栏 + 反向 CDC"
+      ]
+    },
+    {
+      "name": "演练 4 · Raft 单盘慢抖",
+      "subtitle": "Pre-Vote 与盘隔离",
+      "badge": "顺序统计",
+      "tone": "purple",
+      "cells": [
+        "5 节点多数派为 3，误以为 1 台从节点慢盘不会影响可用性",
+        "未开 Pre-Vote 时 N5 慢盘 1,400ms 递增任期逼退健康 Leader",
+        "每分失稳 21.6s（36% 不可用），12min 烧光 99.99% 月预算",
+        "开 Pre-Vote + CheckQuorum（慢尾压至 0.0075%）+ 独立 NVMe 隔离"
+      ]
+    },
+    {
+      "name": "演练 5 · 误删冷备 RTO",
+      "subtitle": "带宽墙与 WAL 单线程",
+      "badge": "分层回溯",
+      "tone": "teal",
+      "cells": [
+        "有每日全备加连续 WAL 归档，就以为 30 min 内能拉起 6 TiB 库",
+        "单线程冷备耗时 22.15h；即便 16 并发拷贝仍撞 229min 单线程 WAL 墙",
+        "延迟从库上限 D_max=91.67min；14h WAL 回放压缩至 29.55/23.36min",
+        "90min 延迟从库 + 小时级块 CoW 快照（23.36min RTO）+ 季演练"
+      ]
+    }
+  ],
+  "note": "所有数字均对应 spec/calc/03.py 实跑结果（推演场景示意参数）。"
+}

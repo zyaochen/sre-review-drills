@@ -1,0 +1,26 @@
+{
+  "type": "state_machine",
+  "title": "80 kW 液冷机柜热逃逸以秒计数，必须分级功率封顶与暂停训练兜底",
+  "subtitle": "600 L 二次侧冷液热容仅 2,386.8 kJ/K（960 kW 液冷热负荷下 24.13 °C/min），必须毫秒级感知并自动降功",
+  "width": 1080,
+  "row_height": 168,
+  "states": [
+    { "id": "normal", "label": "W32 稳态运行", "sub": "供液 32°C · 960 kW 液冷\nCDU 流量与一次侧正常", "row": 0, "col": 0, "tone": "green", "icon": "server" },
+    { "id": "cap50", "label": "L1 50% 功率封顶", "sub": "供液 > 36°C · 350W/卡\n保 74.9% 吞吐 · 延至 99.4s", "row": 0, "col": 1, "tone": "amber", "icon": "clock" },
+    { "id": "idle", "label": "L2 停训练留 12% 功耗", "sub": "15s 内切至 115.2 kW\n热续航拉长至 5.07 min", "row": 0, "col": 2, "tone": "blue", "icon": "zzz" },
+    { "id": "stagnant", "label": "停泵急停悬崖", "sub": "冷板热容 176.6 kJ/K\n5.44 °C/s · 3.7s 硬件断电", "row": 1, "col": 1, "tone": "red", "icon": "crash" }
+  ],
+  "transitions": [
+    { "from": "normal", "to": "cap50", "label": "一次侧失冷 / 温升 >0.2°C/s", "tone": "amber", "curve": -22 },
+    { "from": "cap50", "to": "idle", "label": "15s 未恢复冷源→暂停训练", "tone": "blue", "curve": -22 },
+    { "from": "idle", "to": "normal", "label": "冷机重启 4m 恢复且 T<34°C", "tone": "green", "curve": -95 },
+    { "from": "normal", "to": "stagnant", "label": "CDU 二次侧泵停转", "tone": "red", "curve": 28 },
+    { "from": "cap50", "to": "stagnant", "label": "泵失压 / 漏液断流", "tone": "red", "curve": 0 }
+  ],
+  "guards": [
+    "所有 CDU 二次侧循环泵与风冷 CRAH 必须接入 UPS，绝不依赖柴发冷启窗口",
+    "硬件侧由 BMS/CDU 经硬件干接点或带外控制器 5s 内下发 DCGM/Redfish 功率封顶，不走慢速人工工单",
+    "长期改造：按 6 分钟满载 960 kW 蓄冷目标加装 5.19 m³（~5,200 L）保温蓄冷罐"
+  ],
+  "note": "对比同场风冷区（25 m³ 蓄冷 + 泵在 UPS）：1,200 kW 仅 0.668 °C/min，至 38°C 需 23.97 min；若泵掉出 UPS 则退化至 47.4 s。"
+}

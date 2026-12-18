@@ -1,0 +1,131 @@
+{
+  "type": "spacetime",
+  "title": "回滚通道绑死常规 CI 会在 54 分钟内烧干月度错误预算",
+  "subtitle": "演练 2：v4.12.0 触发 40% 5xx（800x 燃烧率），对比 6 跳常规交付链卡死与带外 Break-Glass 90 秒止血",
+  "width": 1140,
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "ops",
+      "label": "值班指挥",
+      "role": "硬件密钥 / 逃生包",
+      "tone": "blue",
+      "icon": "crown"
+    },
+    {
+      "id": "ci",
+      "label": "SSO+Git+CI",
+      "role": "共享故障域控制面",
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "reg",
+      "label": "中心制品库",
+      "role": "10 Gbps 出口瓶颈",
+      "tone": "amber",
+      "icon": "clock"
+    },
+    {
+      "id": "k8s",
+      "label": "生产 600 节点",
+      "role": "钉留 2 版 LKG 缓存",
+      "tone": "green",
+      "icon": "server"
+    }
+  ],
+  "messages": [
+    {
+      "from": "ops",
+      "to": "ci",
+      "t1": 0.6,
+      "t2": 2.0,
+      "label": "常规 Git Revert + PR",
+      "tone": "red",
+      "lost": true
+    },
+    {
+      "from": "ci",
+      "to": "reg",
+      "t1": 2.6,
+      "t2": 4.2,
+      "label": "重编推送 26m / 退化 45m",
+      "tone": "red",
+      "style": "dashed"
+    },
+    {
+      "from": "reg",
+      "to": "k8s",
+      "t1": 4.4,
+      "t2": 5.8,
+      "label": "冷拉 3,020 Gbit 需 5.03m",
+      "tone": "amber",
+      "style": "dashed"
+    },
+    {
+      "from": "ops",
+      "to": "k8s",
+      "t1": 6.4,
+      "t2": 7.6,
+      "label": "Break-Glass 暂停 Argo + 回退 LKG",
+      "tone": "green"
+    },
+    {
+      "from": "k8s",
+      "to": "ops",
+      "t1": 8.0,
+      "t2": 9.2,
+      "label": "本地缓存命中，90s 恢复 200 OK",
+      "tone": "teal"
+    }
+  ],
+  "events": [
+    {
+      "node": "ci",
+      "t": 2.2,
+      "kind": "crash",
+      "label": "6 跳串行可用性 26.21%",
+      "tone": "red",
+      "pos": "below"
+    },
+    {
+      "node": "k8s",
+      "t": 6.2,
+      "label": "单次事故 20% 红线 10.8m",
+      "tone": "amber",
+      "pos": "below"
+    },
+    {
+      "node": "k8s",
+      "t": 9.5,
+      "kind": "commit",
+      "label": "仅耗 2.78% 月度预算",
+      "tone": "green",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "ci",
+      "t": 3.4,
+      "side": "bottom",
+      "text": "CI 哪怕全健康，重编译+同步仍需 26 分钟（烧 48.15% 月度预算）；故障时 45 分钟烧掉 83.33%。",
+      "tone": "red"
+    },
+    {
+      "node": "reg",
+      "t": 5.3,
+      "side": "top",
+      "text": "若未钉留旧镜像，600 节点齐拉 600 MiB 压垮 10 Gbps 出口；改用 P2P（80 Gbps）可压至 37.75 秒。",
+      "tone": "amber"
+    },
+    {
+      "node": "k8s",
+      "t": 8.4,
+      "side": "bottom",
+      "text": "Break-Glass 必须先关 ArgoCD Auto-Sync 并带 4 小时自动过期与 PR 回填，防止控制器把坏版本盖回来。",
+      "tone": "green"
+    }
+  ],
+  "note": "月度 99.95% SLO 仅 21.6 分钟错误预算；40% 5xx 下 54 分钟全烧光，任何需要重建制品的回滚链路在设计上都不及格。"
+}

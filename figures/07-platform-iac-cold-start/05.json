@@ -1,0 +1,123 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "五成预留保底叠六池分散把 Spot 回收损失从 52% 压到 9.6%",
+  "subtitle": "演练 4：2,000 台 32 核大促节点（64,000 vCPU），对比单机型 80% Spot 崩塌与 ODCR/SP + 6 池分散抗毁拓扑",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {
+      "id": "od1",
+      "label": "ODCR-AZ1",
+      "tag": "334 台保底",
+      "angle": -90,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "od2",
+      "label": "ODCR-AZ2",
+      "tag": "333 台保底",
+      "angle": -45,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "od3",
+      "label": "ODCR-AZ3",
+      "tag": "333 台保底",
+      "angle": 0,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "sp1",
+      "label": "Spot c7",
+      "tag": "受冲击 -65%",
+      "angle": 45,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "sp2",
+      "label": "Spot c6i",
+      "tag": "167 台 -10%",
+      "angle": 90,
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "sp3",
+      "label": "Spot m7i",
+      "tag": "167 台 -10%",
+      "angle": 135,
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "sp4",
+      "label": "Spot m6i",
+      "tag": "167 台 -10%",
+      "angle": 180,
+      "tone": "teal",
+      "icon": "server"
+    },
+    {
+      "id": "sp5",
+      "label": "Spot r7i/c7a",
+      "tag": "332 台 -10%",
+      "angle": -135,
+      "tone": "teal",
+      "icon": "server"
+    }
+  ],
+  "groups": [
+    {
+      "label": "P0 零回收基线 50% (1,000 台 ODCR/SP)",
+      "members": ["od1", "od2", "od3"],
+      "tone": "green"
+    },
+    {
+      "label": "单族热点回收池 (167 台丢 109 台)",
+      "members": ["sp1"],
+      "tone": "red",
+      "dashed": true
+    },
+    {
+      "label": "其余 5 池健康缓冲 (833 台仅丢 83 台)",
+      "members": ["sp2", "sp3", "sp4", "sp5"],
+      "tone": "blue"
+    }
+  ],
+  "edges": [
+    {
+      "from": "sp1",
+      "to": "sp2",
+      "label": "price-capacity-optimized 溢出",
+      "tone": "amber",
+      "style": "dashed",
+      "curve": 24
+    },
+    {
+      "from": "sp1",
+      "to": "od3",
+      "label": "核心交易绝不进 Spot",
+      "tone": "green",
+      "style": "dashed",
+      "curve": -26
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "单族 80% Spot 为何瞬间崩盘？",
+      "text": "1,600 台 c7 遭 65% 回收丢 1,040 台（52%）。\n剩余 960 台满载仅抵 1,371 台，硬缺口 31.43%。\n70k 配额仅余 6k vCPU（187 台/波），补齐需 24m。",
+      "tone": "red"
+    },
+    {
+      "title": "多池+保底的经济性真相",
+      "text": "50% SP($0.92) + 50% 6 池 Spot($0.45) = $1,370/h\n（较全按需省 49.63%，只比脆弱版贵 14.17%）；\n同冲击仅丢 192 台（9.6%），余 1,808 台利用率 77.43%。",
+      "tone": "green"
+    }
+  ],
+  "note": "区域 vCPU 配额必须按 1.35x 激增系数提前 14 天扩容至 86,400 vCPU（+22,400 余量），防止旧机 2 分钟排空期卡死补机。"
+}

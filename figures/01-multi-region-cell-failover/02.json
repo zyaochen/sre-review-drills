@@ -1,0 +1,93 @@
+{
+  "type": "decision_tree",
+  "title": "三活切流撞穿容量墙时应先控重试弃载而非盲目扩机",
+  "subtitle": "演练 1：AZ-C 掉线后 180k RPS 涌入 2 个 AZ，对比纯堆冗余、入口护栏与 N+2 拓扑分形",
+  "width": 1120,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "question",
+      "label": "AZ-C 掉线：2 AZ 承接 180k RPS\n单 AZ 名义 90k，但叠加重试与冷启？",
+      "tone": "amber"
+    },
+    {
+      "id": "q_guard",
+      "kind": "question",
+      "label": "入口能否 30s 内限死\n5% 重试上限 + 20% 分级弃载？",
+      "tone": "blue"
+    },
+    {
+      "id": "q_n2",
+      "kind": "question",
+      "label": "长期是否要求 N+2\n（检修期再掉 1 AZ）？",
+      "tone": "purple"
+    },
+    {
+      "id": "ap_wall",
+      "kind": "anti_pattern",
+      "label": "反模式：裸切流 + 等 HPA 扩容",
+      "detail": "等效负载 118,944 RPS（118.9%），每秒积压 18,944，30s 堆积 56.8 万请求压垮剩余 2 AZ。",
+      "tone": "red"
+    },
+    {
+      "id": "ok_shed",
+      "kind": "choice",
+      "label": "推荐止血：控重试 + 分级弃载",
+      "detail": "瞬时负载压至 84,672 RPS（84.7%），3 min 预热后降至 75.6%，省下 146k RPS 常备机器。",
+      "tone": "green"
+    },
+    {
+      "id": "ap_3az_n2",
+      "kind": "anti_pattern",
+      "label": "反模式：3 AZ 硬扛 N+2",
+      "detail": "单 AZ 需 225k RPS，总容量 675k RPS，日常利用率仅 26.7%，硬件成本失控。",
+      "tone": "red"
+    },
+    {
+      "id": "ok_5az_n2",
+      "kind": "choice",
+      "label": "推荐演进：5 AZ 分形做 N+2",
+      "detail": "剩 3 AZ 承接，单 AZ 仅需 75k RPS，总容量 375k RPS（日常 48%），比 3 AZ 省 44.44%。",
+      "tone": "teal"
+    }
+  ],
+  "edges": [
+    {
+      "from": "root",
+      "to": "q_guard",
+      "label": "应急止血（N+1）",
+      "tone": "blue"
+    },
+    {
+      "from": "root",
+      "to": "q_n2",
+      "label": "容量规划（N+2）",
+      "tone": "purple"
+    },
+    {
+      "from": "q_guard",
+      "to": "ap_wall",
+      "label": "未控（K=1.32x）",
+      "tone": "red"
+    },
+    {
+      "from": "q_guard",
+      "to": "ok_shed",
+      "label": "已控（80% 留存）",
+      "tone": "green"
+    },
+    {
+      "from": "q_n2",
+      "to": "ap_3az_n2",
+      "label": "维持 3 AZ 拓扑",
+      "tone": "red"
+    },
+    {
+      "from": "q_n2",
+      "to": "ok_5az_n2",
+      "label": "拆分至 5 AZ",
+      "tone": "teal"
+    }
+  ],
+  "note": "静态稳定原则要求单 AZ 故障期间不依赖控制面拉新机；N+1 若完全不弃载且保留 1.3216x 放大，总容量需扩至 446,040 RPS（+48.68%）。"
+}

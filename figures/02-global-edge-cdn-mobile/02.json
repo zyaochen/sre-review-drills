@@ -1,0 +1,128 @@
+{
+  "type": "spacetime",
+  "title": "主 CDN 故障一步切冷备会把源站瞬间放大 7 倍打穿",
+  "subtitle": "演练 1：400k RPS 场景下对比无护盾裸切（112k 回源击穿 45k 源站）与 4 区 Origin Shield + 请求合并稳态切换",
+  "width": 1140,
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "usr",
+      "label": "全球客户端",
+      "role": "400k RPS 总流量",
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "cdnb",
+      "label": "备 CDN-B 边缘",
+      "role": "180 POP / 25% 温备",
+      "tone": "amber",
+      "icon": "bolt"
+    },
+    {
+      "id": "shield",
+      "label": "4 区 Origin Shield",
+      "role": "汇聚 75% 冷未命中",
+      "tone": "teal",
+      "icon": "crown"
+    },
+    {
+      "id": "origin",
+      "label": "源站集群",
+      "role": "上限 45k / 安全 36k",
+      "tone": "red",
+      "icon": "clock"
+    }
+  ],
+  "messages": [
+    {
+      "from": "usr",
+      "to": "cdnb",
+      "t1": 0.8,
+      "t2": 2.0,
+      "label": "CDN-A 宕机：300k 一步切入",
+      "tone": "red"
+    },
+    {
+      "from": "cdnb",
+      "to": "origin",
+      "t1": 2.2,
+      "t2": 3.8,
+      "label": "无护盾直冲：112k RPS (7x)",
+      "tone": "red"
+    },
+    {
+      "from": "origin",
+      "to": "cdnb",
+      "t1": 4.0,
+      "t2": 5.0,
+      "label": "503 雪崩 / 10s 积压 67 万",
+      "tone": "red",
+      "dashed": true
+    },
+    {
+      "from": "cdnb",
+      "to": "shield",
+      "t1": 6.0,
+      "t2": 7.2,
+      "label": "开合并+护盾：180→4 扇出",
+      "tone": "teal"
+    },
+    {
+      "from": "shield",
+      "to": "origin",
+      "t1": 7.5,
+      "t2": 8.8,
+      "label": "净回源压至 28k (62.2%)",
+      "tone": "green"
+    }
+  ],
+  "events": [
+    {
+      "node": "cdnb",
+      "t": 1.6,
+      "label": "CHR 96%→72%",
+      "tone": "amber",
+      "pos": "above"
+    },
+    {
+      "node": "origin",
+      "t": 3.9,
+      "kind": "crash",
+      "label": "248.9% 击穿",
+      "tone": "red",
+      "pos": "below"
+    },
+    {
+      "node": "origin",
+      "t": 9.3,
+      "label": "稳态 <80% 红线",
+      "tone": "green",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "cdnb",
+      "t": 3.0,
+      "side": "top",
+      "text": "200 个热键同时过期在 180 POP 放大出 36,000 路并发回源惊群。",
+      "tone": "red"
+    },
+    {
+      "node": "shield",
+      "t": 7.2,
+      "side": "top",
+      "text": "4 区 Shield + Collapsed Forwarding 把热键扇出降 45 倍（36,000→800）。",
+      "tone": "teal"
+    },
+    {
+      "node": "origin",
+      "t": 8.8,
+      "side": "bottom",
+      "text": "无 Shield 时须分波切流并把边缘回源限死 32k，其余走 stale-if-error。",
+      "tone": "green"
+    }
+  ],
+  "note": "Zipf(s=1.0) 下前 1% 对象占 61.91% 流量、前 5% 占 75.22%，平时给 CDN-B 留 25% 活流量即可锁住头部热键。"
+}

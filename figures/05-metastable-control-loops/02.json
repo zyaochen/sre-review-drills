@@ -1,0 +1,87 @@
+{
+  "type": "state_machine",
+  "title": "多跳重试把局部慢请求锁进亚稳态必须靠降载深度跳出",
+  "subtitle": "演练 1：触发故障（20s 慢 3 倍）已消失，但 3.19x 重试维持环仍将 L4 锁死在 63,855 RPS 过载区",
+  "width": 1120,
+  "row_height": 180,
+  "states": [
+    {
+      "id": "healthy",
+      "label": "健康稳态",
+      "sub": "20k RPS / C=30k\n利用率 66.7% · 45ms",
+      "row": 0,
+      "col": 0,
+      "tone": "green",
+      "icon": "server"
+    },
+    {
+      "id": "trigger",
+      "label": "触发过载（20s）",
+      "sub": "L4 慢 3 倍 (45ms)\n3 跳放大 4.51x -> 90.3k",
+      "row": 0,
+      "col": 1,
+      "tone": "amber",
+      "icon": "bolt"
+    },
+    {
+      "id": "metastable",
+      "label": "亚稳态锁死",
+      "sub": "触发已消失但 3.19x 自维持\n63.9k >> 过载产能 22.5k",
+      "row": 0,
+      "col": 2,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "shed",
+      "label": "深度弃载逃逸",
+      "sub": "入口弃载 >=71.81%\n入流压至 <=5,638 RPS",
+      "row": 1,
+      "col": 1,
+      "tone": "blue",
+      "icon": "clock"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "healthy",
+      "to": "trigger",
+      "label": "p=0.45 触发 3 跳重试",
+      "tone": "amber",
+      "curve": -22
+    },
+    {
+      "from": "trigger",
+      "to": "metastable",
+      "label": "20s 积压 120.5 万请求",
+      "tone": "red",
+      "curve": -22
+    },
+    {
+      "from": "metastable",
+      "to": "metastable",
+      "label": "触发恢复但重试自维持",
+      "tone": "red"
+    },
+    {
+      "from": "metastable",
+      "to": "shed",
+      "label": "切断内层重试 + 入口弃载",
+      "tone": "blue",
+      "curve": 28
+    },
+    {
+      "from": "shed",
+      "to": "healthy",
+      "label": "队列清零 -> 慢启动恢复",
+      "tone": "green",
+      "curve": 28
+    }
+  ],
+  "guards": [
+    "防锁死不变量：严禁多跳叠加重试，仅在最外层边缘保留单跳重试且预算上限 <=10%（最坏入流 22k < 30k 容量墙）。",
+    "逃逸迟滞条件：仅等触发原因恢复无法退出亚稳态，必须把等效入流打穿 18,000 RPS 安全水位（入口降载 >=71.81%）。",
+    "自动护栏：客户端启用 Google SRE 自适应限流（K=2），当接收率跌至 8,000/20,000 时本地直接拒载 20% 请求。"
+  ],
+  "note": "依据 Bronson et al. (HotOS 2021) 亚稳态模型与 spec/calc/05.py 演练 1 复算参数绘制。"
+}

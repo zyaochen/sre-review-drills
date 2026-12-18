@@ -1,0 +1,58 @@
+{
+  "type": "evolution_chain",
+  "title": "在离线混部下脏页回写与直接内存回收会绕过 CPU 隔离打死在线业务",
+  "subtitle": "演练 4：256 GiB 节点离线突写 3,200 MiB/s vs NVMe 1,200 MiB/s，21.30s 内从 I/O 堵塞传导为在线服务 OOM 驱逐",
+  "width": 1140,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "t = 0 ~ 8.19s",
+      "title": "离线突写填满后台水线",
+      "problem": "离线容器无 io.max，3,200 MiB/s 狂写本地盘",
+      "breakthrough": "8.19s 撞上 dirty_background_ratio (25.6 GiB)",
+      "new_pain": "kworker 开始满速 1,200 MiB/s 刷盘占满 NVMe 队列",
+      "tone": "amber"
+    },
+    {
+      "era": "t = 8.19 ~ 21.30s",
+      "title": "撞穿 51.2 GiB 脏页墙",
+      "problem": "净脏页仍以 2,000 MiB/s 狂涨，13.11s 撞 dirty_ratio",
+      "breakthrough": "balance_dirty_pages 全局同步阻塞所有 write()",
+      "new_pain": "杀掉离线仍需 43.69s 才能刷空 51.2 GiB 脏页",
+      "tone": "red"
+    },
+    {
+      "era": "t > 21.30s",
+      "title": "回收抖动与在线 OOM",
+      "problem": "总占用 257.2 GiB > 256 GiB，触发 Direct Reclaim",
+      "breakthrough": "在线 24 GiB 热代码页被无差别收割引发主缺页",
+      "new_pain": "3 次主缺页加 135ms 堆积，堆涨穿 32 GiB 触发 Exit 137",
+      "tone": "purple"
+    }
+  ],
+  "branches": [
+    {
+      "title": "护栏 1：脏页绝对上限",
+      "detail": "vm.dirty_bytes=2 GiB、bg=512 MiB，刷空时间从 43.69s 压至 1.71s（-96.09%）。",
+      "tone": "green"
+    },
+    {
+      "title": "护栏 2：离线 I/O 硬限速",
+      "detail": "cgroups v2 io.max 限离线 wbps=400 MiB/s，留出 800 MiB/s（66.67%）给在线。",
+      "tone": "teal"
+    },
+    {
+      "title": "护栏 3：内存水线分层",
+      "detail": "在线设 memory.low=120 GiB 护热页；离线设 memory.high=96 GiB 留 34 GiB 缓冲。",
+      "tone": "blue"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "混部铁律",
+      "text": "Guaranteed QoS 只保 Kubelet 驱逐顺位，挡不住共享 Page Cache 与 NVMe 脏页刷盘跨容器传染。",
+      "tone": "amber"
+    }
+  ],
+  "note": "所有数值对应 spec/calc/06.py drill_4 复算输出。"
+}

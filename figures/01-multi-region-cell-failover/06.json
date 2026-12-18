@@ -1,0 +1,87 @@
+{
+  "type": "state_machine",
+  "title": "单区灰故障靠跨区延迟差分与 35% 摘除上限打破黑洞",
+  "subtitle": "演练 5：AZ-3 返回 200 OK 但慢 8 倍（200ms），浅探针全绿下通过被动离群摘除避免连接池饥饿",
+  "width": 1120,
+  "row_height": 175,
+  "states": [
+    {
+      "id": "normal",
+      "label": "三区均衡态",
+      "sub": "120 台 / 300 RPS/台\n25ms / 在途 900",
+      "row": 0,
+      "col": 0,
+      "tone": "green",
+      "icon": "server"
+    },
+    {
+      "id": "gray",
+      "label": "AZ-3 灰黑洞",
+      "sub": "200ms(8x) / 探针全绿\n在途 3,000 爆 2,500 池",
+      "row": 0,
+      "col": 1,
+      "tone": "red",
+      "icon": "bolt"
+    },
+    {
+      "id": "eject",
+      "label": "差分被动摘除",
+      "sub": "按 P50 3x 延迟离群\n摘除 40 台 (33.3%≤35%)",
+      "row": 1,
+      "col": 1,
+      "tone": "amber",
+      "icon": "clock"
+    },
+    {
+      "id": "dual",
+      "label": "双区稳态兜底",
+      "sub": "80 台 / 450 RPS/台 (75%)\n在途回落至 900",
+      "row": 1,
+      "col": 0,
+      "tone": "blue",
+      "icon": "crown"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "normal",
+      "to": "gray",
+      "label": "2.5% 丢包 / 5xx 仅 0.4%",
+      "tone": "red",
+      "curve": -28
+    },
+    {
+      "from": "gray",
+      "to": "eject",
+      "label": "跨区差分：AZ-3 >> AZ-1/2",
+      "tone": "amber",
+      "curve": 28
+    },
+    {
+      "from": "eject",
+      "to": "dual",
+      "label": "绕过默认 10% 上限死锁",
+      "tone": "blue",
+      "curve": 28
+    },
+    {
+      "from": "dual",
+      "to": "normal",
+      "label": "光模块修复 + 慢启动回切",
+      "tone": "green",
+      "curve": 28
+    },
+    {
+      "from": "gray",
+      "to": "gray",
+      "label": "浅 /healthz 持续 200 OK",
+      "tone": "slate"
+    }
+  ],
+  "guards": [
+    "防全灭护栏：max_ejection_percent 设为 35%（覆盖单 AZ 33.3%，严禁设 80% 导致全站共因慢查询时剩 24 台 250% 过载）",
+    "防共振护栏：摘除前核验跨区延迟比值（仅当单区显著慢于另两区才整区摘除；三区齐慢则判为公共下游故障，禁止摘除）",
+    "防探针反噬：绝不把共享 DB 深探针塞进 /healthz，改用客户端真实业务延迟与超时率驱动被动摘除"
+  ],
+  "note": "按 Little 定律，AZ-3 单独吞噬 2,400 并发（占全局在途 80%），若不摘除会饿死 AZ-1/AZ-2 正常流量。"
+}

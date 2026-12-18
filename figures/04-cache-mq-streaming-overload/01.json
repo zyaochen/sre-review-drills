@@ -1,0 +1,78 @@
+{
+  "type": "matrix_diff",
+  "title": "数据面缓存与流系统五类雪崩都源于吞吐错配与隐性阻塞",
+  "subtitle": "DRILL-04 五道有状态数据面推演的常见盲区、真实击穿机理、定量拐点与 Staff 级架构护栏",
+  "width": 1160,
+  "name_col_title": "演练题",
+  "name_col_width": 185,
+  "col_weights": [1.0, 1.15, 1.15, 1.25],
+  "columns": [
+    "评审常见盲区",
+    "真实击穿机理",
+    "核心定量拐点",
+    "Staff 级架构护栏"
+  ],
+  "rows": [
+    {
+      "name": "演练 1 · 热 Key 击穿",
+      "subtitle": "合并锁反噬与网卡墙",
+      "badge": "缓存惊群",
+      "tone": "blue",
+      "cells": [
+        "加 Singleflight 或 Redis 分布式锁就能防住击穿",
+        "单键 150k QPS 已打满 10 Gbps 网卡；锁自旋放大 9 倍压垮单分片",
+        "自旋冲至 135 万 QPS；L1 缓存 3s TTL 将 Redis 读压至 40 QPS（降 3,750x）",
+        "本地二级缓存 + 逻辑过期 + XFetch 异步刷新，切断回源锁耦合"
+      ]
+    },
+    {
+      "name": "演练 2 · Redis 槽迁移",
+      "subtitle": "大 Key 冻结与连接池",
+      "badge": "单线程阻塞",
+      "tone": "red",
+      "cells": [
+        "扩 4 个新分片只搬槽位数据，在线平滑无感",
+        "128 MiB 大 Key 同步 MIGRATE 冻结主线程 2.57s，重试耗尽连接池",
+        "2.57s 积压 15.4 万请求；50ms 超时 +1 次重试吃掉 117.2% 连接池",
+        "拆分为 1,024 个 128 KiB 子键（停顿 2.37ms）+ 20 MiB/s 限速迁移"
+      ]
+    },
+    {
+      "name": "演练 3 · Kafka 重平衡",
+      "subtitle": "STW 占空比崩塌",
+      "badge": "重平衡风暴",
+      "tone": "amber",
+      "cells": [
+        "调小 max.poll.interval.ms 能更快摘除慢节点",
+        "1,000 条批次耗 75s 超 60s 上限，Eager 协议反复冻结全部 48 Pod",
+        "占空比跌至 28%（9.6k < 24k）；10 min 积压 864 万条需追 14 min",
+        "Static Membership + CooperativeSticky + 批次缩至 50 条（80x 余量）"
+      ]
+    },
+    {
+      "name": "演练 4 · 死信集中回放",
+      "subtitle": "队头阻塞与毒丸吞池",
+      "badge": "二次雪崩",
+      "tone": "purple",
+      "cells": [
+        "库恢复后把 270 万死信灌回主 Topic 全速追平",
+        "8k 回放 + 6k 实时冲破 10k 写上限；2% 毒丸慢锁霸占 91.1% 线程池",
+        "总需 14,640 TPS（146.4%）；FIFO 混跑让实时订单队头延迟 270s",
+        "独立低优队列 + 0 重试毒丸隔离 + 峰 1.5k / 谷 5.5k 独立令牌桶"
+      ]
+    },
+    {
+      "name": "演练 5 · 流计算反压",
+      "subtitle": "检查点超时与写放大",
+      "badge": "状态膨胀",
+      "tone": "teal",
+      "cells": [
+        "拉大 Checkpoint 超时或无脑开 Unaligned 即可",
+        "热分区对齐等 327.7s 超时；缺 TTL 致 WA=16 追赶写入 937.5 MiB/s",
+        "写放大撞穿 500 MiB/s NVMe（187.5%）；Unaligned 使快照膨胀 2.31x",
+        "Unaligned 应急止血 + State TTL 压 WA 至 7 + 拆分热键消除反压源"
+      ]
+    }
+  ],
+  "note": "所有定量拐点均与 spec/calc/04.py 实跑输出逐位一致（推演场景示意参数）。"
+}

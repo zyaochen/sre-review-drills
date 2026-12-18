@@ -1,0 +1,112 @@
+{
+  "type": "log_tape",
+  "title": "上游超时未向深层传播让全链路算力持续空转在僵尸请求上",
+  "subtitle": "演练 4：对比静态独立超时（200/500/1000 ms）与全链路 Deadline 传播在 A 层 65% 慢请求下的生死差异",
+  "width": 1120,
+  "panels": [
+    {
+      "label": "反模式：无 Deadline 传播（各跳静态超时，8,612.5 RPS 僵尸流量把 C 层 480 槽位彻底压死）",
+      "replicas": [
+        {
+          "label": "Gateway G",
+          "role": "硬超时 200ms",
+          "tone": "amber",
+          "icon": "crown",
+          "entries": [
+            {"idx": 1, "cmd": "0ms 发请求", "state": "committed"},
+            {"idx": 2, "cmd": "180ms 等待", "state": "uncommitted"},
+            {"idx": 3, "cmd": "200ms 504", "state": "conflict"},
+            {"idx": 4, "cmd": "50% 重试!", "state": "conflict"},
+            {"idx": 5, "cmd": "好流量亦504", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "Service A",
+          "role": "A->B 500ms",
+          "tone": "blue",
+          "icon": "server",
+          "entries": [
+            {"idx": 1, "cmd": "慢路径180ms", "state": "ghost"},
+            {"idx": 2, "cmd": "剩20ms仍发B", "state": "conflict"},
+            {"idx": 3, "cmd": "未收Cancel", "state": "conflict"},
+            {"idx": 4, "cmd": "继续占线程", "state": "conflict"},
+            {"idx": 5, "cmd": "入流13,250", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "Service B",
+          "role": "B->C 1000ms",
+          "tone": "purple",
+          "icon": "server",
+          "entries": [
+            {"idx": 1, "cmd": "210ms已超时", "state": "conflict"},
+            {"idx": 2, "cmd": "仍按1s调C", "state": "conflict"},
+            {"idx": 3, "cmd": "队列堆积", "state": "conflict"},
+            {"idx": 4, "cmd": "100% 僵尸", "state": "conflict"},
+            {"idx": 5, "cmd": "拖垮好请求", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "Service C",
+          "role": "480槽/12k上限",
+          "tone": "red",
+          "icon": "crash",
+          "entries": [
+            {"idx": 1, "cmd": "到达13,250", "state": "conflict"},
+            {"idx": 2, "cmd": "rho=110.4%", "state": "conflict"},
+            {"idx": 3, "cmd": "耗时飙至1s", "state": "conflict"},
+            {"idx": 4, "cmd": "480槽全僵尸", "state": "conflict"},
+            {"idx": 5, "cmd": "有效吞吐=0", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "G 已在 200ms 放弃客户端，但 B->C 仍按 1000ms 空烧 CPU，连带 35% 的健康快路径（3,500 RPS）全部饿死。"
+    },
+    {
+      "label": "推荐架构：端到端 grpc-timeout 传播 + 最低可执行预算短路（<50ms 即弃，3,500 RPS 快路径 100% 存活）",
+      "replicas": [
+        {
+          "label": "Gateway G",
+          "role": "写 Deadline",
+          "tone": "green",
+          "icon": "crown",
+          "entries": [
+            {"idx": 1, "cmd": "D_rem=200ms", "state": "committed"},
+            {"idx": 2, "cmd": "快路径125ms", "state": "committed"},
+            {"idx": 3, "cmd": "35% 全部200", "state": "committed"},
+            {"idx": 4, "cmd": "慢路径速败", "state": "ghost"},
+            {"idx": 5, "cmd": "无重试风暴", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Service A",
+          "role": "预算短路闸",
+          "tone": "blue",
+          "icon": "server",
+          "entries": [
+            {"idx": 1, "cmd": "慢:剩20ms", "state": "ghost"},
+            {"idx": 2, "cmd": "20<50ms短路", "state": "committed"},
+            {"idx": 3, "cmd": "快:剩170ms", "state": "committed"},
+            {"idx": 4, "cmd": "透传170ms", "state": "committed"},
+            {"idx": 5, "cmd": "Cancel下发", "state": "committed"}
+          ]
+        },
+        {
+          "label": "Service C",
+          "role": "480槽保活",
+          "tone": "teal",
+          "icon": "server",
+          "entries": [
+            {"idx": 1, "cmd": "入流4,638", "state": "committed"},
+            {"idx": 2, "cmd": "rho=38.65%", "state": "committed"},
+            {"idx": 3, "cmd": "响应65.2ms", "state": "committed"},
+            {"idx": 4, "cmd": "0 僵尸空转", "state": "committed"},
+            {"idx": 5, "cmd": "3.5k好流量全活", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "在 A 层把剩余预算不足 50ms 的慢请求就地短路后，C 层负载从 110.42% 骤降至 38.65%（停重试后 29.17%），完全避免活锁。"
+    }
+  ],
+  "note": "所有数值与 spec/calc/05.py 演练 4 复算一致；若 B->C 存在 20 路并行扇出，还须结合 P95 Hedged Request 将尾延迟命中率从 18.21% 压至 0.20%。"
+}

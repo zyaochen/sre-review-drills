@@ -1,0 +1,93 @@
+{
+  "type": "decision_tree",
+  "title": "拆小 State 并用机器策略拦截重建才能锁住 IaC 爆炸半径",
+  "subtitle": "演练 1：4,200 资源巨石 State 叠加控制台漂移与模块升级，对比人工审 Plan 与分层治理防线",
+  "width": 1120,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "question",
+      "label": "模块升级 Plan 出现 380 处变更\n内含 18 处有状态/网络销毁重建？",
+      "tone": "amber"
+    },
+    {
+      "id": "q_now",
+      "kind": "question",
+      "label": "0-5 min 能否立即锁死 CI\n并用 moved/import 吸收漂移？",
+      "tone": "blue"
+    },
+    {
+      "id": "q_arch",
+      "kind": "question",
+      "label": "长期是否按 Region×Layer×Cell\n拆为 21 State + 强制 OPA/IAM？",
+      "tone": "purple"
+    },
+    {
+      "id": "ap_apply",
+      "kind": "anti_pattern",
+      "label": "反模式：肉眼审 1,180 行直接 Apply",
+      "detail": "人工全拦 18 处破坏概率仅 5.36%（漏网 94.64%），误删 12 TiB RDS 恢复需 13.98 小时。",
+      "tone": "red"
+    },
+    {
+      "id": "ok_stop",
+      "kind": "choice",
+      "label": "推荐止血：冻结 Apply + 无损对账",
+      "detail": "只读 plan -json 提取 destroy 清单，用 moved 块承接键改名、import 吸收手工热修零停机。",
+      "tone": "green"
+    },
+    {
+      "id": "ap_mono",
+      "kind": "anti_pattern",
+      "label": "反模式：维持 4,200 资源单 State",
+      "detail": "单次刷新 17.5 min，高峰锁利用率 ρ=1.31 持续排队，倒逼工程师绕过 IaC 制造新漂移。",
+      "tone": "red"
+    },
+    {
+      "id": "ok_split",
+      "kind": "choice",
+      "label": "推荐根治：21 State + 三层硬门禁",
+      "detail": "核心层单 State 降至 180 资源（半径 -95.71%，刷新 45s），prevent_destroy + OPA + IAM Deny 兜底。",
+      "tone": "teal"
+    }
+  ],
+  "edges": [
+    {
+      "from": "root",
+      "to": "q_now",
+      "label": "临场止血（0-15 min）",
+      "tone": "blue"
+    },
+    {
+      "from": "root",
+      "to": "q_arch",
+      "label": "架构根治（长期）",
+      "tone": "purple"
+    },
+    {
+      "from": "q_now",
+      "to": "ap_apply",
+      "label": "否（人工放行）",
+      "tone": "red"
+    },
+    {
+      "from": "q_now",
+      "to": "ok_stop",
+      "label": "是（机器拦截）",
+      "tone": "green"
+    },
+    {
+      "from": "q_arch",
+      "to": "ap_mono",
+      "label": "维持巨石单锁",
+      "tone": "red"
+    },
+    {
+      "from": "q_arch",
+      "to": "ok_split",
+      "label": "分层切分+策略门禁",
+      "tone": "teal"
+    }
+  ],
+  "note": "仅靠 prevent_destroy 不足以防误删：模块删除整段资源块会绕过生命周期保护，必须叠加 OPA 策略门禁与云端 IAM/SCP 显式 Deny。"
+}

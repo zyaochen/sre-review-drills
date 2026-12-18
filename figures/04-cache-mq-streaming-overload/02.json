@@ -1,0 +1,93 @@
+{
+  "type": "decision_tree",
+  "title": "热 Key 击穿靠本地二级缓存与逻辑过期化解而非盲目加分布式锁",
+  "subtitle": "演练 1：单热键 150k QPS（8 KiB）在 120 Pod 下的击穿与反噬路径决策树",
+  "width": 1140,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "question",
+      "label": "单热键 150k QPS / 8 KiB\n已触 9.83 Gbps 单分片网卡墙？",
+      "tone": "amber"
+    },
+    {
+      "id": "q_lock",
+      "kind": "question",
+      "label": "失效时能否靠单机 Singleflight\n或 Redis 分布式锁兜底？",
+      "tone": "blue"
+    },
+    {
+      "id": "q_l1",
+      "kind": "question",
+      "label": "业务能否容忍 1-3 秒\n弱一致与异步刷新？",
+      "tone": "purple"
+    },
+    {
+      "id": "ap_mutex",
+      "kind": "anti_pattern",
+      "label": "反模式：SET NX 自旋等锁",
+      "detail": "180ms 慢查触发 9 轮重试，单分片冲至 135 万 QPS（11.25x），Pod 线程占满 112.5%。",
+      "tone": "red"
+    },
+    {
+      "id": "ap_sf",
+      "kind": "anti_pattern",
+      "label": "反模式：裸 Singleflight 无超时",
+      "detail": "200 键对齐过期打穿 24k DB 查询；领跑协程卡 2s 会连坐拖死全集群 30 万协程。",
+      "tone": "red"
+    },
+    {
+      "id": "ok_l1",
+      "kind": "choice",
+      "label": "推荐方案：L1 本地缓存 + 逻辑过期",
+      "detail": "3s L1 把 Redis QPS 压至 40（降 3,750x），仅占 39.1 MiB/Pod；XFetch 异步刷新保 DB 0.04%。",
+      "tone": "green"
+    },
+    {
+      "id": "ok_rep",
+      "kind": "choice",
+      "label": "强一致兜底：多副本键 + Lease",
+      "detail": "热键拆为 #0..7 散列至多分片破网卡墙，配合短租约与 DoChan 超时放弃隔离慢查。",
+      "tone": "teal"
+    }
+  ],
+  "edges": [
+    {
+      "from": "root",
+      "to": "q_lock",
+      "label": "只改回源锁",
+      "tone": "red"
+    },
+    {
+      "from": "root",
+      "to": "q_l1",
+      "label": "分层卸流",
+      "tone": "green"
+    },
+    {
+      "from": "q_lock",
+      "to": "ap_mutex",
+      "label": "分布式互斥锁",
+      "tone": "red"
+    },
+    {
+      "from": "q_lock",
+      "to": "ap_sf",
+      "label": "进程内合并",
+      "tone": "amber"
+    },
+    {
+      "from": "q_l1",
+      "to": "ok_l1",
+      "label": "商品详情/活动页",
+      "tone": "green"
+    },
+    {
+      "from": "q_l1",
+      "to": "ok_rep",
+      "label": "库存扣减强读",
+      "tone": "teal"
+    }
+  ],
+  "note": "未设防的 Cache-Aside 在 180ms 慢查下积压 27,000 并发（DB 池 2,400 的 11.25 倍）；优先消解热键入口流量，再谈回源合并。"
+}

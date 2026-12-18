@@ -1,0 +1,22 @@
+{
+  "title": "SRE 架构评审与故障推演",
+  "repo": "sre-review-drills",
+  "github_user": "zyaochen",
+  "author": "陈子瑶",
+  "description": "50 道覆盖 12 层基础设施的生产级开放推演与架构评审标尺（SRE 编外体系）",
+  "prefix": "DRILL",
+  "stages": [
+    "全局容灾与边界",
+    "数据面与有状态",
+    "控制回路与运行时",
+    "平台安全与观测",
+    "物理设施与AI"
+  ],
+  "min_chars": 24000,
+  "max_chars": 48000,
+  "min_figs": 5,
+  "min_refs": 10,
+  "min_runbook_items": 0,
+  "max_inline_bold": 4,
+  "max_contrast": 2
+}

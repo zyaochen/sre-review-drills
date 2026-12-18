@@ -1,0 +1,28 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "未开 Pre-Vote 时单节点慢盘可用高任期投票打垮整个五节点多数派",
+  "subtitle": "5 节点 Raft/etcd 集群遭遇单盘 fail-slow（fsync 1,400 ms > 1,000 ms 选主超时）时的干扰选主与顺序统计对比",
+  "width": 1100,
+  "body_height": 450,
+  "nodes": [
+    { "id": "n1", "label": "N1 Leader", "tag": "AZ-A fsync 3ms", "angle": -90, "tone": "green", "icon": "crown" },
+    { "id": "n2", "label": "N2 Follower", "tag": "AZ-A fsync 3ms", "angle": -18, "tone": "blue", "icon": "server" },
+    { "id": "n3", "label": "N3 Follower", "tag": "AZ-B fsync 4ms", "angle": 54, "tone": "blue", "icon": "server" },
+    { "id": "n4", "label": "N4 Follower", "tag": "AZ-B fsync 3ms", "angle": 126, "tone": "blue", "icon": "server" },
+    { "id": "n5", "label": "N5 慢盘节点", "tag": "AZ-C fsync 1400ms", "angle": 198, "tone": "red", "icon": "zzz" }
+  ],
+  "groups": [
+    { "label": "健康多数派 (4/5 > Quorum 3)", "members": ["n1", "n2", "n3", "n4"], "tone": "green" }
+  ],
+  "edges": [
+    { "from": "n5", "to": "n1", "label": "RequestVote(T+1) 逼退主节点", "tone": "red", "style": "dashed", "curve": -38 },
+    { "from": "n1", "to": "n2", "label": "提交仅需最快 2 从", "tone": "green", "curve": 18 }
+  ],
+  "side_notes": [
+    { "title": "未开 Pre-Vote 的灾难", "text": "N5 每分钟停顿 12 次，每次高任期拉票逼退 N1 造成 1.8s 写中断，每分钟失稳 21.6s（36% 不可用），12.0 min 烧穿 99.99% 月预算。", "tone": "red" },
+    { "title": "开启 Pre-Vote + 顺序统计", "text": "预投票未获多数派拒绝递增 Term（0 次逼退）；提交等最快 2 从，N5 100% 慢盘时集群慢尾仅 0.0075%，彻底隔离故障。", "tone": "green" },
+    { "title": "切忌盲调 10s 超时", "text": "把 election_timeout 拉大到 10s 会让真实主节点宕机 RTO 飙至 20s，触发 K8s 租约驱逐；正解是独立 NVMe + 慢盘自动隔离。", "tone": "amber" }
+  ],
+  "note": "当慢盘落在 Leader 自身（2% 慢至 400ms）时，因其位于提交必经串行路径，P99 直接恶化 50 倍，须由监控自动触发 Leader Transfer。"
+}

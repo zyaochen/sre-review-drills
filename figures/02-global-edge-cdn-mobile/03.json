@@ -1,0 +1,93 @@
+{
+  "type": "decision_tree",
+  "title": "边缘缓存投毒止血必须区分 PII 硬清与非敏感软清",
+  "subtitle": "演练 2：120k RPS 多租户边缘串页应急决策，拦截全站 Purge-All 与 Vary 键爆炸两类二次雪崩",
+  "width": 1140,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "question",
+      "label": "发现边缘缓存投毒或串页\n污染对象是否含用户 PII / 恶意脚本？",
+      "tone": "amber"
+    },
+    {
+      "id": "q_scope",
+      "kind": "question",
+      "label": "清除动作如何选范围？\n全局 /* 还是 Surrogate-Key 切片？",
+      "tone": "blue"
+    },
+    {
+      "id": "q_key",
+      "kind": "question",
+      "label": "长期修缓存键冲突：\n直接加 Vary: UA/Cookie 还是白名单归一化？",
+      "tone": "purple"
+    },
+    {
+      "id": "ap_purge_all",
+      "kind": "antipattern",
+      "label": "反模式：全站 Purge-All (/*)",
+      "detail": "命中率从 92% 跌至 15%，源站瞬间承压 102k RPS（340% 饱和），立即全站宕机。",
+      "tone": "red"
+    },
+    {
+      "id": "ok_surrogate",
+      "kind": "recommend",
+      "label": "推荐：硬清 Surrogate-Key + 剥离未入键头",
+      "detail": "仅清 3% 受影响切片，源站仅增 3,312 RPS（总计 43.0%）；叠加 Epoch 盐封堵 2 个滞后 POP。",
+      "tone": "green"
+    },
+    {
+      "id": "ap_vary",
+      "kind": "antipattern",
+      "label": "反模式：Vary: User-Agent, Cookie",
+      "detail": "4,000 种 UA 叠 25 种 UTM 令键空间涨 10 万倍，CHR 跌至 12%（源站 105.6k / 352%）。",
+      "tone": "red"
+    },
+    {
+      "id": "ok_norm",
+      "kind": "recommend",
+      "label": "推荐：最小白名单键 + 鉴权页 Private/No-Store",
+      "detail": "UA 折叠为 3 档设备桶、剥离非白名单头与动态路径后缀规则，敏感接口强制 private。",
+      "tone": "teal"
+    }
+  ],
+  "edges": [
+    {
+      "from": "root",
+      "to": "q_scope",
+      "label": "0-5 min 紧急止血（禁 Soft Purge 留毒）",
+      "tone": "blue"
+    },
+    {
+      "from": "root",
+      "to": "q_key",
+      "label": "5-20 min 规则与键治理",
+      "tone": "purple"
+    },
+    {
+      "from": "q_scope",
+      "to": "ap_purge_all",
+      "label": "全站清缓存",
+      "tone": "red"
+    },
+    {
+      "from": "q_scope",
+      "to": "ok_surrogate",
+      "label": "按 Tag 精准硬清",
+      "tone": "green"
+    },
+    {
+      "from": "q_key",
+      "to": "ap_vary",
+      "label": "粗放加 Vary",
+      "tone": "red"
+    },
+    {
+      "from": "q_key",
+      "to": "ok_norm",
+      "label": "白名单归一化",
+      "tone": "teal"
+    }
+  ],
+  "note": "仅非敏感过期内容可用 Soft Purge（允许 stale-while-revalidate）；涉 PII 串页或 XSS 投毒必须先修规则再硬清。"
+}

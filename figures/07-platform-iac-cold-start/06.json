@@ -1,0 +1,112 @@
+{
+  "type": "state_machine",
+  "title": "区域冷启动靠 Tier 0 破环与十六分片并行恢复守住 90 分钟 RTO",
+  "subtitle": "演练 5：区域全灭后斩断 K8s/DNS/PKI/Registry 四角循环死锁，按 DAG 分四层拉起 2,400 节点与 8 TiB 核心库",
+  "width": 1140,
+  "row_height": 175,
+  "states": [
+    {
+      "id": "deadlock",
+      "label": "冷态循环死锁",
+      "sub": "K8s↔DNS↔PKI↔Registry\n未破环 RTO = ∞",
+      "row": 0,
+      "col": 0,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "t0",
+      "label": "Tier 0 物理自举",
+      "sub": "静态 IP + HSM 解封 + etcd\n预烘焙镜像（17.0 min）",
+      "row": 0,
+      "col": 1,
+      "tone": "amber",
+      "icon": "crown"
+    },
+    {
+      "id": "t1",
+      "label": "Tier 1 编排与身份",
+      "sub": "K8s CP(APF) + 5% 种子节点\nVault HA + IAM 只读（18.0 min）",
+      "row": 0,
+      "col": 2,
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "t2",
+      "label": "Tier 2 并行数据面",
+      "sub": "8 TiB 拆 16 分片 400 MiB/s\n21.85m+5m WAL（26.85 min）",
+      "row": 1,
+      "col": 2,
+      "tone": "purple",
+      "icon": "bolt"
+    },
+    {
+      "id": "t3",
+      "label": "Tier 3 分波放量",
+      "sub": "6 波×400 节点 P2P（7.30m）\n10%→100% 预热（10.0m）",
+      "row": 1,
+      "col": 1,
+      "tone": "teal",
+      "icon": "clock"
+    },
+    {
+      "id": "ready",
+      "label": "区域达标恢复",
+      "sub": "关键路径 79.14 min\n较 90m RTO 留 10.86m 裕度",
+      "row": 1,
+      "col": 0,
+      "tone": "green",
+      "icon": "crown"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "deadlock",
+      "to": "t0",
+      "label": "零依赖物理破环",
+      "tone": "amber",
+      "curve": -22
+    },
+    {
+      "from": "t0",
+      "to": "t1",
+      "label": "etcd 多数派就绪",
+      "tone": "blue",
+      "curve": -22
+    },
+    {
+      "from": "t1",
+      "to": "t2",
+      "label": "并行拉起 DB 与 MQ(12m)",
+      "tone": "purple",
+      "curve": 24
+    },
+    {
+      "from": "t2",
+      "to": "t3",
+      "label": "避开 354.5m 串行恢复墙",
+      "tone": "teal",
+      "curve": 24
+    },
+    {
+      "from": "t3",
+      "to": "ready",
+      "label": "避开 36,000 并发 LIST 风暴",
+      "tone": "green",
+      "curve": 24
+    },
+    {
+      "from": "deadlock",
+      "to": "deadlock",
+      "label": "在线态隐蔽环路永不收敛",
+      "tone": "red"
+    }
+  ],
+  "guards": [
+    "Tier 0 零依赖红线：静态主机、/etc/hosts、离线根 CA 与本地烘焙镜像构成有向无环图（DAG）唯一入度为 0 的起点，严禁反向依赖 K8s/OIDC/中心制品库",
+    "数据面带宽红线：8 TiB 单流 400 MiB/s 需 354.53 min（总 RTO 406.82 min，超标 4.52x），必须按 16 分片并行恢复压进 26.85 min",
+    "防冷启惊群红线：2,400 节点齐启产生 36,000 次 LIST（打爆 400 限额 90x）与 10,066 Gbit 拉取风暴，必须 6 波次分批入群 + APF + P2P"
+  ],
+  "note": "所有分层耗时均对应 spec/calc/07.py 的 DAG 关键路径（CPM）复算结果：17.0 + 18.0 + 26.85 + 17.30 ≈ 79.14 min（按未舍入浮点求和）。"
+}

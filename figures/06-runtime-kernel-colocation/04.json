@@ -1,0 +1,93 @@
+{
+  "type": "decision_tree",
+  "title": "CPU 节流飙升时应先拆解突发配额周期与 PSI 阻塞而非盲目扩容副本",
+  "subtitle": "演练 3：2 核 limits.cpu 容器平均利用率仅 30%，但 16 线程突发 12.5ms 即烧光配额并被强制冻结 87.5ms",
+  "width": 1140,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "question",
+      "label": "平均 CPU 30%，但 P99 飙至 106–203ms\nnr_throttled 42% · PSI some 28%？",
+      "tone": "amber"
+    },
+    {
+      "id": "q_threads",
+      "kind": "question",
+      "label": "单请求并发线程数是否远超 limits.cpu\n（16 线程 vs 2 核配额）？",
+      "tone": "blue"
+    },
+    {
+      "id": "q_host",
+      "kind": "question",
+      "label": "宿主机整体峰值利用率\n是否低于 70%（有空闲核可借）？",
+      "tone": "purple"
+    },
+    {
+      "id": "ap_hpa",
+      "kind": "anti_pattern",
+      "label": "反模式：盲目 HPA 翻倍副本或缩 period 至 20ms",
+      "detail": "加副本不改单 Pod 200ms 配额天花板，300ms 突发仍卡 106.25ms；缩 period 至 20ms 跨 8 周期反慢至 141.25ms。",
+      "tone": "red"
+    },
+    {
+      "id": "ok_burst",
+      "kind": "choice",
+      "label": "方案 A：启 cpu.max.burst=200ms + 对齐线程",
+      "detail": "单周期可用额度升至 400ms，300ms 突发 18.75ms 一次跑完零冻结（P99 降 82.35%），同时保住多租户硬顶。",
+      "tone": "green"
+    },
+    {
+      "id": "ok_nolimit",
+      "kind": "choice",
+      "label": "方案 B：移除 limits.cpu，用 requests + cpu.weight",
+      "detail": "依赖 CFS 权重保证争用底线，突发期直接借用宿主机空闲核，节流归零；配合 GOMAXPROCS/ActiveProcessorCount 对齐。",
+      "tone": "teal"
+    },
+    {
+      "id": "ok_pin",
+      "kind": "choice",
+      "label": "方案 C：升配单 Pod 核数或隔离核心池",
+      "detail": "高密度宿主机无余核可借时，通过单容器升至 4 核并设 CPU Manager static 独占核，避免噪声邻居与频繁切换。",
+      "tone": "blue"
+    }
+  ],
+  "edges": [
+    {
+      "from": "root",
+      "to": "q_threads",
+      "label": "先查 cpu.stat 与线程数",
+      "tone": "blue"
+    },
+    {
+      "from": "root",
+      "to": "ap_hpa",
+      "label": "只看平均 CPU 误判",
+      "tone": "red"
+    },
+    {
+      "from": "q_threads",
+      "to": "ok_burst",
+      "label": "强多租户需硬顶",
+      "tone": "green"
+    },
+    {
+      "from": "q_threads",
+      "to": "q_host",
+      "label": "可信集群追求低 P99",
+      "tone": "purple"
+    },
+    {
+      "from": "q_host",
+      "to": "ok_nolimit",
+      "label": "是（宿主机有余量）",
+      "tone": "teal"
+    },
+    {
+      "from": "q_host",
+      "to": "ok_pin",
+      "label": "否（宿主机高满载）",
+      "tone": "blue"
+    }
+  ],
+  "note": "CFS 节流发生在 100ms 尺度，1 分钟采样均值会完全抹平 87.5ms 的周期冻结；观测必须把 nr_throttled 与 PSI cpu some/full 拉上主看板。"
+}

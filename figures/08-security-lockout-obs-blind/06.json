@@ -1,0 +1,71 @@
+{
+  "type": "decision_tree",
+  "title": "观测故障域解耦用万分之四带宽成本换取两分钟盲区止损",
+  "subtitle": "演练 5：监控告警系统与主业务 Region-A 共享区域与 IdP 故障域时的架构拆分决策树",
+  "width": 1100,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "question",
+      "label": "观测与主业务\n是否在同区域/同 IdP？",
+      "tone": "amber"
+    },
+    {
+      "id": "bad_coupled",
+      "kind": "anti_pattern",
+      "label": "共因静默黑洞",
+      "detail": "主区宕机时 100% 失明（8.76h/年）\n静默 22 min 靠客户报障，SSO 锁门",
+      "tone": "red"
+    },
+    {
+      "id": "q_bw",
+      "kind": "question",
+      "label": "跨区/跨云搬迁\n送全量还是分层？",
+      "tone": "blue"
+    },
+    {
+      "id": "bad_firehose",
+      "kind": "anti_pattern",
+      "label": "全量 12 Gbps 跨云外送",
+      "detail": "月出口 3,888 TB，仅流量费 $349,920/月\n预算直接否决，且拥塞拖垮业务出口",
+      "tone": "red"
+    },
+    {
+      "id": "q_dms",
+      "kind": "question",
+      "label": "如何感知独立监控\n自身也失明？",
+      "tone": "purple"
+    },
+    {
+      "id": "bad_k1",
+      "kind": "anti_pattern",
+      "label": "单次丢包即告警 (k=1)",
+      "detail": "1% 瞬时丢包每天误报 28.8 次\n值班团队 48h 内关闭告警通道",
+      "tone": "red"
+    },
+    {
+      "id": "good_tier0",
+      "kind": "choice",
+      "label": "Tier-0 5 Mbps 跨云 + 外部拨测",
+      "detail": "月流 1,620 GB 仅 $145.80/月（省 99.96%）\n独立双区将同盲风险直降 1,000x",
+      "tone": "green"
+    },
+    {
+      "id": "good_dms",
+      "kind": "choice",
+      "label": "Watchdog 3 周期（120s）+ 离线登录",
+      "detail": "年误报仅 1.05 次，MTTD 从 22 min 压至 2 min\n省下 20 min（4.63 倍 99.99% 月预算）",
+      "tone": "teal"
+    }
+  ],
+  "edges": [
+    { "from": "root", "to": "bad_coupled", "label": "是（同区共因）", "tone": "red" },
+    { "from": "root", "to": "q_bw", "label": "否（异域解耦）", "tone": "green" },
+    { "from": "q_bw", "to": "bad_firehose", "label": "原始全量日志+链路", "tone": "red" },
+    { "from": "q_bw", "to": "q_dms", "label": "仅外送 Tier-0 摘要", "tone": "blue" },
+    { "from": "q_dms", "to": "bad_k1", "label": "30s 单跳超时", "tone": "red" },
+    { "from": "q_dms", "to": "good_tier0", "label": "独立故障域 + 静态路由", "tone": "green" },
+    { "from": "q_dms", "to": "good_dms", "label": "第三方蜂窝网络 DMS", "tone": "teal" }
+  ],
+  "note": "即使考虑 5% 跨云配置共因（beta=0.05），解耦后同盲风险仍可降低 19.63x；因此监控配置发布流水线也必须与业务独立。"
+}

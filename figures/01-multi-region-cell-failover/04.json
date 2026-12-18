@@ -1,0 +1,128 @@
+{
+  "type": "spacetime",
+  "title": "仅调低 DNS TTL 在 5 分钟后仍留存 46.21% 滞留流量",
+  "subtitle": "演练 3：GeoDNS 权重清零后，ISP 最小 TTL 钳制与 HTTP/2 长连接粘滞共同拖垮 5 分钟排空目标",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "cli",
+      "label": "全球客户端",
+      "role": "70% HTTP/2 长连",
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "isp",
+      "label": "ISP 递归解析",
+      "role": "25% 钳制 300s / 15% 1800s",
+      "tone": "amber",
+      "icon": "clock"
+    },
+    {
+      "id": "eu",
+      "label": "Region-EU",
+      "role": "待排空旧区域",
+      "tone": "red",
+      "icon": "bolt"
+    },
+    {
+      "id": "us",
+      "label": "Region-US",
+      "role": "目标接管区域",
+      "tone": "green",
+      "icon": "crown"
+    }
+  ],
+  "messages": [
+    {
+      "from": "cli",
+      "to": "eu",
+      "t1": 1.2,
+      "t2": 2.6,
+      "label": "t=60s 长连复用 90.48%",
+      "tone": "red"
+    },
+    {
+      "from": "cli",
+      "to": "isp",
+      "t1": 2.8,
+      "t2": 3.8,
+      "label": "新连接查 DNS",
+      "tone": "amber"
+    },
+    {
+      "from": "isp",
+      "to": "cli",
+      "t1": 4.0,
+      "t2": 5.0,
+      "label": "仍返回旧 EU IP (34.5%)",
+      "tone": "amber",
+      "style": "dashed"
+    },
+    {
+      "from": "eu",
+      "to": "cli",
+      "t1": 6.0,
+      "t2": 7.2,
+      "label": "主动发 HTTP/2 GOAWAY",
+      "tone": "purple"
+    },
+    {
+      "from": "eu",
+      "to": "us",
+      "t1": 7.8,
+      "t2": 9.2,
+      "label": "Anycast 撤回 / 0.82 Gbps 透传",
+      "tone": "green"
+    }
+  ],
+  "events": [
+    {
+      "node": "eu",
+      "t": 0.4,
+      "label": "t=0 权重清零",
+      "tone": "red",
+      "pos": "below"
+    },
+    {
+      "node": "eu",
+      "t": 4.8,
+      "label": "t=300s 仍留 46.21%",
+      "tone": "red",
+      "pos": "below"
+    },
+    {
+      "node": "us",
+      "t": 9.5,
+      "kind": "commit",
+      "label": "90s 业务零损排空",
+      "tone": "green",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "cli",
+      "t": 2.2,
+      "side": "bottom",
+      "text": "不发 GOAWAY 且不设 max_connection_age，DNS 改完客户端依然死咬旧 TCP 套接字。",
+      "tone": "red"
+    },
+    {
+      "node": "isp",
+      "t": 5.2,
+      "side": "bottom",
+      "text": "RFC 1035 TTL 本义是缓存时间上限，但公网递归解析器最小 TTL 钳制与 RFC 8767 过期兜底无法靠权威端强控。",
+      "tone": "amber"
+    },
+    {
+      "node": "us",
+      "t": 8.6,
+      "side": "bottom",
+      "text": "最终防线在数据面：Anycast 撤回 BGP（30-90s）或边缘 L7 经专线兜底残余 12.5% 流量。",
+      "tone": "green"
+    }
+  ],
+  "note": "示意分布：60% 守 60s TTL、25% 钳制 300s、15% 钳制 1800s；长连接占比 70%、均值寿命 600s（spec/calc/01.py）。"
+}

@@ -1,0 +1,56 @@
+{
+  "type": "decision_tree",
+  "title": "2N 单路失电后必须先砍批处理再做 RAPL 封顶才能守住 80% 连续线",
+  "subtitle": "单机柜双路各 11 kW（55%）在 A 路跳闸后经 PSU 效率跌落飙至 22.73 kW（113.6%），6.87 分钟内触发热磁脱扣",
+  "width": 1080,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "question",
+      "label": "A 路市电失电，B 路瞬时 22.73 kW (113.6%)",
+      "tone": "red"
+    },
+    {
+      "id": "q_wait",
+      "kind": "anti_pattern",
+      "label": "不降载等设施组恢复 A 路",
+      "detail": "412s (6.87min) 后 B 路热磁脱扣；遇 1.35x 峰值 146s 即整柜全灭",
+      "tone": "red"
+    },
+    {
+      "id": "q_tier2",
+      "kind": "question",
+      "label": "能否 90s 内经 Redfish 切掉 4 台 Tier-2 批处理?",
+      "tone": "amber"
+    },
+    {
+      "id": "act_t2_only",
+      "kind": "choice",
+      "label": "仅下电 Tier-2（省 6.61 kW AC）",
+      "detail": "B 路仍达 16.11 kW (80.57%)，紧贴 NEC 80% 连续红线无余量",
+      "tone": "amber"
+    },
+    {
+      "id": "act_t2_rapl",
+      "kind": "choice",
+      "label": "下电 Tier-2 + Tier-1 施加 20% RAPL 封顶",
+      "detail": "B 路压至 14.56 kW (72.82%)，留 1.44 kW 余量，Tier-0 100% 保活",
+      "tone": "green"
+    },
+    {
+      "id": "act_hard_trip",
+      "kind": "anti_pattern",
+      "label": "随机断电或关停 Tier-0 状态节点",
+      "detail": "引发存储脑裂与双路齐断同等业务中断，违背分级保活原则",
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    { "from": "root", "to": "q_wait", "label": "观望 > 6 min", "tone": "red" },
+    { "from": "root", "to": "q_tier2", "label": "60s 内执行分级降容", "tone": "blue" },
+    { "from": "q_tier2", "to": "act_t2_only", "label": "仅砍批处理", "tone": "amber" },
+    { "from": "q_tier2", "to": "act_t2_rapl", "label": "联动 CPU 封顶（推荐）", "tone": "green" },
+    { "from": "q_tier2", "to": "act_hard_trip", "label": "无分级盲砍", "tone": "red" }
+  ],
+  "note": "单柜 20 kW 断路器 NEC 连续上限 16 kW；2N 静态稳定红线为单路 40%（8 kW/路）。"
+}

@@ -1,0 +1,22 @@
+{
+  "type": "decision_tree",
+  "title": "误删主库后压缩 RTO 靠延迟从库与块快照而非死磕冷备并行下载",
+  "subtitle": "6 TiB PostgreSQL 集群（60 MiB/s WAL，30 min RTO 红线）按故障发现时长与破坏范围的分层恢复决策树",
+  "width": 1100,
+  "nodes": [
+    { "id": "root", "kind": "question", "label": "误删/损坏范围与发现耗时？", "tone": "blue" },
+    { "id": "q_det", "kind": "question", "label": "逻辑误删发现耗时 ≤ 90 min？", "tone": "amber" },
+    { "id": "r_delay", "kind": "choice", "label": "90 min 延迟从库 PITR", "detail": "0 拷贝 + 24.55m 回放 + 5m 切换 = 29.55 min RTO", "tone": "green" },
+    { "id": "r_cow", "kind": "choice", "label": "小时级块 CoW 快照恢复", "detail": "2m 挂载 + ≤16.36m 回放 + 5m 切换 = 23.36 min RTO", "tone": "teal" },
+    { "id": "r_s3par", "kind": "choice", "label": "不可变对象存储 16 并发冷备", "detail": "65.54m 拷贝 + 229.09m WAL = 4.91 h（仅兜底整区/勒索）", "tone": "purple" },
+    { "id": "r_anti", "kind": "anti_pattern", "label": "反模式：单流冷备 + 14h WAL", "detail": "11.65h 拷贝 + 10.50h 回放 = 22.15 h（超标 44.3 倍）", "tone": "red" }
+  ],
+  "edges": [
+    { "from": "root", "to": "q_det", "label": "单库逻辑误删 (DROP/DELETE)", "tone": "green" },
+    { "from": "root", "to": "r_s3par", "label": "勒索加密 / 整区物理毁灭", "tone": "purple" },
+    { "from": "root", "to": "r_anti", "label": "仅存每日 S3 单流冷备", "tone": "red" },
+    { "from": "q_det", "to": "r_delay", "label": "≤ 90 min（如即时报警）", "tone": "green" },
+    { "from": "q_det", "to": "r_cow", "label": "90 min ~ 24 h 滞后发现", "tone": "teal" }
+  ],
+  "note": "PostgreSQL 单线程 startup WAL 回放上限 220 MiB/s（加速比 3.67x）决定了延迟从库上限 D_max = 91.67 min；超此窗口必须切块级 CoW 快照。"
+}

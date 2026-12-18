@@ -1,0 +1,87 @@
+{
+  "type": "state_machine",
+  "title": "多跳弱网重试会锁入 8.20 倍亚稳态，靠客户端自适应限流破环",
+  "subtitle": "演练 4：100k RPS 移动网关在 15s 抖动后陷入乘积重试雪崩，需用单层 10% 预算与 K=2 客户端拒载退出",
+  "width": 1140,
+  "row_height": 175,
+  "states": [
+    {
+      "id": "steady",
+      "label": "稳态运行",
+      "sub": "100k RPS / 后端 71.4%\n失败率 p = 0.1%",
+      "row": 0,
+      "col": 0,
+      "tone": "green",
+      "icon": "server"
+    },
+    {
+      "id": "blip",
+      "label": "15s 触发抖动",
+      "sub": "p = 35% / 端 1.53x 叠网关 1.47x\n总放大 2.82x → 281.7k",
+      "row": 0,
+      "col": 1,
+      "tone": "amber",
+      "icon": "bolt"
+    },
+    {
+      "id": "meta",
+      "label": "亚稳态锁死",
+      "sub": "p = 80% / 放大 8.20x\n820.2k RPS (585.9% 后端)",
+      "row": 1,
+      "col": 1,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "recover",
+      "label": "客户端退避收敛",
+      "sub": "K=2 端侧弃载 70% + 10% 预算\n回落 110k (78.6% 安全线)",
+      "row": 1,
+      "col": 0,
+      "tone": "blue",
+      "icon": "crown"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "steady",
+      "to": "blip",
+      "label": "弱网切换/下游 15s 毛刺",
+      "tone": "amber",
+      "curve": -26
+    },
+    {
+      "from": "blip",
+      "to": "meta",
+      "label": "击穿 140k 后端墙 (201.2%)",
+      "tone": "red",
+      "curve": 28
+    },
+    {
+      "from": "meta",
+      "to": "meta",
+      "label": "根因已修仍自持锁死",
+      "tone": "red"
+    },
+    {
+      "from": "meta",
+      "to": "recover",
+      "label": "边缘 429 斩重试 (-87.8%)",
+      "tone": "blue",
+      "curve": 28
+    },
+    {
+      "from": "recover",
+      "to": "steady",
+      "label": "Full Jitter 平滑放量",
+      "tone": "green",
+      "curve": 26
+    }
+  ],
+  "guards": [
+    "单层重试红线：取消网关对下游内部重试（r_gw=0），客户端全局重试令牌桶硬限 10%（上限 110k RPS < 80% 安全线）",
+    "去同步护栏：禁止固定 500ms 重传（20 万端瞬峰 400 万 RPS），必须用指数退避 + Full Jitter 将瞬峰压低 40 倍",
+    "自适应熔断：端侧执行 P_reject = max(0, (req - 2*acc)/(req + 1))，通过率跌至 15% 时本地主动拒载 69.93%"
+  ],
+  "note": "一旦锁入 p=80% 亚稳态，必须降载至少 86.35% 才能把后端压回 112k 安全区；QUIC 连接迁移可从源头削减弱网重连风暴。"
+}

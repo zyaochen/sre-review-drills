@@ -1,0 +1,109 @@
+{
+  "type": "spacetime",
+  "title": "HTTP/2 单连接多路复用在微小丢包下会因 TCP 队头阻塞耗尽并发槽",
+  "subtitle": "演练 2：2,000 RPS 复用 1 条 TCP（70 路并发流），0.1% 丢包在 1610 包周期内 80.03% 概率卡死整条管线",
+  "width": 1140,
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "client",
+      "label": "上游客户端",
+      "role": "MAX_STREAMS=100",
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "tcp_single",
+      "label": "单条 HTTP/2 TCP",
+      "role": "1610 包 / 35ms",
+      "tone": "red",
+      "icon": "clock"
+    },
+    {
+      "id": "tcp_shard",
+      "label": "16 连接分片池",
+      "role": "100.6 包 / 35ms",
+      "tone": "green",
+      "icon": "bolt"
+    },
+    {
+      "id": "backend",
+      "label": "下游商品集群",
+      "role": "RTT=20ms · S=15ms",
+      "tone": "purple",
+      "icon": "server"
+    }
+  ],
+  "messages": [
+    {
+      "from": "client",
+      "to": "tcp_single",
+      "t1": 6,
+      "t2": 12,
+      "label": "Stream #1..#70 并发压入",
+      "tone": "blue"
+    },
+    {
+      "from": "tcp_single",
+      "to": "backend",
+      "t1": 14,
+      "t2": 22,
+      "label": "Stream #17 报文丢失",
+      "tone": "red",
+      "lost": true
+    },
+    {
+      "from": "backend",
+      "to": "tcp_single",
+      "t1": 52,
+      "t2": 60,
+      "label": "重传补齐（均值停顿 +38ms）",
+      "tone": "amber"
+    },
+    {
+      "from": "client",
+      "to": "tcp_shard",
+      "t1": 64,
+      "t2": 72,
+      "label": "16 条分片 · 每连 4.83 路流",
+      "tone": "green"
+    },
+    {
+      "from": "tcp_shard",
+      "to": "backend",
+      "t1": 74,
+      "t2": 88,
+      "label": "连坐率 9.58% · 延迟 38.64ms",
+      "tone": "green"
+    }
+  ],
+  "events": [
+    {
+      "node": "tcp_single",
+      "t": 22,
+      "t2": 52,
+      "kind": "gc_pause",
+      "label": "其余 69 路已到达流全锁在内核有序缓冲（L->65.41ms）",
+      "tone": "red",
+      "pos": "above"
+    },
+    {
+      "node": "client",
+      "t": 44,
+      "kind": "crash",
+      "label": "需 130.8 槽 > 100 · 每秒积压 471 请求",
+      "tone": "red",
+      "pos": "above"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "backend",
+      "t": 36,
+      "text": "Mathis 上限：0.05% 丢包单连仅 31.86 Mbps（需 524.29 Mbps）",
+      "side": "bottom",
+      "tone": "amber"
+    }
+  ],
+  "note": "HTTP/2 在应用层多路复用但共享单一 TCP 字节流；连接分片提供 1,600 路槽位，跨洋弱网进一步升级 HTTP/3（QUIC）可将延迟压回 35.86ms。"
+}

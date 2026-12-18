@@ -1,0 +1,46 @@
+{
+  "type": "evolution_chain",
+  "title": "无停机分片迁移应以单主 CDC 与反向同步取代应用双写",
+  "subtitle": "四阶段可逆分片迁移演进链：消除 34,560 行/天双写漂移、99.97% 无快照误报与僵尸 Pod 切后脏写",
+  "width": 1080,
+  "cols": 2,
+  "steps": [
+    {
+      "era": "阶段 1 · 单主 CDC 追平",
+      "title": "废弃应用双写，Binlog 唯一信源",
+      "problem": "99.995% 应用双写日漂 34,560 行，90s 抖动再漂 9 万行",
+      "breakthrough": "应用只写旧库，VReplication/CDC 按位点异步回填并追平 8 分片",
+      "new_pain": "需按分片键幂等回放并监控目标分片写入延迟",
+      "tone": "blue"
+    },
+    {
+      "era": "阶段 2 · 影子读与流式对账",
+      "title": "GTID 快照 VDiff 取代凌晨盲扫",
+      "problem": "4 TiB 离线扫 2.91h 期间变更 8,389 万次，热块误报率 99.97%",
+      "breakthrough": "基于一致快照位点做分块校验 + 变更键 5s 延迟增量比对，48h 零差异",
+      "new_pain": "影子读 1%→10%→100% 需限流防压垮新分片缓存",
+      "tone": "teal"
+    },
+    {
+      "era": "阶段 3 · Epoch 围栏原子切写",
+      "title": "先锁旧主只读，再放新分片写",
+      "problem": "2 台漏收配置的僵尸 Pod 在 30s 内往旧库偷偷写入 2,400 条孤儿数据",
+      "breakthrough": "停写 2–5s + 旧库置 super_read_only + 存储侧递增 Epoch Fencing Token",
+      "new_pain": "应用端需容忍切写瞬态重试并具备幂等键去重",
+      "tone": "amber"
+    },
+    {
+      "era": "阶段 4 · 反向 CDC 零损回切",
+      "title": "新 8 分片反流旧库保底 72 小时",
+      "problem": "切写 6 小时后爆发隐蔽分片路由 Bug，若无反流则回切即丢数据",
+      "breakthrough": "15.625 MiB/s (131 Mbps) 反向 CDC 实时回灌旧库，实现 RPO=0 随时回退",
+      "new_pain": "反向通道需过滤切写前事务防止循环复制（Server-ID / GTID 隔离）",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    { "title": "双写陷阱算术", "text": "8,000 TPS 下即使双写成功率达 99.995%，14 天仍累积 483,840 行静默漂移，远超人工逐条修复上限。", "tone": "red" },
+    { "title": "围栏第一铁律", "text": "绝不依赖配置中心同步推送保证无双写，必须在旧数据库侧用 super_read_only 或 Epoch 编号硬拒写。", "tone": "amber" }
+  ],
+  "note": "对应 Stripe 四阶段迁移与 Vitess MoveTables/VDiff 工程实践；所有漂移与带宽数由 spec/calc/03.py 复算。"
+}

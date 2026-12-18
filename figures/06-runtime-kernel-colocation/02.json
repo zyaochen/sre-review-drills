@@ -1,0 +1,97 @@
+{
+  "type": "state_machine",
+  "title": "GC 停顿撞上严苛健康检查会把单实例抖动放大成连环摘除雪崩",
+  "subtitle": "演练 1：20 台 Java Pod 承接 24,000 RPS，探针窗口 2.5s < STW 3.2s 触发的级联正反馈与 Panic 截断",
+  "width": 1120,
+  "row_height": 165,
+  "states": [
+    {
+      "id": "s_healthy",
+      "label": "稳态运行（20/20 台）",
+      "sub": "1,200 RPS · 210.9 MiB/s · YGC 29.1s",
+      "row": 0,
+      "col": 0,
+      "tone": "green",
+      "icon": "server"
+    },
+    {
+      "id": "s_wave1",
+      "label": "首波摘除（16/20 台）",
+      "sub": "1,500 RPS · 263.7 MiB/s · YGC 23.3s",
+      "row": 0,
+      "col": 1,
+      "tone": "amber",
+      "icon": "zzz"
+    },
+    {
+      "id": "s_cross",
+      "label": "越过安全线（13/20 台）",
+      "sub": "1,846 RPS · 324.5 MiB/s · 晋升加剧",
+      "row": 0,
+      "col": 2,
+      "tone": "red",
+      "icon": "bolt"
+    },
+    {
+      "id": "s_panic",
+      "label": "Panic 模式止血",
+      "sub": "健康 < 65% 无视摘除 · 回散全量流量",
+      "row": 1,
+      "col": 1,
+      "tone": "blue",
+      "icon": "crown"
+    },
+    {
+      "id": "s_collapse",
+      "label": "全集群锁死（≤10 台）",
+      "sub": "2,400 RPS > 2,250 上限（106.7%）",
+      "row": 1,
+      "col": 2,
+      "tone": "red",
+      "icon": "crash"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "s_healthy",
+      "to": "s_wave1",
+      "label": "4 台 STW 3.2s > 2.5s 探针窗",
+      "tone": "amber",
+      "curve": 0
+    },
+    {
+      "from": "s_wave1",
+      "to": "s_cross",
+      "label": "分配加速再摘 3 台",
+      "tone": "red",
+      "curve": 0
+    },
+    {
+      "from": "s_cross",
+      "to": "s_collapse",
+      "label": "无 Panic 保护 · 摘至 10 台",
+      "tone": "red",
+      "curve": 0
+    },
+    {
+      "from": "s_cross",
+      "to": "s_panic",
+      "label": "触发 65% Panic 阈值",
+      "tone": "blue",
+      "curve": 35
+    },
+    {
+      "from": "s_panic",
+      "to": "s_healthy",
+      "label": "单机压力回落 · 探针恢复",
+      "tone": "green",
+      "curve": 35
+    }
+  ],
+  "guards": [
+    "探针宽容窗必须大于极端 STW：interval=5s、timeout=2s、threshold=3 -> 12.0s 窗口",
+    "Envoy Panic Threshold 须设在 60%–70%（守住 14 台安全线与 11 台硬饱和线）",
+    "治本切 Generational ZGC（<1ms STW）或 Go 设 GOMEMLIMIT=6.4 GiB 降 GC 频次 40%"
+  ],
+  "note": "默认 L7 健康检查只看单节点生死，却在群体抖动时把剩余存活节点推向更高的堆分配速率，形成经典雪崩闭环。"
+}

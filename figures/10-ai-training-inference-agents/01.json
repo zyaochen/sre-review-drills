@@ -1,0 +1,78 @@
+{
+  "type": "matrix_diff",
+  "title": "AI 基础设施与 Ops Agent 五类评审盲区皆源于忽略同步瓶颈与反馈放大",
+  "subtitle": "DRILL-10 五道开放推演的核心误区、物理/统计击穿机理、定量拐点与 Staff 级护栏总览",
+  "width": 1160,
+  "name_col_title": "演练题",
+  "name_col_width": 185,
+  "col_weights": [1.0, 1.15, 1.1, 1.25],
+  "columns": [
+    "评审常见盲区",
+    "真实击穿机理",
+    "核心定量拐点",
+    "Staff 级架构护栏"
+  ],
+  "rows": [
+    {
+      "name": "演练 1 · 万卡训练 ETTR",
+      "subtitle": "慢卡与 Checkpoint 周期",
+      "badge": "木桶效应",
+      "tone": "blue",
+      "cells": [
+        "拉长同步快照间隔省 I/O，或靠人工排查慢卡",
+        "3 min 同步停顿 + 15 min 冷重启锁死上限；1 张慢卡拖住 16,384 卡",
+        "同步最优仅 76.22%；1 慢卡浪费 4,681.1 卡，踢卡盈亏线 28.0 min",
+        "6 s 主机内存异步快照 + 2% 热备机（ETTR 94.08%，10.77x ROI）+ 自动踢卡"
+      ]
+    },
+    {
+      "name": "演练 2 · RoCEv2 无损网",
+      "subtitle": "PFC 死锁与单链路劣化",
+      "badge": "微秒反压",
+      "tone": "red",
+      "cells": [
+        "压低 PFC XOFF 防丢包，忽视 ECN 阈值先后顺序",
+        "XOFF 1.5 MiB < K_min 2.0 MiB 跳过 DCQCN，微秒级背压锁死全轨",
+        "16:1 Incast 2.10 us 触 XOFF（<12 us RTT）；3 跳传播 94.37 us；单链丢包慢 5.88x",
+        "K_min < K_max < XOFF 阶梯 + 640 KiB Headroom + PFC Watchdog + BER 预摘除"
+      ]
+    },
+    {
+      "name": "演练 3 · 推理 KV 与 PD 分离",
+      "subtitle": "碎片、抢占与网络墙",
+      "badge": "显存与带宽",
+      "tone": "purple",
+      "cells": [
+        "按最大上下文预留显存，或无 RDMA 硬上静态 PD 分离",
+        "长 Prompt 32K 阻塞所有 Decode 用户；25% 长文本浪涌触发 KV 抖动",
+        "连续预留仅 15.62% 利用率；32K Prefill 耗时 2,293.8 ms（45.88x TPOT）；25G 传 10 GiB 耗时 3.44 s",
+        "PagedAttention（6.38x 并发）+ Chunked Prefill + 400G RDMA 动态 PD 弹性池"
+      ]
+    },
+    {
+      "name": "演练 4 · 冷启与静默漂移",
+      "subtitle": "权重拉取与在线评测门禁",
+      "badge": "统计功效",
+      "tone": "amber",
+      "cells": [
+        "40 台同时回源拉 140 GiB 权重；靠 5xx 与百条烟测放行 FP8 变更",
+        "40 Gbps 出口被 5,600 GiB 打穿触发 HPA 惊群；-2pp 精度退化漏过小样本",
+        "中心拉取 20.79 min vs P2P 32.5 s（38.39x）；百条烟测漏报 93.42%，需 3,839/组",
+        "P2P + 流水线直载 + Logprob KL 探针 + mSPRT 随时有效序贯门禁"
+      ]
+    },
+    {
+      "name": "演练 5 · Ops Agent 熔断",
+      "subtitle": "多控制器共振与权限围栏",
+      "badge": "控制稳定",
+      "tone": "teal",
+      "cells": [
+        "给 LLM Agent 赋予全量 kubectl 写权限且靠 Prompt 约束安全",
+        "30 s 轮询撞上 90 s 恢复期，叠加 HPA 扩容形成自残正反馈",
+        "无界重启同时打掉 90/200 Pod（45%），幸存负载 118.18%；月 600 次 0.5% 误判中招 95.06%",
+        "IAM 强制分级权限 + 全局并发上限 10 Pod（5/min）+ 互斥租约 + 人工闸门"
+      ]
+    }
+  ],
+  "note": "所有数字均对应 spec/calc/10.py 实跑结果（推演场景示意参数）。"
+}

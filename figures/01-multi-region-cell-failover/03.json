@@ -1,0 +1,115 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "洗牌分片把单租户毒丸的全连坐概率压低至 0.83%",
+  "subtitle": "演练 2：从 16 Cell 池中为每租户抽取 k=2 专属单元（示意展示 8 个代表单元），仅 1/120 租户完全重合",
+  "width": 1120,
+  "body_height": 470,
+  "nodes": [
+    {
+      "id": "c1",
+      "label": "Cell-01",
+      "tag": "受毒丸冲击",
+      "angle": -90,
+      "tone": "red",
+      "icon": "bolt"
+    },
+    {
+      "id": "c3",
+      "label": "Cell-03",
+      "tag": "32k 过载",
+      "angle": -45,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "c4",
+      "label": "Cell-04",
+      "tag": "正常 10k",
+      "angle": 0,
+      "tone": "green",
+      "icon": "server"
+    },
+    {
+      "id": "c6",
+      "label": "Cell-06",
+      "tag": "兜底健康",
+      "angle": 45,
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "c8",
+      "label": "Cell-08",
+      "tag": "零影响",
+      "angle": 90,
+      "tone": "green",
+      "icon": "server"
+    },
+    {
+      "id": "c10",
+      "label": "Cell-10",
+      "tag": "零影响",
+      "angle": 135,
+      "tone": "green",
+      "icon": "server"
+    },
+    {
+      "id": "c12",
+      "label": "Cell-12",
+      "tag": "零影响",
+      "angle": 180,
+      "tone": "slate",
+      "icon": "server"
+    },
+    {
+      "id": "c15",
+      "label": "Cell-15",
+      "tag": "专用迁出",
+      "angle": -135,
+      "tone": "purple",
+      "icon": "crown"
+    }
+  ],
+  "groups": [
+    {
+      "label": "毒丸 T-Big {01,03}",
+      "members": ["c1", "c3"],
+      "tone": "red"
+    },
+    {
+      "label": "邻居 T-102 {03,06} 靠 06 存活",
+      "members": ["c3", "c6"],
+      "tone": "amber",
+      "dashed": true
+    },
+    {
+      "label": "安全租户 T-205 {08,10}",
+      "members": ["c8", "c10"],
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "c3",
+      "to": "c15",
+      "label": "同区独立迁出",
+      "tone": "purple",
+      "style": "dashed",
+      "curve": 28
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "组合数学压降连坐",
+      "text": "固定 4 集群：25.0%（2,500 家全灭）。\nN=16, k=2：C(16,2)=120，全重合仅 0.8333%（约 83 家）。\nN=32, k=4：C(32,4)=35,960，全重合仅 0.00278%（0.28 家）。",
+      "tone": "green"
+    },
+    {
+      "title": "为什么禁跨洲拆大租户？",
+      "text": "4 路扇出且 25% 跨洲（RTT 95ms）：\n68.36% 请求至少命中 1 次跨洲读；\nP99 下界跌至 110ms（破 50ms SLO），跨洲带宽净耗 3.15 Gbps。",
+      "tone": "red"
+    }
+  ],
+  "note": "头部大租户（单户流量超过单 Cell 阈值）必须剥离出共享池，迁移至同区域 Dedicated Cell，而非强行跨洲打散。"
+}

@@ -1,0 +1,132 @@
+{
+  "type": "spacetime",
+  "title": "单个 128 MiB 大 Key 同步 MIGRATE 会冻结主线程 2.57 秒并打爆连接池",
+  "subtitle": "演练 2：Redis Cluster 从 8 分片扩至 12 分片时，Shard-03 搬迁大 Key 触发主循环卡死与客户端雪崩",
+  "width": 1140,
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "app",
+      "label": "业务集群",
+      "role": "80 Pod / 5,120 连接",
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "src",
+      "label": "Shard-03 (源)",
+      "role": "60k QPS 单线程",
+      "tone": "red",
+      "icon": "bolt"
+    },
+    {
+      "id": "dst",
+      "label": "Shard-11 (目标)",
+      "role": "新扩容分片",
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "ops",
+      "label": "迁移控制器",
+      "role": "搬迁 5,461 槽",
+      "tone": "purple",
+      "icon": "clock"
+    }
+  ],
+  "messages": [
+    {
+      "from": "ops",
+      "to": "src",
+      "t1": 0.6,
+      "t2": 1.4,
+      "label": "MIGRATE 大 Key (128 MiB)",
+      "tone": "purple"
+    },
+    {
+      "from": "src",
+      "to": "dst",
+      "t1": 3.0,
+      "t2": 5.4,
+      "label": "线缆传输 1,074ms (1 Gbps)",
+      "tone": "red"
+    },
+    {
+      "from": "dst",
+      "to": "src",
+      "t1": 6.8,
+      "t2": 7.4,
+      "label": "+OK (RESTORE 711ms)",
+      "tone": "amber",
+      "style": "dashed"
+    },
+    {
+      "from": "app",
+      "to": "src",
+      "t1": 2.2,
+      "t2": 4.2,
+      "label": "60k QPS + 50ms 超时重试",
+      "tone": "red",
+      "style": "drop"
+    },
+    {
+      "from": "app",
+      "to": "dst",
+      "t1": 8.4,
+      "t2": 9.4,
+      "label": "拆分 128 KiB 后停顿 2.37ms",
+      "tone": "green"
+    }
+  ],
+  "events": [
+    {
+      "node": "src",
+      "t": 1.6,
+      "t2": 7.8,
+      "kind": "gc_pause",
+      "label": "主线程冻结 2,575ms (DUMP 640 + 传 1074 + 恢复 711 + DEL 150)",
+      "tone": "red",
+      "pos": "above"
+    },
+    {
+      "node": "app",
+      "t": 5.2,
+      "kind": "crash",
+      "label": "在途 6,000 > 5,120 池 (117.2%)",
+      "tone": "red",
+      "pos": "above"
+    },
+    {
+      "node": "dst",
+      "t": 9.5,
+      "kind": "commit",
+      "label": "20 MiB/s 限速 6.83 min 完成",
+      "tone": "green",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "src",
+      "t": 3.5,
+      "side": "bottom",
+      "text": "MIGRATE 在源端主线程同步执行 DUMP 并阻塞等目标 RESTORE 返回，期间 154,491 条正常命令全部排队。",
+      "tone": "red"
+    },
+    {
+      "node": "app",
+      "t": 5.8,
+      "side": "bottom",
+      "text": "客户端 50ms 超时叠 1 次重试把并发推到 6,000，超过全局 5,120 连接池，连坐健康分片。",
+      "tone": "amber"
+    },
+    {
+      "node": "dst",
+      "t": 8.8,
+      "side": "bottom",
+      "text": "先拆 1,024 个 128 KiB 子键并开 lazyfree，单键迁移降至 2.37ms（缩减 1,087 倍），稳守 5ms SLO。",
+      "tone": "green"
+    }
+  ],
+  "note": "未拆分大 Key 且关闭 lazyfree 时，主线程额外承受 150ms 同步释放耗时；迁移中需严控单分片并发槽位数为 1（spec/calc/04.py）。"
+}

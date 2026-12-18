@@ -1,0 +1,93 @@
+{
+  "type": "decision_tree",
+  "width": 1160,
+  "title": "按角色与职级组合抽题决策树：60 分钟单题深挖与双题联考的四条实战题包",
+  "subtitle": "不要从 DRILL-01 顺序刷到 DRILL-10；根据面试职级、评审议题或值班短板精准抽取 1 主 1 辅题包",
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "本次 60 分钟推演的目标是「招聘定级面试」还是「生产评审与团队演练」？",
+      "tone": "amber"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "候选人目标职级是「Senior 一线主力」还是「Staff 跨层架构师」？",
+      "tone": "blue"
+    },
+    {
+      "id": "c_sen",
+      "kind": "choice",
+      "label": "题包 A：Senior 线上韧性面试",
+      "detail": "必选 1 题（05-D1 重试亚稳态 / 06-D5 优雅下线 / 04-D1 热 Key）+ 追问算术与单层护栏",
+      "tone": "blue"
+    },
+    {
+      "id": "c_stf",
+      "kind": "choice",
+      "label": "题包 B：Staff 跨层权衡面试",
+      "detail": "跨域深挖（01-D1 三活余量 / 03-D1 强切 RPO / 07-D5 零依赖冷启 / 08-D5 异域观测）",
+      "tone": "purple"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "团队痛点偏向「大促/变更前架构评审」还是「机房设施与 AI 算力专项」？",
+      "tone": "teal"
+    },
+    {
+      "id": "c_arb",
+      "kind": "choice",
+      "label": "题包 C：变更与大促 ARB 预审",
+      "detail": "桌面联演：02-D1 CDN 穿源 + 03-D2 在线 DDL + 05-D5 金丝雀功效 + 07-D2 Break-Glass",
+      "tone": "amber"
+    },
+    {
+      "id": "c_ai",
+      "kind": "choice",
+      "label": "题包 D：物理设施与 AI 基础设施专项",
+      "detail": "硬核联演：09-D1 2N 封顶 + 09-D3 液冷热失控 + 10-D1 万卡 ETTR + 10-D3/D5 推理与 Agent",
+      "tone": "teal"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q1",
+      "to": "q2",
+      "label": "技术面试定级",
+      "tone": "blue"
+    },
+    {
+      "from": "q1",
+      "to": "q3",
+      "label": "架构评审 / Game Day",
+      "tone": "teal"
+    },
+    {
+      "from": "q2",
+      "to": "c_sen",
+      "label": "Senior / 核心值班",
+      "tone": "blue"
+    },
+    {
+      "from": "q2",
+      "to": "c_stf",
+      "label": "Staff / Principal",
+      "tone": "purple"
+    },
+    {
+      "from": "q3",
+      "to": "c_arb",
+      "label": "大促 / 迁移 / 变更",
+      "tone": "amber"
+    },
+    {
+      "from": "q3",
+      "to": "c_ai",
+      "label": "IDC / GPU / Agent",
+      "tone": "teal"
+    }
+  ],
+  "note": "单场 60 分钟强烈建议「深挖 1 题（跑满三轮 + 算术）」胜过「浅尝 3 题」；跨层盲区可用最后 8 分钟口头切入同组反模式核查。"
+}

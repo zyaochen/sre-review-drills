@@ -1,0 +1,33 @@
+{
+  "type": "spacetime",
+  "title": "柴发并机失败时提前 2 分钟砍载 45% 可借 Peukert 效应把续航翻倍至 19 分钟",
+  "subtitle": "1.0 MW UPS 实载 1,150 kW 且 SOH=80% 时仅剩 9.94 min 硬截止（安全窗 8.95 min），绝不能在 t=3 min 无脑再等 5 min",
+  "width": 1120,
+  "lane_height": 96,
+  "nodes": [
+    { "id": "grid", "label": "市电与柴发", "role": "3 台 N+1 柴发", "tone": "red", "icon": "bolt" },
+    { "id": "ups", "label": "UPS 蓄电池", "role": "k=1.25, SOH=80%", "tone": "amber", "icon": "clock" },
+    { "id": "sre", "label": "SRE 应急决策", "role": "Redfish / 停机编排", "tone": "blue", "icon": "crown" },
+    { "id": "state", "label": "有状态数据面", "role": "DB / 存储阵列", "tone": "green", "icon": "server" }
+  ],
+  "events": [
+    { "node": "grid", "t": 0.5, "label": "t=0 市电双失", "tone": "red", "kind": "crash", "pos": "above" },
+    { "node": "grid", "t": 3.0, "label": "t=1.1m Gen-2 起动失败", "tone": "red", "pos": "above" },
+    { "node": "grid", "t": 6.0, "label": "t=3.0m 并机二次失败", "tone": "red", "pos": "above" },
+    { "node": "ups", "t": 4.2, "label": "已耗 20.1% 容量", "tone": "amber", "pos": "below" },
+    { "node": "ups", "t": 9.8, "label": "不砍载 9.94m 硬断电", "tone": "red", "kind": "crash", "pos": "above" },
+    { "node": "ups", "t": 14.5, "label": "砍载后延至 19.0m", "tone": "green", "kind": "commit", "pos": "below" },
+    { "node": "state", "t": 12.2, "label": "5.50m 有序落盘关机", "tone": "green", "kind": "commit", "pos": "below" }
+  ],
+  "messages": [
+    { "from": "grid", "to": "ups", "t1": 0.5, "t2": 1.4, "label": "1,150 kW 1.16x 放电", "tone": "amber" },
+    { "from": "sre", "to": "ups", "t1": 4.0, "t2": 5.0, "label": "t=2m 砍 45% 负载→632.5kW", "tone": "blue" },
+    { "from": "grid", "to": "sre", "t1": 6.0, "t2": 7.0, "label": "请求再等 5m 手动并机", "tone": "red", "style": "dashed" },
+    { "from": "sre", "to": "state", "t1": 8.2, "t2": 10.6, "label": "PONR 延至 11.37m 从容触发", "tone": "green" }
+  ],
+  "callouts": [
+    { "node": "ups", "t": 4.5, "text": "Peukert 逆转：负载降 45%，剩余放电倍率从 1.16x 降至 0.63x，续航放大 2.14 倍而非 1.82 倍", "tone": "amber", "side": "bottom" },
+    { "node": "state", "t": 12.0, "text": "若不砍载且同意多等 5 分钟，t=8m 时仅余 1.94m，彻底击穿 5.50m 优雅停机下限", "tone": "red", "side": "bottom" }
+  ],
+  "note": "满载有序停机含：切流 60s + 48 GiB 脏页刷盘与仲裁冻结 90s + 计算层下线 90s + 存储控器刷写 90s = 330s (5.50 min)。"
+}

@@ -1,0 +1,127 @@
+{
+  "type": "spacetime",
+  "title": "K8s 滚动下线 502 毛刺源于 SIGTERM 与 EndpointSlice 异步传播竞态",
+  "subtitle": "演练 5：删除 Pod 后控制面传播 P99 4.5s 与应用 0.2s 关端口并发赛跑，用 preStop 10s + drain 10s 彻底消除 61,500 个 502",
+  "width": 1180,
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "apiserver",
+      "label": "API Server",
+      "role": "标记 Terminating",
+      "tone": "blue",
+      "icon": "crown"
+    },
+    {
+      "id": "dataplane",
+      "label": "Ingress / kube-proxy",
+      "role": "P50 1.2s · P99 4.5s",
+      "tone": "amber",
+      "icon": "server"
+    },
+    {
+      "id": "pod_bad",
+      "label": "旧版 Pod（无 preStop）",
+      "role": "0.2s 关端口",
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "pod_good",
+      "label": "改造 Pod（preStop 10s）",
+      "role": "drain 10s · grace 45s",
+      "tone": "green",
+      "icon": "bolt"
+    }
+  ],
+  "messages": [
+    {
+      "from": "apiserver",
+      "to": "pod_bad",
+      "t1": 6,
+      "t2": 10,
+      "label": "t=0s 发 SIGTERM",
+      "tone": "red"
+    },
+    {
+      "from": "apiserver",
+      "to": "dataplane",
+      "t1": 6,
+      "t2": 48,
+      "label": "EndpointSlice 异步推送（P99 4.5s）",
+      "tone": "amber",
+      "dashed": true
+    },
+    {
+      "from": "dataplane",
+      "to": "pod_bad",
+      "t1": 24,
+      "t2": 32,
+      "label": "旧路由流量撞 ECONNREFUSED -> 502",
+      "tone": "red",
+      "lost": true
+    },
+    {
+      "from": "dataplane",
+      "to": "pod_good",
+      "t1": 34,
+      "t2": 42,
+      "label": "preStop 期内正常响应 + GOAWAY",
+      "tone": "green"
+    },
+    {
+      "from": "apiserver",
+      "to": "pod_good",
+      "t1": 62,
+      "t2": 66,
+      "label": "t=10s 才发 SIGTERM 排空",
+      "tone": "blue"
+    }
+  ],
+  "events": [
+    {
+      "node": "pod_bad",
+      "t": 12,
+      "t2": 48,
+      "kind": "gc_pause",
+      "label": "最坏 4.3s 黑洞（均值 2.05s）：单 Pod 1,025 个 502 · 腰斩 20 在途事务",
+      "tone": "red",
+      "pos": "above"
+    },
+    {
+      "node": "pod_good",
+      "t": 10,
+      "t2": 62,
+      "kind": "gc_pause",
+      "label": "preStop 10s 缓冲（完全覆盖 4.5s P99 传播）",
+      "tone": "green",
+      "pos": "above"
+    },
+    {
+      "node": "pod_good",
+      "t": 64,
+      "t2": 82,
+      "kind": "gc_pause",
+      "label": "优雅排空 10s 后退出",
+      "tone": "teal",
+      "pos": "below"
+    },
+    {
+      "node": "apiserver",
+      "t": 95,
+      "kind": "dot",
+      "label": "完成回收",
+      "tone": "green"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "dataplane",
+      "t": 78,
+      "text": "60 Pod 全量发布仅多耗时 3.33 分钟，却将 61,500 个 502 与 34.17x 燃烧率归零",
+      "side": "top",
+      "tone": "green"
+    }
+  ],
+  "note": "terminationGracePeriodSeconds 与 preStop 共享计时器，必须满足 grace >= preStop + drain + sigkill_buf（本题设 45s）。"
+}

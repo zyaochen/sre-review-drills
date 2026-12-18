@@ -1,0 +1,54 @@
+{
+  "type": "evolution_chain",
+  "title": "大模型推理高并发演化是从消除 KV 碎片到解耦计算访存的逐级破壁",
+  "subtitle": "演练 3：70B BF16（TP=4，320 KiB/tok，160 GiB KV 池）面对长短混布与 PD 分离的四阶段取舍",
+  "width": 1120,
+  "cols": 2,
+  "steps": [
+    {
+      "era": "阶段 1 · 静态预留",
+      "title": "连续显存按 32K 上限预分配",
+      "problem": "每个请求硬锁 10.0 GiB，90% 短请求平均只用 2K Token。",
+      "breakthrough": "实现简单、地址连续，无页表寻址开销。",
+      "new_pain": "160 GiB 池仅容 16 并发，84.38% 显存浪费于内部碎片。",
+      "tone": "red"
+    },
+    {
+      "era": "阶段 2 · 分页显存",
+      "title": "PagedAttention 16-Token 块分配",
+      "problem": "长短混合下并发受限于碎片而非真实 HBM 容量。",
+      "breakthrough": "碎片降至 0.16%，有效并发从 16 飙升 6.38 倍至 102。",
+      "new_pain": "长 Prompt 未切分时，32K Prefill 耗时 2,293.8 ms 阻塞所有 Decode（45.88x TPOT）。",
+      "tone": "blue"
+    },
+    {
+      "era": "阶段 3 · 混布抗抖",
+      "title": "Chunked Prefill + 显存准入水位",
+      "problem": "单次长 Prefill 抢占算力且 25% 长请求浪涌冲破 118.75% KV 池。",
+      "breakthrough": "把长 Prompt 切成 1,024-Token 分片穿插 Decode，配合 85% 水线准入杜绝抢占抖动。",
+      "new_pain": "高负载下 Prefill 算力密集与 Decode 访存密集仍共争同一张卡的配比极限。",
+      "tone": "amber"
+    },
+    {
+      "era": "阶段 4 · 物理分离",
+      "title": "PD 分离 + 400G RDMA 动态弹性池",
+      "problem": "32 实例需 16P:13D 分工，但全集群 KV 传输高达 429.5 Gbps。",
+      "breakthrough": "400G RDMA 仅 214.7 ms 传完 10 GiB KV，独立保障 TTFT 与 TPOT 双 SLO。",
+      "new_pain": "若配比写死 16P:16D，输入翻倍至 8K 时 P 池飙至 191.1% 过载；无 RDMA 时 25G 网卡传 KV 需 3.44 s 反噬 TTFT。",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "评审红线 1 · 网络前提",
+      "text": "25 Gbps VPC 网卡传输 32K KV（10 GiB）需 3,436 ms，直接击穿 1,500 ms TTFT；无高速 RDMA 宁选 Chunked Prefill。",
+      "tone": "red"
+    },
+    {
+      "title": "评审红线 2 · 动态配比",
+      "text": "输入输出比随业务波动剧烈，PD 池必须支持分钟级角色弹性切换或保留混合溢出节点，禁止静态写死 P:D。",
+      "tone": "amber"
+    }
+  ],
+  "note": "单 Token KV = 2 × 80 × 8 × 128 × 2 B = 320 KiB，160 GiB 池精确容纳 524,288 Token（spec/calc/10.py 复算）。"
+}

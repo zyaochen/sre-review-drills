@@ -1,0 +1,78 @@
+{
+  "type": "matrix_diff",
+  "title": "运行时与内核五类评审失手都源于把隔离边界当成硬墙",
+  "subtitle": "DRILL-06 五道开放推演的常见盲区、物理/内核击穿机理与 Staff 级护栏总览",
+  "width": 1160,
+  "name_col_title": "演练题",
+  "name_col_width": 185,
+  "col_weights": [1.0, 1.15, 1.1, 1.25],
+  "columns": [
+    "评审常见盲区",
+    "真实击穿机理",
+    "核心定量拐点",
+    "Staff 级架构护栏"
+  ],
+  "rows": [
+    {
+      "name": "演练 1 · GC 与探针雪崩",
+      "subtitle": "STW 连环摘除",
+      "badge": "正反馈环",
+      "tone": "red",
+      "cells": [
+        "把探针缩到 2s×2 以求快切，忽略 Full GC STW",
+        "3.2s 停顿击穿 2.5s 探针窗，摘除推高剩余堆分配率",
+        "摘 7 台破安全线，摘 10 台达 106.7% 全集群锁死",
+        "探针窗 12s > STW + 65% Panic 阈值 + ZGC/GOMEMLIMIT"
+      ]
+    },
+    {
+      "name": "演练 2 · HTTP/2 队头阻塞",
+      "subtitle": "单连接流耗尽",
+      "badge": "跨流连坐",
+      "tone": "blue",
+      "cells": [
+        "70 路并发低于 100 流上限，以为单长连接很安全",
+        "0.1% 丢包让 1610 包周期内 80.03% 概率整管线停摆",
+        "延迟跳至 65.4ms 需 130.8 槽，每秒积压 471 请求",
+        "16 连接分片把连坐概率压至 9.58%，跨洋升级 QUIC"
+      ]
+    },
+    {
+      "name": "演练 3 · CFS 配额节流",
+      "subtitle": "均值 30% 却冻结",
+      "badge": "亚秒饥饿",
+      "tone": "amber",
+      "cells": [
+        "看 1 分钟平均 CPU 30% 很闲，误用 HPA 扩副本",
+        "16 线程 12.5ms 烧光 200ms 配额，强制冻结 87.5ms",
+        "300ms 突发从 18.8ms 涨至 106.3ms（放大 5.67x）",
+        "启 cpu.max.burst=200ms 或去硬限，对齐运行时线程"
+      ]
+    },
+    {
+      "name": "演练 4 · 混部脏页墙 OOM",
+      "subtitle": "跨层内存与 I/O",
+      "badge": "共享资源",
+      "tone": "purple",
+      "cells": [
+        "给在线设 Guaranteed CPU/内存就以为彻底隔离",
+        "3200 MiB/s 突写 21.3s 撞穿 51.2 GiB 脏页墙锁死 I/O",
+        "杀离线仍需 43.7s 刷盘，主缺页 3 次即加 135ms",
+        "dirty_bytes=2G + io.max 400M/s + memory.low 护在线"
+      ]
+    },
+    {
+      "name": "演练 5 · 优雅下线 502",
+      "subtitle": "控制/数据面竞态",
+      "badge": "异步黑洞",
+      "tone": "teal",
+      "cells": [
+        "收到 SIGTERM 立即关端口，以为删除即已摘流",
+        "EndpointSlice 传播 P99 4.5s，形成 4.3s 黑洞窗",
+        "60 Pod 发布造 61,500 个 502，燃烧率飙至 34.17x",
+        "preStop 10s + drain 10s + grace 45s，仅增 3.33 min"
+      ]
+    }
+  ],
+  "note": "所有定量拐点均与 spec/calc/06.py 实跑输出一致（推演场景示意参数）。"
+}

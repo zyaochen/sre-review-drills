@@ -1,0 +1,93 @@
+{
+  "type": "decision_tree",
+  "title": "分布式熔断防集体误跳与半开惊群须校准口径并限流探测",
+  "subtitle": "演练 3：200 台上游网关调用 40 台下游风控服务，区分小样本误跳、半开惊群与无斜坡全量切回三类陷阱",
+  "width": 1140,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "question",
+      "label": "200 台上游本地熔断\n出现误跳或半开循环？",
+      "tone": "amber"
+    },
+    {
+      "id": "q_sample",
+      "kind": "question",
+      "label": "滑动窗口最小样本\nn >= 100 且过滤业务 4xx？",
+      "tone": "blue"
+    },
+    {
+      "id": "q_halfopen",
+      "kind": "question",
+      "label": "半开冷却是否加抖动\n且限制单实例探针 <=5？",
+      "tone": "purple"
+    },
+    {
+      "id": "ap_small",
+      "kind": "anti_pattern",
+      "label": "反模式：n=10 小样本触发",
+      "detail": "8% 正常慢调用在 n=10 下单机误跳 4.01%，200 台舰队误跳概率飙至 99.97%。",
+      "tone": "red"
+    },
+    {
+      "id": "ok_sample",
+      "kind": "choice",
+      "label": "口径校准：n>=100 + 分层错误",
+      "detail": "误跳率压至 1.32e-10（舰队 2.63e-8），剔除 4xx 与独立慢调用阈值。",
+      "tone": "green"
+    },
+    {
+      "id": "ap_herd",
+      "kind": "anti_pattern",
+      "label": "反模式：固定 30s + 50 探针",
+      "detail": "同步半开涌入 10,000 RPS 探针击穿 8,000 冷启下游（125%），锁死 30s 死循环。",
+      "tone": "red"
+    },
+    {
+      "id": "ok_ramp",
+      "kind": "choice",
+      "label": "推荐闭环：抖动探测 + Slow Start",
+      "detail": "[20s,40s] 抖动 + 5 探针将冲击压至 50 RPS（降 200x），闭合后 60s 10%->100% 爬坡。",
+      "tone": "teal"
+    }
+  ],
+  "edges": [
+    {
+      "from": "root",
+      "to": "q_sample",
+      "label": "开路前：防误跳",
+      "tone": "blue"
+    },
+    {
+      "from": "root",
+      "to": "q_halfopen",
+      "label": "恢复期：防惊群",
+      "tone": "purple"
+    },
+    {
+      "from": "q_sample",
+      "to": "ap_small",
+      "label": "否（n=10）",
+      "tone": "red"
+    },
+    {
+      "from": "q_sample",
+      "to": "ok_sample",
+      "label": "是（n=100）",
+      "tone": "green"
+    },
+    {
+      "from": "q_halfopen",
+      "to": "ap_herd",
+      "label": "否（同步探测）",
+      "tone": "red"
+    },
+    {
+      "from": "q_halfopen",
+      "to": "ok_ramp",
+      "label": "是（抖动+斜坡）",
+      "tone": "teal"
+    }
+  ],
+  "note": "若半开首探成功即瞬间切回 100% 流量（24,000 RPS），对 8,000 RPS 冷启下游将形成 300% 过载冲击，必须配 60s 线性爬坡。"
+}

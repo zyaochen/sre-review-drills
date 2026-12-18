@@ -1,0 +1,40 @@
+{
+  "type": "quorum_ring",
+  "mode": "gossip",
+  "title": "同城双机房共享变电站与过江管廊会让名义七个九坍缩为 99.963%",
+  "subtitle": "逻辑上两家托管商加双运营商裸纤，物理上却在 220 kV 变电站与 1.8 km 过江暗管汇流，击穿 99.995% SLO 7.44 倍",
+  "width": 1120,
+  "body_height": 450,
+  "nodes": [
+    { "id": "sub", "label": "S-North 220kV", "tag": "共享上级变电站", "x": 0.34, "y": 0.16, "tone": "red", "icon": "bolt" },
+    { "id": "dce", "label": "DC-East", "tag": "Tier-III 99.982%", "x": 0.14, "y": 0.50, "tone": "blue", "icon": "server" },
+    { "id": "dcw", "label": "DC-West", "tag": "Tier-III 99.982%", "x": 0.54, "y": 0.50, "tone": "blue", "icon": "server" },
+    { "id": "bridge", "label": "1.8km 过江管廊", "tag": "双商套壳共享暗管", "x": 0.34, "y": 0.68, "tone": "red", "icon": "crash" },
+    { "id": "wit", "label": "第三仲裁区 AZ-S", "tag": "独立电网 + 南隧道", "x": 0.34, "y": 0.89, "tone": "green", "icon": "crown" }
+  ],
+  "groups": [
+    { "label": "电网共因域 β_pwr=0.12 (11.37m/yr)", "members": ["sub", "dce", "dcw"], "tone": "amber", "dashed": true },
+    { "label": "光缆共因域 β_fiber=0.35 (184.18m/yr)", "members": ["dce", "bridge", "dcw"], "tone": "red", "dashed": true }
+  ],
+  "edges": [
+    { "from": "sub", "to": "dce", "label": "110kV 馈线 A", "tone": "amber" },
+    { "from": "sub", "to": "dcw", "label": "110kV 馈线 B", "tone": "amber" },
+    { "from": "dce", "to": "bridge", "label": "运营商 A (19km)", "tone": "red", "curve": -16 },
+    { "from": "dcw", "to": "bridge", "label": "运营商 B (26km)", "tone": "red", "curve": 16 },
+    { "from": "dce", "to": "wit", "label": "物理隔离南线", "tone": "green", "style": "dashed" },
+    { "from": "dcw", "to": "wit", "label": "物理隔离南线", "tone": "green", "style": "dashed" }
+  ],
+  "side_notes": [
+    {
+      "title": "独立假设 vs Beta 共因",
+      "text": "独立平方律误算 DC 双毁仅 1.02 秒/年、双纤全断 0.53 分/年；引入 β_pwr=0.12 与 β_fiber=0.35 后合计飙至 195.55 分/年（99.963%）。",
+      "tone": "red"
+    },
+    {
+      "title": "物理多样性审计抓手",
+      "text": "要求提供商交付 KMZ 管井坐标 + 双向 OTDR 反射曲线；打通独立变电站与南隧道三区仲裁后，可用性回升至 99.99931%（3.64 分/年）。",
+      "tone": "green"
+    }
+  ],
+  "note": "SLO 99.995% 允许年停机 26.28 分钟；运营商 B 虽标称 26 km（RTT 0.255 ms）异于 A 的 19 km（0.186 ms），但中段仍共享同一桥梁暗管。"
+}
