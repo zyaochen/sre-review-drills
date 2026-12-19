@@ -1,16 +1,21 @@
 {
   "type": "matrix_diff",
   "title": "平台安全与观测五类自锁失明都源于控制面与业务共因耦合",
-  "subtitle": "DRILL-08 五道开放推演的核心盲区、失效机理、定量拐点与 Staff 级架构护栏总览",
+  "subtitle": "DRILL-08 五道开放推演的核心盲区、失效机理、定量拐点与 Staff 级架构保护机制总览",
   "width": 1160,
   "name_col_title": "演练题",
   "name_col_width": 188,
-  "col_weights": [1.0, 1.15, 1.15, 1.25],
+  "col_weights": [
+    1.0,
+    1.15,
+    1.15,
+    1.25
+  ],
   "columns": [
     "评审常见盲区",
     "真实自锁或失明机理",
     "核心定量拐点",
-    "Staff 级架构护栏"
+    "Staff 级架构保护机制"
   ],
   "rows": [
     {
@@ -57,13 +62,13 @@
       "cells": [
         "分片内存日常仅 44.70%（28.61 GiB），未对业务标签设基数硬限",
         "order_id 进直方图每分新增 30 万序列，OOM 后 WAL 1.4x 回放无限崩溃",
-        "32.99 min 撞穿 64 GiB 墙；WAL 重启峰值 89.60 GiB 永久 CrashLoopBackOff",
+        "32.99 min 超出 64 GiB 墙；WAL 重启峰值 89.60 GiB 永久 CrashLoopBackOff",
         "采集端 Relabel 清洗 + 租户硬配额 + 独立 Tier-0 黄金信号环（仅占 0.43 GiB/片）"
       ]
     },
     {
       "name": "演练 5 · 观测共因失明",
-      "subtitle": "同区同 IdP 与死人开关",
+      "subtitle": "同区同 IdP 与缺失心跳告警（Dead Man's Switch）",
       "badge": "故障解耦",
       "tone": "teal",
       "cells": [
@@ -74,5 +79,5 @@
       ]
     }
   ],
-  "note": "所有定量拐点均与 spec/calc/08.py 实跑输出一致（推演场景示意参数）。"
+  "note": "所有定量拐点均与 calc/08.py 实跑输出一致（推演场景示意参数）。"
 }

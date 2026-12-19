@@ -1,7 +1,7 @@
 {
   "type": "log_tape",
   "title": "高基数动态标签撑爆分片内存并把重启拖入回放死循环",
-  "subtitle": "演练 4：对比无护栏共享 TSDB 在 32.99 min 撞墙并陷入 89.60 GiB WAL 死循环 vs 分层采集与 Tier-0 隔离环",
+  "subtitle": "演练 4：对比无保护机制共享 TSDB 在 32.99 min 撞墙并陷入 89.60 GiB WAL 死循环 vs 分层采集与 Tier-0 隔离环",
   "width": 1080,
   "panels": [
     {
@@ -13,12 +13,42 @@
           "icon": "server",
           "tone": "red",
           "entries": [
-            { "idx": 1, "term": 0, "cmd": "28.61 GiB", "state": "committed" },
-            { "idx": 2, "term": 10, "cmd": "39.34 GiB", "state": "uncommitted" },
-            { "idx": 3, "term": 21, "cmd": "51.20 GiB!", "state": "ghost" },
-            { "idx": 4, "term": 33, "cmd": "64G OOM!", "state": "conflict" },
-            { "idx": 5, "term": 35, "cmd": "WAL 89.6G", "state": "conflict" },
-            { "idx": 6, "term": 40, "cmd": "CrashLoop", "state": "conflict" }
+            {
+              "idx": 1,
+              "term": 0,
+              "cmd": "28.61 GiB",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "term": 10,
+              "cmd": "39.34 GiB",
+              "state": "uncommitted"
+            },
+            {
+              "idx": 3,
+              "term": 21,
+              "cmd": "51.20 GiB!",
+              "state": "ghost"
+            },
+            {
+              "idx": 4,
+              "term": 33,
+              "cmd": "64G OOM!",
+              "state": "conflict"
+            },
+            {
+              "idx": 5,
+              "term": 35,
+              "cmd": "WAL 89.6G",
+              "state": "conflict"
+            },
+            {
+              "idx": 6,
+              "term": 40,
+              "cmd": "CrashLoop",
+              "state": "conflict"
+            }
           ]
         },
         {
@@ -27,16 +57,46 @@
           "icon": "clock",
           "tone": "amber",
           "entries": [
-            { "idx": 1, "term": 0, "cmd": "正常评估", "state": "committed" },
-            { "idx": 2, "term": 10, "cmd": "查询变慢", "state": "uncommitted" },
-            { "idx": 3, "term": 21, "cmd": "P99 超时", "state": "ghost" },
-            { "idx": 4, "term": 33, "cmd": "查询 503", "state": "conflict" },
-            { "idx": 5, "term": 35, "cmd": "全站失明", "state": "conflict" },
-            { "idx": 6, "term": 40, "cmd": "回滚无效", "state": "conflict" }
+            {
+              "idx": 1,
+              "term": 0,
+              "cmd": "正常评估",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "term": 10,
+              "cmd": "查询变慢",
+              "state": "uncommitted"
+            },
+            {
+              "idx": 3,
+              "term": 21,
+              "cmd": "P99 超时",
+              "state": "ghost"
+            },
+            {
+              "idx": 4,
+              "term": 33,
+              "cmd": "查询 503",
+              "state": "conflict"
+            },
+            {
+              "idx": 5,
+              "term": 35,
+              "cmd": "全站失明",
+              "state": "conflict"
+            },
+            {
+              "idx": 6,
+              "term": 40,
+              "cmd": "回滚无效",
+              "state": "conflict"
+            }
           ]
         }
       ],
-      "callout": "哪怕在 T+35 min 紧急回滚业务代码，磁盘上已落盘的 671 万活跃序列（含 371 万毒丸）WAL 仍会在重启时触发 1.4x（89.60 GiB）内存峰值导致反复 OOM"
+      "callout": "哪怕在 T+35 min 紧急回滚业务代码，磁盘上已落盘的 671 万活跃序列（含 371 万异常配置）WAL 仍会在重启时触发 1.4x（89.60 GiB）内存峰值导致反复 OOM"
     },
     {
       "label": "根治防线：OTel Collector 边缘剥离动态标签 + 租户硬配额 + 独立 Tier-0 黄金信号环",
@@ -47,12 +107,42 @@
           "icon": "crown",
           "tone": "green",
           "entries": [
-            { "idx": 1, "term": 0, "cmd": "0.43 GiB", "state": "committed" },
-            { "idx": 2, "term": 10, "cmd": "0.43 GiB", "state": "committed" },
-            { "idx": 3, "term": 21, "cmd": "0.43 GiB", "state": "committed" },
-            { "idx": 4, "term": 33, "cmd": "SLO 正常", "state": "committed" },
-            { "idx": 5, "term": 35, "cmd": "告警可达", "state": "committed" },
-            { "idx": 6, "term": 40, "cmd": "零连坐", "state": "committed" }
+            {
+              "idx": 1,
+              "term": 0,
+              "cmd": "0.43 GiB",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "term": 10,
+              "cmd": "0.43 GiB",
+              "state": "committed"
+            },
+            {
+              "idx": 3,
+              "term": 21,
+              "cmd": "0.43 GiB",
+              "state": "committed"
+            },
+            {
+              "idx": 4,
+              "term": 33,
+              "cmd": "SLO 正常",
+              "state": "committed"
+            },
+            {
+              "idx": 5,
+              "term": 35,
+              "cmd": "告警可达",
+              "state": "committed"
+            },
+            {
+              "idx": 6,
+              "term": 40,
+              "cmd": "零连带受波及",
+              "state": "committed"
+            }
           ]
         },
         {
@@ -61,12 +151,42 @@
           "icon": "server",
           "tone": "teal",
           "entries": [
-            { "idx": 1, "term": 0, "cmd": "正常写入", "state": "committed" },
-            { "idx": 2, "term": 10, "cmd": "Relabel 剥离", "state": "committed" },
-            { "idx": 3, "term": 21, "cmd": "超额 429", "state": "ghost" },
-            { "idx": 4, "term": 33, "cmd": "单租户限流", "state": "ghost" },
-            { "idx": 5, "term": 35, "cmd": "他租户稳", "state": "committed" },
-            { "idx": 6, "term": 40, "cmd": "平滑恢复", "state": "committed" }
+            {
+              "idx": 1,
+              "term": 0,
+              "cmd": "正常写入",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "term": 10,
+              "cmd": "Relabel 剥离",
+              "state": "committed"
+            },
+            {
+              "idx": 3,
+              "term": 21,
+              "cmd": "超额 429",
+              "state": "ghost"
+            },
+            {
+              "idx": 4,
+              "term": 33,
+              "cmd": "单租户限流",
+              "state": "ghost"
+            },
+            {
+              "idx": 5,
+              "term": 35,
+              "cmd": "他租户稳",
+              "state": "committed"
+            },
+            {
+              "idx": 6,
+              "term": 40,
+              "cmd": "平滑恢复",
+              "state": "committed"
+            }
           ]
         }
       ],

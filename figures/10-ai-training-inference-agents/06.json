@@ -1,7 +1,7 @@
 {
   "type": "state_machine",
   "title": "生产 Ops Agent 必须靠控制面硬状态机与全局配额锁死爆炸半径",
-  "subtitle": "演练 5：阻断 Agent 30 s 轮询与 HPA 扩容形成自残共振的四态权限熔断机（200 Pod 集群基线）",
+  "subtitle": "演练 5：阻断 Agent 30 s 轮询与 HPA 扩容形成自动修复共振的四态权限熔断机（200 Pod 集群基线）",
   "width": 1120,
   "row_height": 168,
   "states": [

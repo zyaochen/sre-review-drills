@@ -13,11 +13,31 @@
           "tone": "amber",
           "icon": "crown",
           "entries": [
-            {"idx": 1, "cmd": "0ms 发请求", "state": "committed"},
-            {"idx": 2, "cmd": "180ms 等待", "state": "uncommitted"},
-            {"idx": 3, "cmd": "200ms 504", "state": "conflict"},
-            {"idx": 4, "cmd": "50% 重试!", "state": "conflict"},
-            {"idx": 5, "cmd": "好流量亦504", "state": "conflict"}
+            {
+              "idx": 1,
+              "cmd": "0ms 发请求",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "cmd": "180ms 等待",
+              "state": "uncommitted"
+            },
+            {
+              "idx": 3,
+              "cmd": "200ms 504",
+              "state": "conflict"
+            },
+            {
+              "idx": 4,
+              "cmd": "50% 重试!",
+              "state": "conflict"
+            },
+            {
+              "idx": 5,
+              "cmd": "好流量亦504",
+              "state": "conflict"
+            }
           ]
         },
         {
@@ -26,11 +46,31 @@
           "tone": "blue",
           "icon": "server",
           "entries": [
-            {"idx": 1, "cmd": "慢路径180ms", "state": "ghost"},
-            {"idx": 2, "cmd": "剩20ms仍发B", "state": "conflict"},
-            {"idx": 3, "cmd": "未收Cancel", "state": "conflict"},
-            {"idx": 4, "cmd": "继续占线程", "state": "conflict"},
-            {"idx": 5, "cmd": "入流13,250", "state": "conflict"}
+            {
+              "idx": 1,
+              "cmd": "慢路径180ms",
+              "state": "ghost"
+            },
+            {
+              "idx": 2,
+              "cmd": "剩20ms仍发B",
+              "state": "conflict"
+            },
+            {
+              "idx": 3,
+              "cmd": "未收Cancel",
+              "state": "conflict"
+            },
+            {
+              "idx": 4,
+              "cmd": "继续占线程",
+              "state": "conflict"
+            },
+            {
+              "idx": 5,
+              "cmd": "入流13,250",
+              "state": "conflict"
+            }
           ]
         },
         {
@@ -39,11 +79,31 @@
           "tone": "purple",
           "icon": "server",
           "entries": [
-            {"idx": 1, "cmd": "210ms已超时", "state": "conflict"},
-            {"idx": 2, "cmd": "仍按1s调C", "state": "conflict"},
-            {"idx": 3, "cmd": "队列堆积", "state": "conflict"},
-            {"idx": 4, "cmd": "100% 僵尸", "state": "conflict"},
-            {"idx": 5, "cmd": "拖垮好请求", "state": "conflict"}
+            {
+              "idx": 1,
+              "cmd": "210ms已超时",
+              "state": "conflict"
+            },
+            {
+              "idx": 2,
+              "cmd": "仍按1s调C",
+              "state": "conflict"
+            },
+            {
+              "idx": 3,
+              "cmd": "队列堆积",
+              "state": "conflict"
+            },
+            {
+              "idx": 4,
+              "cmd": "100% 僵尸",
+              "state": "conflict"
+            },
+            {
+              "idx": 5,
+              "cmd": "拖垮好请求",
+              "state": "conflict"
+            }
           ]
         },
         {
@@ -52,11 +112,31 @@
           "tone": "red",
           "icon": "crash",
           "entries": [
-            {"idx": 1, "cmd": "到达13,250", "state": "conflict"},
-            {"idx": 2, "cmd": "rho=110.4%", "state": "conflict"},
-            {"idx": 3, "cmd": "耗时飙至1s", "state": "conflict"},
-            {"idx": 4, "cmd": "480槽全僵尸", "state": "conflict"},
-            {"idx": 5, "cmd": "有效吞吐=0", "state": "conflict"}
+            {
+              "idx": 1,
+              "cmd": "到达13,250",
+              "state": "conflict"
+            },
+            {
+              "idx": 2,
+              "cmd": "rho=110.4%",
+              "state": "conflict"
+            },
+            {
+              "idx": 3,
+              "cmd": "耗时飙至1s",
+              "state": "conflict"
+            },
+            {
+              "idx": 4,
+              "cmd": "480槽全僵尸",
+              "state": "conflict"
+            },
+            {
+              "idx": 5,
+              "cmd": "有效吞吐=0",
+              "state": "conflict"
+            }
           ]
         }
       ],
@@ -71,11 +151,31 @@
           "tone": "green",
           "icon": "crown",
           "entries": [
-            {"idx": 1, "cmd": "D_rem=200ms", "state": "committed"},
-            {"idx": 2, "cmd": "快路径125ms", "state": "committed"},
-            {"idx": 3, "cmd": "35% 全部200", "state": "committed"},
-            {"idx": 4, "cmd": "慢路径速败", "state": "ghost"},
-            {"idx": 5, "cmd": "无重试风暴", "state": "committed"}
+            {
+              "idx": 1,
+              "cmd": "D_rem=200ms",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "cmd": "快路径125ms",
+              "state": "committed"
+            },
+            {
+              "idx": 3,
+              "cmd": "35% 全部200",
+              "state": "committed"
+            },
+            {
+              "idx": 4,
+              "cmd": "慢路径速败",
+              "state": "ghost"
+            },
+            {
+              "idx": 5,
+              "cmd": "无重试风暴",
+              "state": "committed"
+            }
           ]
         },
         {
@@ -84,11 +184,31 @@
           "tone": "blue",
           "icon": "server",
           "entries": [
-            {"idx": 1, "cmd": "慢:剩20ms", "state": "ghost"},
-            {"idx": 2, "cmd": "20<50ms短路", "state": "committed"},
-            {"idx": 3, "cmd": "快:剩170ms", "state": "committed"},
-            {"idx": 4, "cmd": "透传170ms", "state": "committed"},
-            {"idx": 5, "cmd": "Cancel下发", "state": "committed"}
+            {
+              "idx": 1,
+              "cmd": "慢:剩20ms",
+              "state": "ghost"
+            },
+            {
+              "idx": 2,
+              "cmd": "20<50ms短路",
+              "state": "committed"
+            },
+            {
+              "idx": 3,
+              "cmd": "快:剩170ms",
+              "state": "committed"
+            },
+            {
+              "idx": 4,
+              "cmd": "透传170ms",
+              "state": "committed"
+            },
+            {
+              "idx": 5,
+              "cmd": "Cancel下发",
+              "state": "committed"
+            }
           ]
         },
         {
@@ -97,16 +217,36 @@
           "tone": "teal",
           "icon": "server",
           "entries": [
-            {"idx": 1, "cmd": "入流4,638", "state": "committed"},
-            {"idx": 2, "cmd": "rho=38.65%", "state": "committed"},
-            {"idx": 3, "cmd": "响应65.2ms", "state": "committed"},
-            {"idx": 4, "cmd": "0 僵尸空转", "state": "committed"},
-            {"idx": 5, "cmd": "3.5k好流量全活", "state": "committed"}
+            {
+              "idx": 1,
+              "cmd": "入流4,638",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "cmd": "rho=38.65%",
+              "state": "committed"
+            },
+            {
+              "idx": 3,
+              "cmd": "响应65.2ms",
+              "state": "committed"
+            },
+            {
+              "idx": 4,
+              "cmd": "0 僵尸空转",
+              "state": "committed"
+            },
+            {
+              "idx": 5,
+              "cmd": "3.5k好流量全活",
+              "state": "committed"
+            }
           ]
         }
       ],
       "callout": "在 A 层把剩余预算不足 50ms 的慢请求就地短路后，C 层负载从 110.42% 骤降至 38.65%（停重试后 29.17%），完全避免活锁。"
     }
   ],
-  "note": "所有数值与 spec/calc/05.py 演练 4 复算一致；若 B->C 存在 20 路并行扇出，还须结合 P95 Hedged Request 将尾延迟命中率从 18.21% 压至 0.20%。"
+  "note": "所有数值与 calc/05.py 演练 4 复算一致；若 B->C 存在 20 路并行扇出，还须结合 P95 Hedged Request 将尾延迟命中率从 18.21% 压至 0.20%。"
 }

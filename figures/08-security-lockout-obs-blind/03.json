@@ -1,30 +1,120 @@
 {
   "type": "state_machine",
-  "title": "准入控制面自依赖在超时与重试下锁死集群自愈闭环",
-  "subtitle": "演练 2：同集群 Webhook 宕机触发 10s 超时排队与自举死锁的状态转换及根治护栏",
+  "title": "准入控制面自依赖在超时与重试下锁死集群自愈完整链路",
+  "subtitle": "演练 2：同集群 Webhook 宕机触发 10s 超时排队与自举死锁的状态转换及根治保护机制",
   "width": 1080,
   "row_height": 165,
   "states": [
-    { "id": "healthy", "label": "正常稳态", "sub": "45 req/s · 15ms\n仅占 0.675/600 席位", "row": 0, "col": 0, "tone": "green", "icon": "server" },
-    { "id": "wh_down", "label": "Webhook 全灭", "sub": "节点排空 + OOM\npolicy-system 0/3 就绪", "row": 0, "col": 1, "tone": "amber", "icon": "crash" },
-    { "id": "deadlock", "label": "自举死锁", "sub": "新建 Webhook Pod\n被 fail-closed 拦截", "row": 0, "col": 2, "tone": "red", "icon": "bolt" },
-    { "id": "seat_full", "label": "API 席位耗尽", "sub": "120 req/s x 10s = 1200\n5.0s 打穿 600 变更上限", "row": 1, "col": 2, "tone": "red", "icon": "clock" },
-    { "id": "evict", "label": "节点失联驱逐", "sub": "340s 后 Lease 超时\n350 节点级联驱逐", "row": 1, "col": 1, "tone": "purple", "icon": "zzz" },
-    { "id": "recovered", "label": "解耦恢复态", "sub": "摘除坏 Webhook 后\n11.67 min 重建 14k Pod", "row": 1, "col": 0, "tone": "teal", "icon": "crown" }
+    {
+      "id": "healthy",
+      "label": "正常稳态",
+      "sub": "45 req/s · 15ms\n仅占 0.675/600 席位",
+      "row": 0,
+      "col": 0,
+      "tone": "green",
+      "icon": "server"
+    },
+    {
+      "id": "wh_down",
+      "label": "Webhook 全灭",
+      "sub": "节点排空 + OOM\npolicy-system 0/3 就绪",
+      "row": 0,
+      "col": 1,
+      "tone": "amber",
+      "icon": "crash"
+    },
+    {
+      "id": "deadlock",
+      "label": "自举死锁",
+      "sub": "新建 Webhook Pod\n被 fail-closed 拦截",
+      "row": 0,
+      "col": 2,
+      "tone": "red",
+      "icon": "bolt"
+    },
+    {
+      "id": "seat_full",
+      "label": "API 席位耗尽",
+      "sub": "120 req/s x 10s = 1200\n5.0s 压垮 600 变更上限",
+      "row": 1,
+      "col": 2,
+      "tone": "red",
+      "icon": "clock"
+    },
+    {
+      "id": "evict",
+      "label": "节点失联驱逐",
+      "sub": "340s 后 Lease 超时\n350 节点级联驱逐",
+      "row": 1,
+      "col": 1,
+      "tone": "purple",
+      "icon": "zzz"
+    },
+    {
+      "id": "recovered",
+      "label": "解耦恢复态",
+      "sub": "摘除坏 Webhook 后\n11.67 min 重建 14k Pod",
+      "row": 1,
+      "col": 0,
+      "tone": "teal",
+      "icon": "crown"
+    }
   ],
   "transitions": [
-    { "from": "healthy", "to": "wh_down", "label": "节点维护 / OOM", "tone": "amber", "curve": -16 },
-    { "from": "wh_down", "to": "deadlock", "label": "未豁免自身命名空间", "tone": "red", "curve": -16 },
-    { "from": "deadlock", "to": "seat_full", "label": "控制器重试至 120/s", "tone": "red", "curve": 24 },
-    { "from": "seat_full", "to": "evict", "label": "429/504 阻塞 Lease", "tone": "purple", "curve": 18 },
-    { "from": "seat_full", "to": "recovered", "label": "紧急删 Webhook 配置", "tone": "green", "curve": -34 },
-    { "from": "evict", "to": "recovered", "label": "恢复系统免检通道", "tone": "teal", "curve": 18 },
-    { "from": "recovered", "to": "healthy", "label": "迁移 CEL + APF 隔离", "tone": "green", "curve": -18 }
+    {
+      "from": "healthy",
+      "to": "wh_down",
+      "label": "节点维护 / OOM",
+      "tone": "amber",
+      "curve": -16
+    },
+    {
+      "from": "wh_down",
+      "to": "deadlock",
+      "label": "未豁免自身命名空间",
+      "tone": "red",
+      "curve": -16
+    },
+    {
+      "from": "deadlock",
+      "to": "seat_full",
+      "label": "控制器重试至 120/s",
+      "tone": "red",
+      "curve": 24
+    },
+    {
+      "from": "seat_full",
+      "to": "evict",
+      "label": "429/504 阻塞 Lease",
+      "tone": "purple",
+      "curve": 18
+    },
+    {
+      "from": "seat_full",
+      "to": "recovered",
+      "label": "紧急删 Webhook 配置",
+      "tone": "green",
+      "curve": -34
+    },
+    {
+      "from": "evict",
+      "to": "recovered",
+      "label": "恢复系统免检通道",
+      "tone": "teal",
+      "curve": 18
+    },
+    {
+      "from": "recovered",
+      "to": "healthy",
+      "label": "迁移 CEL + APF 隔离",
+      "tone": "green",
+      "curve": -18
+    }
   ],
   "guards": [
     "无状态策略全部下沉 Kubernetes 原生 ValidatingAdmissionPolicy（CEL 0.5ms，仅占 0.06 席位，较 10s Webhook 降 20,000x）",
     "外部 Webhook 强制 namespaceSelector 豁免 kube-system 与自身命名空间，且 timeoutSeconds <= 2s（保留 300 req/s 吞吐余量）",
-    "启用 APF system 豁免优先级与独立带外 Break-Glass kubeconfig，禁止集群自愈闭环经过 fail-closed 业务策略"
+    "启用 APF system 豁免优先级与独立带外 Break-Glass kubeconfig，禁止集群自愈完整链路经过 fail-closed 业务策略"
   ],
-  "note": "控制面组件切忌成为自己生命周期的前置门禁，一旦进入自举死锁，自动扩缩容与副本自愈都会彻底停摆。"
+  "note": "控制面组件切忌成为自己生命周期的前置校验机制，一旦进入自举死锁，自动扩缩容与副本自愈都会彻底停摆。"
 }

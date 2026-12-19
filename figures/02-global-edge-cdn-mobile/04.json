@@ -41,7 +41,7 @@
     {
       "id": "rum",
       "label": "带外 RUM 站",
-      "tag": "独立域名+IP兜底",
+      "tag": "独立域名+IP备用保护",
       "angle": 120,
       "tone": "blue",
       "icon": "bolt"
@@ -58,18 +58,26 @@
   "groups": [
     {
       "label": "黑洞盲区（包未抵边缘）",
-      "members": ["isp_m", "cdn_a"],
+      "members": [
+        "isp_m",
+        "cdn_a"
+      ],
       "tone": "red",
       "dashed": true
     },
     {
       "label": "可信观测双环（误报降 1,238x）",
-      "members": ["rum", "syn1"],
+      "members": [
+        "rum",
+        "syn1"
+      ],
       "tone": "blue"
     },
     {
-      "label": "局部逃逸闭环（源站仅 +2.49%）",
-      "members": ["cdn_b"],
+      "label": "局部逃逸完整链路（源站仅 +2.49%）",
+      "members": [
+        "cdn_b"
+      ],
       "tone": "green"
     }
   ],

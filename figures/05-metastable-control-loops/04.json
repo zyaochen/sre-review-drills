@@ -46,7 +46,7 @@
     {
       "id": "ok_ramp",
       "kind": "choice",
-      "label": "推荐闭环：抖动探测 + Slow Start",
+      "label": "推荐完整链路：抖动探测 + Slow Start",
       "detail": "[20s,40s] 抖动 + 5 探针将冲击压至 50 RPS（降 200x），闭合后 60s 10%->100% 爬坡。",
       "tone": "teal"
     }

@@ -5,29 +5,130 @@
   "width": 1080,
   "lane_height": 96,
   "nodes": [
-    { "id": "app", "label": "网关 / 写代理", "role": "6,400 TPS", "tone": "slate", "icon": "server" },
-    { "id": "dbp", "label": "DB-P (AZ-A)", "role": "原主库 25 MiB/s", "tone": "red", "icon": "crown" },
-    { "id": "s1io", "label": "DB-S1 I/O 线程", "role": "AZ-B 接收边界", "tone": "amber", "icon": "server" },
-    { "id": "s1sql", "label": "DB-S1 SQL 线程", "role": "AZ-B 回放边界", "tone": "green", "icon": "bolt" }
+    {
+      "id": "app",
+      "label": "网关 / 写代理",
+      "role": "6,400 TPS",
+      "tone": "slate",
+      "icon": "server"
+    },
+    {
+      "id": "dbp",
+      "label": "DB-P (AZ-A)",
+      "role": "原主库 25 MiB/s",
+      "tone": "red",
+      "icon": "crown"
+    },
+    {
+      "id": "s1io",
+      "label": "DB-S1 I/O 线程",
+      "role": "AZ-B 接收边界",
+      "tone": "amber",
+      "icon": "server"
+    },
+    {
+      "id": "s1sql",
+      "label": "DB-S1 SQL 线程",
+      "role": "AZ-B 回放边界",
+      "tone": "green",
+      "icon": "bolt"
+    }
   ],
   "partitions": [
-    { "t1": 1.2, "t2": 4.2, "after_row": 1, "label": "半同步 1s 超时退化异步（120s 缺口 450 MiB）" }
+    {
+      "t1": 1.2,
+      "t2": 4.2,
+      "after_row": 1,
+      "label": "半同步 1s 超时退化异步（120s 缺口 450 MiB）"
+    }
   ],
   "messages": [
-    { "from": "app", "to": "dbp", "t1": 0.4, "t2": 1.0, "label": "正常写入", "tone": "blue", "label_pos": 0.5 },
-    { "from": "dbp", "to": "s1io", "t1": 1.8, "t2": 3.4, "label": "仅达 21.25 MiB/s", "tone": "amber", "style": "dashed", "label_pos": 0.45 },
-    { "from": "dbp", "to": "s1io", "t1": 4.3, "t2": 5.3, "label": "18s 未传 (115.2k tx)", "tone": "red", "style": "drop" },
-    { "from": "s1io", "to": "s1sql", "t1": 5.5, "t2": 7.3, "label": "WRITESET 65 MiB/s 回放 30s", "tone": "green", "label_pos": 0.52 },
-    { "from": "app", "to": "s1sql", "t1": 8.4, "t2": 9.3, "label": "围栏旧主后切写 (RTO 45s)", "tone": "green", "label_pos": 0.5 }
+    {
+      "from": "app",
+      "to": "dbp",
+      "t1": 0.4,
+      "t2": 1.0,
+      "label": "正常写入",
+      "tone": "blue",
+      "label_pos": 0.5
+    },
+    {
+      "from": "dbp",
+      "to": "s1io",
+      "t1": 1.8,
+      "t2": 3.4,
+      "label": "仅达 21.25 MiB/s",
+      "tone": "amber",
+      "style": "dashed",
+      "label_pos": 0.45
+    },
+    {
+      "from": "dbp",
+      "to": "s1io",
+      "t1": 4.3,
+      "t2": 5.3,
+      "label": "18s 未传 (115.2k tx)",
+      "tone": "red",
+      "style": "drop"
+    },
+    {
+      "from": "s1io",
+      "to": "s1sql",
+      "t1": 5.5,
+      "t2": 7.3,
+      "label": "WRITESET 65 MiB/s 回放 30s",
+      "tone": "green",
+      "label_pos": 0.52
+    },
+    {
+      "from": "app",
+      "to": "s1sql",
+      "t1": 8.4,
+      "t2": 9.3,
+      "label": "围栏旧主后切写 (RTO 45s)",
+      "tone": "green",
+      "label_pos": 0.5
+    }
   ],
   "events": [
-    { "node": "dbp", "t": 4.2, "kind": "crash", "label": "AZ-A 宕机", "tone": "red", "pos": "above" },
-    { "node": "s1io", "t": 5.3, "kind": "event", "label": "1,950 MiB 已落盘", "tone": "amber", "pos": "below" },
-    { "node": "s1sql", "t": 7.8, "kind": "commit", "label": "追平至 T-18s", "tone": "green", "pos": "above" }
+    {
+      "node": "dbp",
+      "t": 4.2,
+      "kind": "crash",
+      "label": "AZ-A 宕机",
+      "tone": "red",
+      "pos": "above"
+    },
+    {
+      "node": "s1io",
+      "t": 5.3,
+      "kind": "event",
+      "label": "1,950 MiB 已落盘",
+      "tone": "amber",
+      "pos": "below"
+    },
+    {
+      "node": "s1sql",
+      "t": 7.8,
+      "kind": "commit",
+      "label": "追平至 T-18s",
+      "tone": "green",
+      "pos": "above"
+    }
   ],
   "callouts": [
-    { "node": "s1io", "t": 5.3, "tone": "red", "text": "高危反模式：执行 RESET REPLICA 会连同本地 78s 日志一起抹除，损失暴增 5.33 倍（153.6 万美元）" },
-    { "node": "s1sql", "t": 8.4, "tone": "green", "text": "正确抉择：等 30s 并行追平 + 15s 切流，45s 恢复核心写；旧主复活先置只读再离线抽差对账" }
+    {
+      "node": "s1io",
+      "t": 5.3,
+      "tone": "red",
+      "text": "高危反模式：执行 RESET REPLICA 会连同本地 78s 日志一起抹除，损失暴增 5.33 倍（153.6 万美元）"
+    },
+    {
+      "node": "s1sql",
+      "t": 8.4,
+      "tone": "green",
+      "text": "正确抉择：等 30s 并行追平 + 15s 切流，45s 恢复核心写；旧主复活先置只读再离线抽差对账"
+    }
   ],
   "note": "若傻等 AZ-A 捞盘 30 min，将阻断 2,880 万美元下单流量（100 倍于 18s 敞口）并击穿 138.89% 月错误预算。"
 }

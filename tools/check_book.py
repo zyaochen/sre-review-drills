@@ -62,12 +62,30 @@ TONE_ERRORS = [
     r"第[一二三四五六七八九十\d]+幕",
     r"小结[：:]",
     r"本章将",
-    r"下面我们来看",
+    r"下面我们",
     r"业界领先",
     r"遥遥领先",
     r"十有八九",
     r"死活",
     r"抽丝剥茧",
+    r"spec/calc/",
+    r"共震",
+    r"狗粮",
+    r"死人开关",
+    r"猎雷",
+    r"渡劫",
+    r"陪葬",
+    r"拍死",
+    r"碾碎",
+    r"穿帮",
+    r"绝命",
+    r"活体沙盘",
+    r"活体卫士",
+    r"样板章",
+    r"单商",
+    r"燃速",
+    r"失盘",
+    r"单飞锁",
 ]
 TONE_WARNS = [r"赋能", r"抓手", r"闭环打通", r"降本增效", r"颠覆"]
 # Inline bold is kept for list-item leads, whole-line labels and the opening callouts; elsewhere
@@ -79,6 +97,9 @@ BOLD_LEAD = re.compile(
 HOME_PATH = re.compile(r"/Users/[^/\s]+/|/home/[a-z][^/\s]*/")
 LEDGER = re.compile(r"账(?!单|户|号)")
 LEDGER_OK = re.compile(r"对账|转账|账务")
+NUMERIC_CODE_SPAN = re.compile(
+    r"`([0-9][0-9,\._]*(?:\s*(?:ms|s|min|h|d|k|M|G|T|%|pp|x|×|bps|Kbps|Mbps|Gbps|Tbps|RPS|QPS|TPS|IOPS|KB|KiB|MB|MiB|GB|GiB|TB|TiB|PB|W|kW|MW|℃|°C|Hz|MHz|GHz|UTC|μs|us|ns|倍|次|跳|个|台|人|层|组|轮|步|天|小时|分钟|秒|年|月|周|美元|万|亿))?)`"
+)
 
 
 def configure(cfg):
@@ -320,10 +341,18 @@ def word_checks(prose, warns):
         errors.append(
             f"{inline} inline bold spans in prose, keep at most {LIMITS['max_inline_bold']}"
         )
-    contrast = len(re.findall(r"不是[^。！？\n]{0,40}而是", prose))
+    contrast = len(
+        re.findall(r"(?:不是|并非|从未是|从不是)[^。！？\n]{0,40}而是", prose)
+    )
     if contrast > LIMITS["max_contrast"]:
         errors.append(
-            f"{contrast} 不是…而是 sentences, keep at most {LIMITS['max_contrast']}"
+            f"{contrast} 不是/并非…而是 sentences, keep at most {LIMITS['max_contrast']}"
+        )
+    prose_no_math = re.sub(r"\$`[^`]*`\$", "", prose)
+    num_codes = NUMERIC_CODE_SPAN.findall(prose_no_math)
+    if len(num_codes) > 15:
+        errors.append(
+            f"{len(num_codes)} plain numeric/unit inline backticks in prose, keep at most 15"
         )
     return errors
 

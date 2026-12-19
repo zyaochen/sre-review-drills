@@ -1,6 +1,6 @@
 {
   "type": "spacetime",
-  "title": "主 CDN 故障一步切冷备会把源站瞬间放大 7 倍打穿",
+  "title": "主 CDN 故障一步切冷备会把源站瞬间放大 7 倍压垮",
   "subtitle": "演练 1：400k RPS 场景下对比无护盾裸切（112k 回源击穿 45k 源站）与 4 区 Origin Shield + 请求合并稳态切换",
   "width": 1140,
   "lane_height": 96,

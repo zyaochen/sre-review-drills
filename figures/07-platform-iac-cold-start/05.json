@@ -74,18 +74,29 @@
   "groups": [
     {
       "label": "P0 零回收基线 50% (1,000 台 ODCR/SP)",
-      "members": ["od1", "od2", "od3"],
+      "members": [
+        "od1",
+        "od2",
+        "od3"
+      ],
       "tone": "green"
     },
     {
       "label": "单族热点回收池 (167 台丢 109 台)",
-      "members": ["sp1"],
+      "members": [
+        "sp1"
+      ],
       "tone": "red",
       "dashed": true
     },
     {
       "label": "其余 5 池健康缓冲 (833 台仅丢 83 台)",
-      "members": ["sp2", "sp3", "sp4", "sp5"],
+      "members": [
+        "sp2",
+        "sp3",
+        "sp4",
+        "sp5"
+      ],
       "tone": "blue"
     }
   ],

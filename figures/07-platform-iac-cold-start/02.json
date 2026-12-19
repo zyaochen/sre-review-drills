@@ -46,8 +46,8 @@
     {
       "id": "ok_split",
       "kind": "choice",
-      "label": "推荐根治：21 State + 三层硬门禁",
-      "detail": "核心层单 State 降至 180 资源（半径 -95.71%，刷新 45s），prevent_destroy + OPA + IAM Deny 兜底。",
+      "label": "推荐根治：21 State + 三层硬校验机制",
+      "detail": "核心层单 State 降至 180 资源（半径 -95.71%，刷新 45s），prevent_destroy + OPA + IAM Deny 备用保护。",
       "tone": "teal"
     }
   ],
@@ -85,9 +85,9 @@
     {
       "from": "q_arch",
       "to": "ok_split",
-      "label": "分层切分+策略门禁",
+      "label": "分层切分+策略校验机制",
       "tone": "teal"
     }
   ],
-  "note": "仅靠 prevent_destroy 不足以防误删：模块删除整段资源块会绕过生命周期保护，必须叠加 OPA 策略门禁与云端 IAM/SCP 显式 Deny。"
+  "note": "仅靠 prevent_destroy 不足以防误删：模块删除整段资源块会绕过生命周期保护，必须叠加 OPA 策略校验机制与云端 IAM/SCP 显式 Deny。"
 }

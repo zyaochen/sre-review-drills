@@ -1,23 +1,100 @@
 {
   "type": "state_machine",
   "title": "长事务持共享 MDL 会让后续 DDL 与业务查询在 125 ms 内全线死锁",
-  "subtitle": "MySQL MDL 排他锁排队优先级导致的连接池雪崩状态演化与 gh-ost 安全护栏",
+  "subtitle": "MySQL MDL 排他锁排队优先级导致的连接池雪崩状态演化与 gh-ost 安全限制",
   "width": 1060,
   "row_height": 165,
   "states": [
-    { "id": "norm", "label": "稳态读写", "sub": "9,600 QPS / 48 并发 (4% 池)", "row": 0, "col": 0, "tone": "green", "icon": "server" },
-    { "id": "longtx", "label": "BI 持共享 MDL", "sub": "40 min 未提交只读快照", "row": 0, "col": 1, "tone": "amber", "icon": "clock" },
-    { "id": "ddlwait", "label": "DDL 等排他 MDL", "sub": "入高优等待队列，拦住后来者", "row": 0, "col": 2, "tone": "red", "icon": "zzz" },
-    { "id": "cliff", "label": "连接池全线打满", "sub": "125 ms 耗尽 1,200 连接槽位", "row": 1, "col": 2, "tone": "red", "icon": "crash" },
-    { "id": "safe", "label": "影子表限速切表", "sub": "28 MiB/s (9.75h) + 低峰 500 并发", "row": 1, "col": 0, "tone": "blue", "icon": "bolt" }
+    {
+      "id": "norm",
+      "label": "稳态读写",
+      "sub": "9,600 QPS / 48 并发 (4% 池)",
+      "row": 0,
+      "col": 0,
+      "tone": "green",
+      "icon": "server"
+    },
+    {
+      "id": "longtx",
+      "label": "BI 持共享 MDL",
+      "sub": "40 min 未提交只读快照",
+      "row": 0,
+      "col": 1,
+      "tone": "amber",
+      "icon": "clock"
+    },
+    {
+      "id": "ddlwait",
+      "label": "DDL 等排他 MDL",
+      "sub": "入高优等待队列，拦住后来者",
+      "row": 0,
+      "col": 2,
+      "tone": "red",
+      "icon": "zzz"
+    },
+    {
+      "id": "cliff",
+      "label": "连接池全线打满",
+      "sub": "125 ms 耗尽 1,200 连接槽位",
+      "row": 1,
+      "col": 2,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "safe",
+      "label": "影子表限速切表",
+      "sub": "28 MiB/s (9.75h) + 低峰 500 并发",
+      "row": 1,
+      "col": 0,
+      "tone": "blue",
+      "icon": "bolt"
+    }
   ],
   "transitions": [
-    { "from": "norm", "to": "longtx", "label": "报表直连主库", "tone": "amber", "curve": 18 },
-    { "from": "longtx", "to": "ddlwait", "label": "发起 ALTER / RENAME", "tone": "red", "curve": 18 },
-    { "from": "ddlwait", "to": "cliff", "label": "新 SQL 排在 DDL 后", "tone": "red", "curve": 20 },
-    { "from": "cliff", "to": "norm", "label": "Kill DDL 或 3s 超时退让", "tone": "green", "curve": -45, "style": "dashed" },
-    { "from": "norm", "to": "safe", "label": "改走 gh-ost 限速通道", "tone": "blue", "curve": -22 },
-    { "from": "safe", "to": "norm", "label": "低峰 0.25s 原子切换", "tone": "green", "curve": 26 }
+    {
+      "from": "norm",
+      "to": "longtx",
+      "label": "报表直连主库",
+      "tone": "amber",
+      "curve": 18
+    },
+    {
+      "from": "longtx",
+      "to": "ddlwait",
+      "label": "发起 ALTER / RENAME",
+      "tone": "red",
+      "curve": 18
+    },
+    {
+      "from": "ddlwait",
+      "to": "cliff",
+      "label": "新 SQL 排在 DDL 后",
+      "tone": "red",
+      "curve": 20
+    },
+    {
+      "from": "cliff",
+      "to": "norm",
+      "label": "Kill DDL 或 3s 超时退让",
+      "tone": "green",
+      "curve": -45,
+      "style": "dashed"
+    },
+    {
+      "from": "norm",
+      "to": "safe",
+      "label": "改走 gh-ost 限速通道",
+      "tone": "blue",
+      "curve": -22
+    },
+    {
+      "from": "safe",
+      "to": "norm",
+      "label": "低峰 0.25s 原子切换",
+      "tone": "green",
+      "curve": 26
+    }
   ],
   "guards": [
     "强制会话级 lock_wait_timeout = 3s，杜绝默认 1 年等待把 1 秒切表放大成 40 分钟全站宕机",

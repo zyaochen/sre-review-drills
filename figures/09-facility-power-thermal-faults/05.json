@@ -6,23 +6,115 @@
   "width": 1120,
   "body_height": 450,
   "nodes": [
-    { "id": "sub", "label": "S-North 220kV", "tag": "共享上级变电站", "x": 0.34, "y": 0.16, "tone": "red", "icon": "bolt" },
-    { "id": "dce", "label": "DC-East", "tag": "Tier-III 99.982%", "x": 0.14, "y": 0.50, "tone": "blue", "icon": "server" },
-    { "id": "dcw", "label": "DC-West", "tag": "Tier-III 99.982%", "x": 0.54, "y": 0.50, "tone": "blue", "icon": "server" },
-    { "id": "bridge", "label": "1.8km 过江管廊", "tag": "双商套壳共享暗管", "x": 0.34, "y": 0.68, "tone": "red", "icon": "crash" },
-    { "id": "wit", "label": "第三仲裁区 AZ-S", "tag": "独立电网 + 南隧道", "x": 0.34, "y": 0.89, "tone": "green", "icon": "crown" }
+    {
+      "id": "sub",
+      "label": "S-North 220kV",
+      "tag": "共享上级变电站",
+      "x": 0.34,
+      "y": 0.16,
+      "tone": "red",
+      "icon": "bolt"
+    },
+    {
+      "id": "dce",
+      "label": "DC-East",
+      "tag": "Tier-III 99.982%",
+      "x": 0.14,
+      "y": 0.5,
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "dcw",
+      "label": "DC-West",
+      "tag": "Tier-III 99.982%",
+      "x": 0.54,
+      "y": 0.5,
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "bridge",
+      "label": "1.8km 过江管廊",
+      "tag": "双商套壳共享暗管",
+      "x": 0.34,
+      "y": 0.68,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "wit",
+      "label": "第三仲裁区 AZ-S",
+      "tag": "独立电网 + 南隧道",
+      "x": 0.34,
+      "y": 0.89,
+      "tone": "green",
+      "icon": "crown"
+    }
   ],
   "groups": [
-    { "label": "电网共因域 β_pwr=0.12 (11.37m/yr)", "members": ["sub", "dce", "dcw"], "tone": "amber", "dashed": true },
-    { "label": "光缆共因域 β_fiber=0.35 (184.18m/yr)", "members": ["dce", "bridge", "dcw"], "tone": "red", "dashed": true }
+    {
+      "label": "电网共因域 β_pwr=0.12 (11.37m/yr)",
+      "members": [
+        "sub",
+        "dce",
+        "dcw"
+      ],
+      "tone": "amber",
+      "dashed": true
+    },
+    {
+      "label": "光缆共因域 β_fiber=0.35 (184.18m/yr)",
+      "members": [
+        "dce",
+        "bridge",
+        "dcw"
+      ],
+      "tone": "red",
+      "dashed": true
+    }
   ],
   "edges": [
-    { "from": "sub", "to": "dce", "label": "110kV 馈线 A", "tone": "amber" },
-    { "from": "sub", "to": "dcw", "label": "110kV 馈线 B", "tone": "amber" },
-    { "from": "dce", "to": "bridge", "label": "运营商 A (19km)", "tone": "red", "curve": -16 },
-    { "from": "dcw", "to": "bridge", "label": "运营商 B (26km)", "tone": "red", "curve": 16 },
-    { "from": "dce", "to": "wit", "label": "物理隔离南线", "tone": "green", "style": "dashed" },
-    { "from": "dcw", "to": "wit", "label": "物理隔离南线", "tone": "green", "style": "dashed" }
+    {
+      "from": "sub",
+      "to": "dce",
+      "label": "110kV 馈线 A",
+      "tone": "amber"
+    },
+    {
+      "from": "sub",
+      "to": "dcw",
+      "label": "110kV 馈线 B",
+      "tone": "amber"
+    },
+    {
+      "from": "dce",
+      "to": "bridge",
+      "label": "运营商 A (19km)",
+      "tone": "red",
+      "curve": -16
+    },
+    {
+      "from": "dcw",
+      "to": "bridge",
+      "label": "运营商 B (26km)",
+      "tone": "red",
+      "curve": 16
+    },
+    {
+      "from": "dce",
+      "to": "wit",
+      "label": "物理隔离南线",
+      "tone": "green",
+      "style": "dashed"
+    },
+    {
+      "from": "dcw",
+      "to": "wit",
+      "label": "物理隔离南线",
+      "tone": "green",
+      "style": "dashed"
+    }
   ],
   "side_notes": [
     {

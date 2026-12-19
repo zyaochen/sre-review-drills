@@ -46,11 +46,36 @@
     }
   ],
   "edges": [
-    { "from": "root", "to": "q_wait", "label": "观望 > 6 min", "tone": "red" },
-    { "from": "root", "to": "q_tier2", "label": "60s 内执行分级降容", "tone": "blue" },
-    { "from": "q_tier2", "to": "act_t2_only", "label": "仅砍批处理", "tone": "amber" },
-    { "from": "q_tier2", "to": "act_t2_rapl", "label": "联动 CPU 封顶（推荐）", "tone": "green" },
-    { "from": "q_tier2", "to": "act_hard_trip", "label": "无分级盲砍", "tone": "red" }
+    {
+      "from": "root",
+      "to": "q_wait",
+      "label": "观望 > 6 min",
+      "tone": "red"
+    },
+    {
+      "from": "root",
+      "to": "q_tier2",
+      "label": "60s 内执行分级降容",
+      "tone": "blue"
+    },
+    {
+      "from": "q_tier2",
+      "to": "act_t2_only",
+      "label": "仅砍批处理",
+      "tone": "amber"
+    },
+    {
+      "from": "q_tier2",
+      "to": "act_t2_rapl",
+      "label": "联动 CPU 封顶（推荐）",
+      "tone": "green"
+    },
+    {
+      "from": "q_tier2",
+      "to": "act_hard_trip",
+      "label": "无分级盲砍",
+      "tone": "red"
+    }
   ],
   "note": "单柜 20 kW 断路器 NEC 连续上限 16 kW；2N 静态稳定红线为单路 40%（8 kW/路）。"
 }

@@ -1,6 +1,6 @@
 {
   "type": "spacetime",
-  "title": "仅调低 DNS TTL 在 5 分钟后仍留存 46.21% 滞留流量",
+  "title": "仅调低 DNS TTL 在 5 分钟后仍留存 49.65% 滞留流量",
   "subtitle": "演练 3：GeoDNS 权重清零后，ISP 最小 TTL 钳制与 HTTP/2 长连接粘滞共同拖垮 5 分钟排空目标",
   "width": 1120,
   "lane_height": 96,
@@ -88,7 +88,7 @@
     {
       "node": "eu",
       "t": 4.8,
-      "label": "t=300s 仍留 46.21%",
+      "label": "t=300s 仍留 49.65%",
       "tone": "red",
       "pos": "below"
     },
@@ -113,16 +113,16 @@
       "node": "isp",
       "t": 5.2,
       "side": "bottom",
-      "text": "RFC 1035 TTL 本义是缓存时间上限，但公网递归解析器最小 TTL 钳制与 RFC 8767 过期兜底无法靠权威端强控。",
+      "text": "RFC 1035 TTL 本义是缓存时间上限，但公网递归解析器最小 TTL 钳制与 RFC 8767 过期备用保护无法靠权威端强控。",
       "tone": "amber"
     },
     {
       "node": "us",
       "t": 8.6,
       "side": "bottom",
-      "text": "最终防线在数据面：Anycast 撤回 BGP（30-90s）或边缘 L7 经专线兜底残余 12.5% 流量。",
+      "text": "最终防线在数据面：Anycast 撤回 BGP（30-90s）或边缘 L7 经专线备用保护残余 12.5% 流量。",
       "tone": "green"
     }
   ],
-  "note": "示意分布：60% 守 60s TTL、25% 钳制 300s、15% 钳制 1800s；长连接占比 70%、均值寿命 600s（spec/calc/01.py）。"
+  "note": "示意分布：60% 守 60s TTL、25% 钳制 300s、15% 钳制 1800s；长连接占比 70%、均值寿命 600s（calc/01.py）。"
 }
