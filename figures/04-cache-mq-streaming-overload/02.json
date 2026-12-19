@@ -13,7 +13,7 @@
     {
       "id": "q_lock",
       "kind": "question",
-      "label": "失效时能否靠单机 Singleflight\n或 Redis 分布式锁兜底？",
+      "label": "失效时能否靠单机 Singleflight\n或 Redis 分布式锁备用保护？",
       "tone": "blue"
     },
     {
@@ -33,7 +33,7 @@
       "id": "ap_sf",
       "kind": "anti_pattern",
       "label": "反模式：裸 Singleflight 无超时",
-      "detail": "200 键对齐过期打穿 24k DB 查询；领跑协程卡 2s 会连坐拖死全集群 30 万协程。",
+      "detail": "200 键对齐过期压垮 24k DB 查询；领跑协程卡 2s 会连带受波及拖死全集群 30 万协程。",
       "tone": "red"
     },
     {
@@ -46,7 +46,7 @@
     {
       "id": "ok_rep",
       "kind": "choice",
-      "label": "强一致兜底：多副本键 + Lease",
+      "label": "强一致备用保护：多副本键 + Lease",
       "detail": "热键拆为 #0..7 散列至多分片破网卡墙，配合短租约与 DoChan 超时放弃隔离慢查。",
       "tone": "teal"
     }

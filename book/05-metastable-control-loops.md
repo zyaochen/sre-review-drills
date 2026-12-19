@@ -1,34 +1,34 @@
 # DRILL-05｜控制回路与运行时｜重试亚稳态、HPA 振荡与熔断器五题推演
 
-> 分布式系统里最危险的故障源，往往潜伏在人们亲手装上去的「自愈机制」之中。重试、自动扩缩容、熔断器、超时与金丝雀门禁本质上都是带增益与时滞的反馈控制器；评审时若只孤立验收单点参数而忽视回路间的乘积放大、相位滞后与统计功效，局部几秒钟的抖动就会被控制器接管并锁死为长达数小时的全站雪崩。
+> 分布式系统里最危险的故障源，往往潜伏在人们亲手装上去的「自愈机制」之中。重试、自动扩缩容、熔断器、超时与金丝雀校验机制本质上都是带增益与时滞的反馈控制器；评审时若只孤立验收单点参数而忽视回路间的乘积放大、相位滞后与统计功效，局部几秒钟的抖动就会被控制器接管并锁死为长达数小时的全站雪崩。
 
 ## 核心结论
 
-控制回路与运行时评审的分水岭，在于把保护策略当作闭环动力学系统来建模，拒绝将其简化为静态配置文件审查。本篇围绕五道生产级开放推演——多跳重试亚稳态锁死、HPA 采集与冷启动锯齿振荡、分布式熔断器半开惊群、多层超时未传播活锁，以及低流量金丝雀漏放高并发毒丸——提炼出五条评审红线：
+控制回路与运行时评审的分水岭，在于把保护策略当作完整链路动力学系统来建模，拒绝将其简化为静态配置文件审查。本篇围绕五道生产级开放推演——多跳重试亚稳态锁死、HPA 采集与冷启动锯齿振荡、分布式熔断器半开惊群、多层超时未传播活锁，以及低流量金丝雀漏放高并发异常配置——提炼出五条评审红线：
 
 - **重试本质是放大器，防亚稳态须拆掉乘积链并预留降载深度**：三跳链路每跳配 2 次重试，理论上限放大 27 倍；单跳超时率 45% 即可在 20 秒内把到达率推至物理产能的 3.01 倍并锁入亚稳态。触发源消失后仍须入口深度弃载 71.81% 才能打破迟滞环，长期则应收口为边缘单层重试加 10% 预算与客户端自适应限流。
 - **自动扩缩容受物理滞后墙约束，缩短控制周期只会加剧锯齿振荡**：指标抓取、同步窗口、云主机冷启与运行时预热合计形成 210 秒控制死区。1:2 `cpu.limit` 突发比例叠加重试会让 K8s HPA 直接过冲 50% 副本；配 30 秒短缩容窗就会在 7–14 分钟自然周期内反复踩空。必须用热节点池削去建机死区、切 RPS 信号，并把缩容稳定窗拉长至总滞后的 1.5 倍以上。
 - **分布式熔断器天然相位同步，无抖动限流的半开探测就是二次撞墙**：200 台网关在 1 秒内集体开路后，若采用固定 30 秒冷却与 50 探针，同步半开会向 8,000 RPS 冷启下游砸入 10,000 RPS 探针（125% 过载）陷入无限死循环；而在 8% 慢基线下，仅 10 次样本就会让舰队误跳率高达 99.97%。必须同步收口最小样本（`n >= 100`）、抖动冷却窗、小探针配额与 60 秒线性慢启动。
 - **静态独立超时让下游在僵尸请求上空烧 100% 算力**：当网关 200 ms 已返回 504 而下游仍按 1,000 ms 苦算时，65% 慢路径叠加重试会把底层压到 110.42% 过载，把 35% 健康快路径一并饿死致有效吞吐归零。根治之道是全链路透传 `grpc-timeout`、设最低可执行预算短路闸、透传取消帧，并对并行扇出配 P95 Hedged Requests。
-- **脱离单机负载对等与统计功效的金丝雀，既拦不住并发毒丸又测不出隐性退化**：1% 流量分摊给 2 台 Pod 让单机仅承压 50 RPS（生产一半），直接绕过 80 RPS 锁死拐点；30,000 样本在 1:1 对照下对 +0.05% 退化功效仅 41.03%，而 10 指标偷看误报率达 40.13%。有效门禁须用 1.3% 单 Pod 压测对等、无副作用影子回放与 mSPRT 分环渐进发布。
+- **脱离单机负载对等与统计功效的金丝雀，既拦不住并发异常配置又测不出隐性退化**：1% 流量分摊给 2 台 Pod 让单机仅承压 50 RPS（生产一半），直接绕过 80 RPS 锁死拐点；30,000 样本在 1:1 对照下对 +0.05% 退化功效仅 41.03%，而 10 指标偷看误报率达 40.13%。有效校验机制须用 1.3% 单 Pod 压测对等、无副作用影子回放与 mSPRT 分环渐进发布。
 
 | 题号 | 场景命题 | 核心物理与排队约束 | 区分 Staff 级的关键判据 | 对应 SRE 正传 |
 |---|---|---|---|---|
 | 演练 1 | 多跳重试放大与亚稳态锁死 | 乘积放大 $`A=(1+p+p^2)^3=4.51\times`$、过载退化与 71.81% 逃逸降载深度 | 分清触发效应与维持正反馈，算清迟滞环深度并用边缘单层 10% 预算替代多跳重试 | CTL-03 / CTL-06 / CTL-07 / SRE-15 |
-| 演练 2 | 指标滞后与冷启动引发 HPA 振荡 | 总滞后死区 $`T_d=210\text{ s}`$、自然振荡周期 $`7\text{–}14\text{ min}`$、1:2 CPU limit 致 50% 过冲 | 拆解传感与执行两段滞后，否定短缩容窗与高倍 limit，用热池 + RPS 信号 + 315 s 稳窗闭环 | CTL-01 / CTL-04 / CTL-09 / CTL-10 |
+| 演练 2 | 指标滞后与冷启动引发 HPA 振荡 | 总滞后死区 $`T_d=210\text{ s}`$、自然振荡周期 $`7\text{–}14\text{ min}`$、1:2 CPU limit 致 50% 过冲 | 拆解传感与执行两段滞后，否定短缩容窗与高倍 limit，用热池 + RPS 信号 + 315 s 稳态窗口收敛 | CTL-01 / CTL-04 / CTL-09 / CTL-10 |
 | 演练 3 | 分布式熔断误跳与半开惊群 | 二项分布小窗 $`n=10`$ 舰队误跳 99.97%、200 上游同步半开 $`10\text{k}`$ 击穿 $`8\text{k}`$ 冷启下游 | 同时防误开与恢复撞墙，用 $`n\ge 100`$ + $`[20,40]\text{ s}`$ 抖动 + 5 探针 + 60 s 慢启动 | CTL-08 / CTL-02 / RT-05 / PM-14 |
 | 演练 4 | 多层超时未传播与僵尸活锁 | 8,612.5 RPS 僵尸流量推高 C 层至 110.42%、480 槽位有效吞吐归零、20 路扇出 P99 达 18.21% | 识破下游空转饿死健康快路径的活锁机理，落地 Deadline 短路闸、取消传播与 P95 Hedged | CTL-07 / CTL-02 / OBS-02 / RT-08 |
-| 演练 5 | 金丝雀漏放高并发毒丸 | 单 Pod 50 vs 100 RPS 并发失真、3 万样本功效 41.03%（需 78,390）、10 指标偷看 FWER 40.13% | 强制单 Pod 1.3x 负载对等引爆并发毒丸，以影子回放 + mSPRT 分环将爆炸半径收口 1,538.5 倍 | CTL-14 / CTL-15 / SRE-09 / OBS-16 |
+| 演练 5 | 金丝雀漏放高并发异常配置 | 单 Pod 50 vs 100 RPS 并发失真、3 万样本功效 41.03%（需 78,390）、10 指标偷看 FWER 40.13% | 强制单 Pod 1.3x 负载对等引爆并发异常配置，以影子回放 + mSPRT 分环将爆炸半径收口 1,538.5 倍 | CTL-14 / CTL-15 / SRE-09 / OBS-16 |
 
 ![控制回路五类评审失手点都源于忽视放大增益与相位滞后](assets/05-metastable-control-loops/fig-01.svg)
 
 ---
 
-## 演练 1 · 多跳重试放大与亚稳态锁死：20 秒抖动为何拖垮整条链路两小时
+## 演练 1 · 多跳重试放大与亚稳态锁死：短时抖动引发的持久拥塞
 
 ### 场景与约束简报
 
-以下为本次桌面推演的场景与示意参数（所有数值均可由 `spec/calc/05.py` 复算）：
+以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/05.py` 复算）：
 
 - **四层同步调用拓扑**：电商核心下单链路包含四级同步 RPC：边缘网关（$`L_1`$）-> 订单编排（$`L_2`$）-> 库存预占（$`L_3`$）-> 计价与核心账务服务（$`L_4`$）。晚高峰入口稳态流量 $`Q_0 = 20{,}000\text{ RPS}`$。
 - **瓶颈容量与基线**：前三级水平冗余充足，瓶颈位于 $`L_4`$。经压测确认 $`L_4`$ 稳态饱和上限 $`C_4 = 30{,}000\text{ RPS}`$（日常利用率 $`\rho_0 = 66.67\%`$），等效基础服务耗时 $`S_4 = 15\text{ ms}`$，稳态平均响应 $`W_0 = 45.0\text{ ms}`$，端到端 P99 SLO 要求 $`\le 250\text{ ms}`$。
@@ -49,7 +49,7 @@
 
 #### 第二轮（5–20 min · 定量取舍）
 
-- **主持人加压**：「产品反对弃载 72%，质问为什么日常 20,000 低于 30,000 产能，砍掉 30% 还救不回来？另有负责人提议把 $`L_4`$ 机器翻倍到 60,000 RPS 一劳永逸。请现场用算术反驳两条路线，给出零增量硬件护栏。」
+- **主持人加压**：「产品反对弃载 72%，质问为什么日常 20,000 低于 30,000 产能，砍掉 30% 还救不回来？另有负责人提议把 $`L_4`$ 机器翻倍到 60,000 RPS 一劳永逸。请现场用算术反驳两条路线，给出零增量硬件保护机制。」
 - **方案对照**：
   - 路线 A（小幅限流 30% 至 14,000 RPS）：亚稳态维持期内哪怕超时率回落至 35%，三跳乘积仍达 3.1928 倍，到达 $`L_4`$ 的流量仍有 44,699 RPS，远超 22,500 过载产能，白白损失 30% 用户却无法让队列斜率转负。
   - 路线 B（单纯翻倍扩容至 60,000 RPS）：三跳理论上限高达 27 倍（540,000 RPS），$`p = 0.45`$ 时实测洪峰已达 90,251.5 RPS，翻倍硬件只能小幅右移触发阈值，无法消灭亚稳态 [[1]](https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf)。
@@ -63,9 +63,9 @@
   - 过载显式语义与 Full Jitter 退避：严格区分可重试的网络重置与禁止重试的过载信号（HTTP 429/503 + `Retry-After`、gRPC `RESOURCE_EXHAUSTED`）；允许重试的错误强制使用 Full Jitter 指数退避消除波峰对齐 [[3]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)。
   - CoDel 队列与季度亚稳态演练：$`L_4`$ 入口用基于排队驻留时间的 CoDel 队列替代无界 FIFO（驻留超 30 ms 直接丢弃防过载退化）[[16]](https://datatracker.ietf.org/doc/html/rfc8289)；每季度注入 20 秒 3 倍慢延迟，验证触发撤除后 60 秒内能否零人工介入自动退回健康稳态 [[2]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/05.py` 中 `drill_1_retry_metastable()` 实跑结果逐位一致。
+以下公式与 `calc/05.py` 中 `drill_1_retry_metastable()` 实跑结果逐位一致。
 
 1. **基线稳态与多跳重试上限**（$`Q_0 = 20{,}000`$，$`C_4 = 30{,}000`$，$`S_4 = 15\text{ ms}`$，$`h = 3`$，$`r = 2`$）：
 
@@ -103,15 +103,6 @@ $$Q_{\text{eff,budget}} = 20{,}000 \times 1.10 = 22{,}000\text{ RPS}\;(\rho_{\te
 
 $$P_{\text{reject}} = \max\!\left(0, \frac{20{,}000 - 2 \times 8{,}000}{20{,}001}\right) = 20.00\%, \qquad Q_{\text{fwd}} = 16{,}000.2\text{ RPS}$$
 
-```text
-# spec/calc/05.py --json -> drill_1 复算输出
-baseline: rho0=66.67%, W0=45.0ms, max_amp=27x (ceiling=540,000 RPS)
-trigger (p=0.45): E1=1.6525 -> amp=4.5126x -> Q_eff=90,251.5 RPS (300.84%, 20s backlog=1,205,029.9)
-metastable lock (p=0.35, C_over=22,500): amp=3.1928x -> Q_eff=63,855.1 RPS (283.80%)
-recovery shedding: Q_in<=5,637.8 RPS (shed 71.81% vs over; 62.41% vs nominal 24k)
-guarded: single-hop 10% budget -> 22,000 RPS (73.33%); SRE K=2 -> P_reject=20.00% (forward 16,000.2 RPS)
-```
-
 ### 三档评估标尺
 
 | 评估维度 | 及格（Pass） | 优秀（Strong） | 架构师（Staff） |
@@ -134,11 +125,11 @@ guarded: single-hop 10% budget -> 22,000 RPS (73.33%); SRE K=2 -> P_reject=20.00
 
 ---
 
-## 演练 2 · 指标滞后、冷启动与 HPA 锯齿振荡：自动扩容为何越扩越抖
+## 演练 2 · 指标滞后、冷启动与 HPA 锯齿振荡：延迟反馈下的周期过冲
 
 ### 场景与约束简报
 
-以下为本次桌面推演的场景与示意参数（所有数值均可由 `spec/calc/05.py` 复算）：
+以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/05.py` 复算）：
 
 - **弹性拓扑与基线**：移动端商品详情 API 部署于 Kubernetes 集群，采用 HPA v2，目标 `targetCPUUtilization = 60%`。单 Pod 配 `cpu.request = 1.0 core`、`cpu.limit = 2.0 cores`（1:2 突发比）。单 Pod 满载 1.0 核线性上限 $`C_{\text{pod,sat}} = 200\text{ RPS}`$（60% 水位承压 $`120\text{ RPS}`$）。日常流量 $`Q_0 = 12{,}000\text{ RPS}`$，基线 $`N_0 = 100`$ Pod。
 - **四段控制死区**：线上实测总死区 $`T_d = 210\text{ s}`$（3.50 分钟）：cAdvisor 与 metrics-server 采集聚合 $`\tau_{\text{scrape}} = 30\text{ s}`$；HPA 同步与窗口平均滞后 $`\tau_{\text{sync}} = 30\text{ s}`$；Cluster Autoscaler / Karpenter 拉云主机加拉取 2.4 GB 镜像 $`\tau_{\text{node}} = 90\text{ s}`$；JVM JIT 与本地缓存预热至 Ready $`\tau_{\text{warm}} = 60\text{ s}`$。
@@ -151,7 +142,7 @@ guarded: single-hop 10% budget -> 22,000 RPS (73.33%); SRE K=2 -> P_reject=20.00
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「Pod 数正在 100 与 300 之间剧烈拉扯，前 3.5 分钟丢了大量请求，后半程一半机器空转。FinOps 提议把 HPA `sync-period` 从 15 秒缩到 5 秒、目标 CPU 降到 50% 以『加快响应』。你采纳吗？前 5 分钟怎么止血？」
-- **常见卡点**：误以为振荡源于控制器太慢而盲目提高采样频率与增益。纯滞后环节 $`e^{-s T_d}`$ 带来相移 $`-\omega T_d`$，在物理执行死区 210 秒纹丝不动时强行拉高高频增益，只会把相位裕度打穿为负，加剧发散。
+- **常见卡点**：误以为振荡源于控制器太慢而盲目提高采样频率与增益。纯滞后环节 $`e^{-s T_d}`$ 带来相移 $`-\omega T_d`$，在物理执行死区 210 秒纹丝不动时强行拉高高频增益，只会把相位裕度压垮为负，加剧发散。
 - **观测信号与第一动作**：
   1. 对齐四个时间戳（`Ingress RPS`、`HPA Desired`、`Pod Pending`、`Pod Ready`），量化 210 秒死区中 150 秒卡在建机与预热，证伪「调快 `sync-period` 能救场」。
   2. 止血三步：在活动窗内临时锁定 `minReplicas = 180–200` 冻结缩容、立刻终止振荡；将 `scaleDown.stabilizationWindowSeconds` 恢复至 300 秒以上并限速每分钟最多缩 10% [[7]](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)；网关开启突发削峰保住 20,000 RPS 存量墙。
@@ -171,9 +162,9 @@ guarded: single-hop 10% budget -> 22,000 RPS (73.33%); SRE K=2 -> P_reject=20.00
   - 快扩慢缩非对称阻尼与准入联动：`scaleUp` 激进快速，`scaleDown` 设 `stabilizationWindowSeconds >= 315 s` 且限速每分钟 10%（30 Pod）；超出热池的极端黑天鹅突发交由入口自适应并发限流瞬时削峰。
   - 防多控制器互扰与反向缩容：禁止同一工作负载混挂 HPA 与 VPA Auto，并对低流量缩容叠加入口错误率守卫，防止网络丢包致流量虚低时误砍健康实例（如 2021 年 Slack 复工事故 [PM-13](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/) [[9]](https://slack.engineering/slacks-outage-on-january-4th-2021/)）。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/05.py` 中 `drill_2_hpa_oscillation()` 实跑结果逐位一致。
+以下公式与 `calc/05.py` 中 `drill_2_hpa_oscillation()` 实跑结果逐位一致。
 
 1. **基线副本、最优副本与总控制死区**：
 
@@ -199,28 +190,19 @@ $$T_{d,\text{opt}} = 15 + 15 + 0 + 25 = 55\text{ s}\;(\text{死区缩减 } 73.81
 
 常备热缓冲 $`\lceil 24{,}000 / 200 \rceil - 100 = 20`$ Pod 实现零丢包，比 100 过冲 Pod 省 $`80.00\%`$ 峰值浪费；切 RPS 信号得 $`\lceil 100 \times 240 / 120 \rceil = 200`$ Pod（0% 过冲）；安全缩容稳定窗须 $`\ge 1.5 T_d = 315\text{ s}`$，速率上限 $`30\text{ Pod/min}`$（10%）。
 
-```text
-# spec/calc/05.py --json -> drill_2 复算输出
-baseline: N0=100 Pods (12k RPS) -> optimal N_opt=200 Pods (24k RPS)
-dead-time: Td=210s (3.50min) -> osc period 420s-840s (7.0-14.0min); deficit=4,000 RPS -> 840,000 dropped
-CPU HPA overshoot (limit=2x, U=180%): N_HPA=300 Pods (+100 Pods / +50.00%); lands at 40% CPU -> drops to 20%
-optimized: Td_opt=55s (-73.81%, raw drop 220,000); warm buffer=20 Pods (saves 80.00% vs overshoot)
-RPS metric: exact 200 Pods (0% overshoot); scaleDown window>=315s, max drain 30 Pods/min
-```
-
 ### 三档评估标尺
 
 | 评估维度 | 及格（Pass） | 优秀（Strong） | 架构师（Staff） |
 |---|---|---|---|
 | 振荡归因能力 | 指出缩容窗 30 秒过短与冷启动滞后是振荡主因，否决调快 `sync-period`。 | 拆出四段总死区 210 秒，定位 1:2 `cpu.limit` 造成 300 Pod 过冲。 | 用时滞环路周期（$`7\text{–}14\text{ min}`$）定量解释正弦锯齿并算出 84 万丢包。 |
 | 信号与缓冲取舍 | 建议改用 QPS 指标扩容并拉长缩容窗至 300 秒以上。 | 算出 RPS 指标零过冲命中 200 Pod，用热节点池砍掉 90 秒建机滞后。 | 对比 20 Pod 热缓冲（省 80% 算力且零丢包）与 100 Pod 过冲，给出 `Td_opt=55s` 压缩路径。 |
-| 多环协同治理 | 知道大促须提前手动预扩容，不单靠 HPA 兜底。 | 设计快扩慢缩非对称策略（315 秒稳窗 + 10%/min 限速）。 | 建立「前馈预测 + 残差 HPA + 入口并发限流」三层架构，消除多控制器打架与反向缩容死锁。 |
+| 多环协同治理 | 知道大促须提前手动预扩容，不单靠 HPA 备用保护。 | 设计快扩慢缩非对称策略（315 秒稳窗 + 10%/min 限速）。 | 建立「前馈预测 + 残差 HPA + 入口并发限流」三层架构，消除多控制器打架与反向缩容死锁。 |
 
 ### 致命反模式
 
 - **反模式 1：振荡时缩短 HPA `sync-period` 与采集周期**。建机与预热占 210 秒中的 150 秒，加快传感器与控制器频率只会把高频噪声注入环路并放大振幅 [[7]](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)。
 - **反模式 2：在 CPU HPA 中配 2–4 倍 `cpu.limit / cpu.request` 突发比**。过载期抢占突发核让利用率虚高至 180%–300%，诱骗 HPA 大幅过冲后再把利用率砸穿触发猛缩。
-- **反模式 3：无错误率守卫的纯流量/CPU 缩容**。上游网络丢包致到达流量虚低时，自动缩容会砍掉健康副本，网络恢复后瞬间碾碎残存实例（[PM-13](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/) 与 [PM-08](https://zyaochen.github.io/outage-anatomy/08-aws-useast1-2021-network-auto/) [[9]](https://slack.engineering/slacks-outage-on-january-4th-2021/)）。
+- **反模式 3：无错误率守卫的纯流量/CPU 缩容**。上游网络丢包致到达流量虚低时，自动缩容会砍掉健康副本，网络恢复后瞬间压垮残存实例（[PM-13](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/) 与 [PM-08](https://zyaochen.github.io/outage-anatomy/08-aws-useast1-2021-network-auto/) [[9]](https://slack.engineering/slacks-outage-on-january-4th-2021/)）。
 
 ### 回归 SRE 正传
 
@@ -230,15 +212,15 @@ RPS metric: exact 200 Pods (0% overshoot); scaleDown window>=315s, max drain 30 
 
 ---
 
-## 演练 3 · 分布式熔断器集体误跳与半开惊群：为何下游修好了却每 30 秒再死一次
+## 演练 3 · 分布式熔断器集体误跳与半开惊群：低样本误报与恢复冲击
 
 ### 场景与约束简报
 
-以下为本次桌面推演的场景与示意参数（所有数值均可由 `spec/calc/05.py` 复算）：
+以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/05.py` 复算）：
 
 - **舰队规模**：上游 $`U = 200`$ 台网关实例，单台稳态 $`120\text{ RPS}`$（合计 $`Q_0 = 24{,}000\text{ RPS}`$），同步调用下游支付风控服务（$`M = 40`$ 台，热态总容量 $`C_{\text{down,warm}} = 40{,}000\text{ RPS}`$，日常利用率 60%）。
 - **本地熔断配置**：200 台上游各自运行无中心协调的 Resilience4j / Envoy 风格本地熔断器 [[10]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[13]](https://resilience4j.readme.io/docs/circuitbreaker)：固定冷却窗 `waitDurationInOpenState = 30 s`（零抖动），半开探针 `permittedNumberOfCallsInHalfOpenState = 50`，通过后瞬间切回 `CLOSED` 放行 100% 流量；此外在低峰或低流量场景下，200 台实例将 `minimumNumberOfCalls` 设为 `10`、`slowCallRateThreshold = 30%`（健康请求本就有 $`p_{\text{slow}} = 8\%`$ 超过 200 ms）。
-- **故障现象**：风控缓存发生 4 秒主从切换，200 台网关在 1 秒内集体开路。风控随即恢复上线，但全冷缓存与未预热 JIT 使其冷启承载上限仅剩热态的 20%（$`C_{\text{down,cold}} = 8{,}000\text{ RPS}`$）。此后每隔精确 30 秒，风控集群就瞬间被一波尖峰流量拍死重启，死循环持续 18 分钟。
+- **故障现象**：风控缓存发生 4 秒主从切换，200 台网关在 1 秒内集体开路。风控随即恢复上线，但全冷缓存与未预热 JIT 使其冷启承载上限仅剩热态的 20%（$`C_{\text{down,cold}} = 8{,}000\text{ RPS}`$）。此后每隔精确 30 秒，风控集群就瞬间被一波尖峰流量压垮并触发重启，死循环持续 18 分钟。
 
 ![分布式熔断防集体误跳与半开惊群须校准口径并限流探测](assets/05-metastable-control-loops/fig-04.svg)
 
@@ -250,26 +232,26 @@ RPS metric: exact 200 Pods (0% overshoot); scaleDown window>=315s, max drain 30 
 - **常见卡点**：排障者常在下游苦查 30 秒定时任务；若粗暴关闭上游熔断器强行闭合，24,000 RPS 满载流量会按 300% 瞬间冲垮 8,000 RPS 冷启下游。
 - **观测信号与第一动作**：
   1. 在上游按秒统计 `circuit_breaker_state` 实例计数，确认 200 台的 `OPEN -> HALF_OPEN` 跃迁完全锁相在 1 秒窗内；对照下游入站尖峰逼近 $`200 \times 50 = 10{,}000\text{ RPS}`$，直接击穿 8,000 冷启天花板。
-  2. 严禁一键关熔断，立即在路由层挂载阶梯限流护栏（先钉死全局入站 4,000 RPS 即冷启产能 50%，其余走预置降级兜底规则），待探针连续通过且风控缓存命中率爬升后，每 60 秒按 4,000 -> 10,000 -> 18,000 -> 24,000 RPS 阶梯放量 [[12]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start)。
+  2. 严禁一键关熔断，立即在路由层挂载阶梯限流保护机制（先钉死全局入站 4,000 RPS 即冷启产能 50%，其余走预置降级备用保护规则），待探针连续通过且风控缓存命中率爬升后，每 60 秒按 4,000 -> 10,000 -> 18,000 -> 24,000 RPS 阶梯放量 [[12]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start)。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「低流量子区域在下游完全健康时也频繁误跳，研发怀疑是网络抖动。请用概率算术证伪，并给出将半开探针压低两个数量级、同时堵死『闭合瞬间 300% 撞墙』的量化方案。」
 - **方案对照**：
   - 小样本二项分布误跳：健康慢调用率 $`p = 8\%`$ 下，`n = 10` 且阈值 30%（命中 $`\ge 3`$ 次）的单机随机误跳概率高达 4.01%，200 台舰队单轮平均误跳 8.02 台、至少 1 台误跳概率高达 99.97%——纯属统计噪声 [[13]](https://resilience4j.readme.io/docs/circuitbreaker)。把 `minimumNumberOfCalls` 提至 `100` 后，单机误跳率骤降至 $`1.32 \times 10^{-10}`$，舰队误跳压至 $`2.63 \times 10^{-8}`$。
-  - 两段恢复护栏：第一段将 `waitDurationInOpenState` 改为 $`[20\text{ s}, 40\text{ s}]`$ 均匀抖动（跨度 20 秒）并把单机半开探针从 50 减到 5，全网探测速率从 $`10{,}000\text{ RPS}`$ 暴跌至 $`50.0\text{ RPS}`$（直降 200 倍，仅占冷启产能 0.625%）；第二段在进入 `CLOSED` 后强制走 60 秒线性 Slow Start 爬坡（从 10% 即 2,400 RPS 起步，占冷启产能 30%），彻底消除 300% 阶跃撞墙 [[12]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start)。
+  - 两段恢复保护机制：第一段将 `waitDurationInOpenState` 改为 $`[20\text{ s}, 40\text{ s}]`$ 均匀抖动（跨度 20 秒）并把单机半开探针从 50 减到 5，全网探测速率从 $`10{,}000\text{ RPS}`$ 暴跌至 $`50.0\text{ RPS}`$（直降 200 倍，仅占冷启产能 0.625%）；第二段在进入 `CLOSED` 后强制走 60 秒线性 Slow Start 爬坡（从 10% 即 2,400 RPS 起步，占冷启产能 30%），彻底消除 300% 阶跃撞墙 [[12]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start)。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「当上游扩至 2,000 台（10 倍规模）且业务错误码混杂时，本地静态探测与二值熔断如何升级？」
 - **根治架构**：
   - 错误口径清洗与舱壁切分：剔除客户端 4xx 与合法业务拒绝，仅计入超时、5xx 与异常慢调用；按接口与核心等级拆分独立熔断舱壁。
-  - 从二值开关演进为连续自适应控制：超千台舰队改由分片集中探活广播渐变权重，或在数据面采用自适应并发限制加被动异常摘除（配 `max_ejection_percent` 防全灭护栏）[[11]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)，消灭 0% 与 100% 剧烈阶跃。
-  - 降级契约产品化：每个熔断器必须绑定明确的开路兜底行为（缓存快照、白名单直通、异步队列），拒绝把 504 换成 500 直接甩给用户。
+  - 从二值开关演进为连续自适应控制：超千台舰队改由分片集中探活广播渐变权重，或在数据面采用自适应并发限制加被动异常摘除（配 `max_ejection_percent` 防全灭保护机制）[[11]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)，消灭 0% 与 100% 剧烈阶跃。
+  - 降级约定产品化：每个熔断器必须绑定明确的开路备用保护行为（缓存快照、白名单直通、异步队列），拒绝把 504 换成 500 直接甩给用户。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/05.py` 中 `drill_3_circuit_breaker_herd()` 实跑结果逐位一致。
+以下公式与 `calc/05.py` 中 `drill_3_circuit_breaker_herd()` 实跑结果逐位一致。
 
 1. **同步半开惊群与无斜坡闭合撞墙**：
 
@@ -290,15 +272,6 @@ $$E[\text{误跳}] = 200 \times 4.01\% = 8.02\text{ 台}, \qquad P_{\text{any}} 
 $$Q_{\text{probe,jitter}} = \frac{200 \times 5}{20} = 50.0\text{ RPS}\;(\text{下降 } 200.0\times\text{，仅占冷启 } 0.625\%)$$
 
 $$Q_{\text{ramp,0}} = 24{,}000 \times 10\% = 2{,}400\text{ RPS}\;(\text{占冷启产能 } 30.00\%)$$
-
-```text
-# spec/calc/05.py --json -> drill_3 复算输出
-herd: 200 * 50 / 1s = 10,000.0 RPS vs 8,000 cold cap (125.00% overload); snap-closed = 300.00%
-false trip (p=0.08, thresh=30%): n=10 -> single 4.01%, exp=8.02 nodes, fleet P_any=99.97%
-false trip (n=100): single 1.32e-10, fleet P_any=2.63e-08
-mitigated: jitter [20s,40s] + 5 probes -> 50.0 RPS (200.0x reduction, 0.625% of cold cap)
-slow-start ramp: 10% start = 2,400 RPS (30.00% of cold cap) -> linear to 100% over 60s
-```
 
 ### 三档评估标尺
 
@@ -322,11 +295,11 @@ slow-start ramp: 10% start = 2,400 RPS (30.00% of cold cap) -> linear to 100% ov
 
 ---
 
-## 演练 4 · 多层超时未传播与无用功活锁：上游早已 504，下游还在拼命空烧 CPU
+## 演练 4 · 多层超时未传播与无用功活锁：缺少截止时间透传的算力浪费
 
 ### 场景与约束简报
 
-以下为本次桌面推演的场景与示意参数（所有数值均可由 `spec/calc/05.py` 复算）：
+以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/05.py` 复算）：
 
 - **四级串联与倒挂超时**：搜索推荐链路为网关（$`G`$）-> 特征聚合（$`A`$）-> 召回排序（$`B`$）-> 精排与存储核心（$`C`$）。客户端与网关硬超时 $`T_G = 200\text{ ms}`$；各跳静态配置呈倒挂漏斗且无 Deadline 传播：$`G \to A = 200\text{ ms}`$、$`A \to B = 500\text{ ms}`$、$`B \to C = 1{,}000\text{ ms}`$。正常耗时 $`L_A = 20\text{ ms}`$、$`L_B = 30\text{ ms}`$、$`L_C = 40\text{ ms}`$（共 $`90\text{ ms}`$）。
 - **容量与双峰退化**：入口流量 $`Q_0 = 10{,}000\text{ RPS}`$。$`C`$ 层有 480 个并发槽位，40 ms 正常耗时下饱和上限 $`C_C = 12{,}000\text{ RPS}`$。某天 $`A`$ 层外部特征抖动导致耗时分化：65% 请求在 $`A`$ 层耗去 $`180\text{ ms}`$（剩余预算仅 20 ms，绝无可能跑完 70 ms 的 $`B+C`$），35% 快路径保持 $`30\text{ ms}`$（剩余 170 ms 完全健康）。网关对 50% 超时请求发起一次重试。
@@ -359,9 +332,9 @@ slow-start ramp: 10% start = 2,400 RPS (30.00% of cold cap) -> linear to 100% ov
   - 贯通线程与存储驱动：Go 禁用 `context.Background()` 截断请求上下文；Java/Python 将剩余毫秒注入 JDBC `setQueryTimeout` 或 MySQL `MAX_EXECUTION_TIME`；HTTP/2 `RST_STREAM` 取消帧逐跳下传直至底层数据库取消查询。
   - 队列出队前寿命核验：入口队列采用 CoDel 与剩余预算校验，出队瞬间若 `remaining_deadline < min_service_time` 直接丢弃不占线程 [[16]](https://datatracker.ietf.org/doc/html/rfc8289)。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/05.py` 中 `drill_4_deadline_propagation()` 实跑结果逐位一致。
+以下公式与 `calc/05.py` 中 `drill_4_deadline_propagation()` 实跑结果逐位一致。
 
 1. **基线能力与双峰剩余预算**：
 
@@ -389,14 +362,6 @@ $$P_{\text{slow}}(20) = 1 - 0.99^{20} = 18.21\%, \qquad P_{\text{slow}}(50) = 1 
 
 $$P_{\text{hedged}}(20) = 1 - (1 - 0.0001)^{20} = 0.200\%\;(\text{改善 } 91.1\times)$$
 
-```text
-# spec/calc/05.py --json -> drill_4 复算输出
-baseline: L=90ms (<200ms), C_cap=12,000 RPS (480 slots @ 40ms)
-no propagation: Q_in=13,250.0 RPS (zombie=8,612.5) -> rho_C=110.42% -> livelock 480.0 RPS, goodput=0.0 RPS
-with propagation + 50ms gate: Q_C=4,637.5 RPS (rho=38.65%, W_C=65.20ms, e2e=125.20ms<200ms); no-retry rho=29.17%
-fan-out tail (p=1%): k=20 -> 18.21%, k=50 -> 39.50%; P95 hedged k=20 -> 0.200% (91.1x better)
-```
-
 ### 三档评估标尺
 
 | 评估维度 | 及格（Pass） | 优秀（Strong） | 架构师（Staff） |
@@ -419,18 +384,18 @@ fan-out tail (p=1%): k=20 -> 18.21%, k=50 -> 39.50%; P95 hedged k=20 -> 0.200% (
 
 ---
 
-## 演练 5 · 金丝雀低流量漏放高并发毒丸：为何灰度全绿一全量就崩盘
+## 演练 5 · 金丝雀低流量漏检高并发缺陷：统计功效不足与多指标误报
 
 ### 场景与约束简报
 
-以下为本次桌面推演的场景与示意参数（所有数值均可由 `spec/calc/05.py` 复算）：
+以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/05.py` 复算）：
 
-- **生产规模与发布门禁**：核心支付结算服务峰值 $`Q_{\text{prod}} = 10{,}000\text{ RPS}`$，部署 100 台 Pod（单机 $`100\text{ RPS/Pod}`$）。月度 SLO 为 99.85%（总错误预算 0.15%，扣除日常正常 5xx 基线 $`p_0 = 0.10\%`$ 后，30 天剩余变更错误预算为 0.05%，对应 $`12{,}960{,}000`$ 次坏请求）。
+- **生产规模与发布校验**：核心支付结算服务峰值 $`Q_{\text{prod}} = 10{,}000\text{ RPS}`$，部署 100 台 Pod（单机 $`100\text{ RPS/Pod}`$）。月度 SLO 为 99.85%（总错误预算 0.15%，扣除日常正常 5xx 基线 $`p_0 = 0.10\%`$ 后，30 天剩余变更错误预算为 0.05%，对应 $`12{,}960{,}000`$ 次坏请求）。
 - **现行金丝雀配置**：Argo Rollouts [[18]](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/) 每次起 2 台 Canary Pod 与 2 台 Baseline Pod 做 1:1 对照，切入 1% 流量（$`Q_c = 100\text{ RPS}`$）观察 5 分钟（$`n_c = 30{,}000`$ 请求）。期间每 30 秒对 10 个指标各跑一次双侧 $`\alpha = 0.05`$ 固定样本检验，全绿即直推 100%。
-- **双毒丸背景**：新版本暗藏两个缺陷：缺陷 A（隐性退化）让 5xx 从 $`0.10\%`$ 涨至 $`0.15\%`$（$`\Delta p = +0.05\%`$，相对涨 50%）；缺陷 B（高并发锁拐点毒丸）在单 Pod 低于 $`80\text{ RPS}`$ 时 0% 额外错误，超过 $`80\text{ RPS}`$ 立刻锁竞争雪崩、5xx 飙至 20%。
+- **双异常配置背景**：新版本暗藏两个缺陷：缺陷 A（隐性退化）让 5xx 从 $`0.10\%`$ 涨至 $`0.15\%`$（$`\Delta p = +0.05\%`$，相对涨 50%）；缺陷 B（高并发锁拐点异常配置）在单 Pod 低于 $`80\text{ RPS}`$ 时 0% 额外错误，超过 $`80\text{ RPS}`$ 立刻锁竞争雪崩、5xx 飙至 20%。
 - **线上惨剧**：金丝雀 5 分钟全绿放行，推全量 1 分钟后支付 5xx 飙至 20%，人工回滚耗时 10 分钟；同时平时无缺陷版本却屡屡误报回滚。
 
-![金丝雀单靠低流量平均错误率拦不住长尾与高并发毒丸](assets/05-metastable-control-loops/fig-06.svg)
+![金丝雀单靠低流量平均错误率拦不住长尾与高并发异常配置](assets/05-metastable-control-loops/fig-06.svg)
 
 ### 三轮递进追问
 
@@ -446,21 +411,21 @@ fan-out tail (p=1%): k=20 -> 18.21%, k=50 -> 39.50%; P95 hedged k=20 -> 0.200% (
 
 - **主持人加压**：「现场算出三个数：现有 3 万样本 1:1 对照漏放缺陷 A 的概率是多少、80% 功效要多少样本？平时频繁误回滚的统计学根因是什么？怎么在不放大全局爆炸半径下 30 秒引爆缺陷 B？」
 - **方案对照**：
-  - 统计功效穿帮：检测 +0.05% 增量达 80% 功效，1:1 对照每组需 78,390 样本（单样本对照已知基线亦需 35,737）。现有 30,000 样本功效仅 41.03%，漏放率高达 58.97%。
+  - 统计功效不足：检测 +0.05% 增量达 80% 功效，1:1 对照每组需 78,390 样本（单样本对照已知基线亦需 35,737）。现有 30,000 样本功效仅 41.03%，漏放率高达 58.97%。
   - 频繁误回滚根因：10 个独立指标未校正叠加 $`\alpha = 0.05`$，单轮假阳性率即飙至 $`1 - 0.95^{10} = 40.13\%`$；叠加每 30 秒反复偷看 p 值（Peeking），误回滚几乎必然发生 [[19]](https://arxiv.org/abs/1512.04922)。
   - 压测对等与分环提速：缩为 1 台 Canary Pod 灌入 1.3% 流量（130 RPS，生产单机 1.3 倍），30 秒就地引爆缺陷 B，坏请求仅 780 次（烧 0.0060% 月度预算），较全量 10 分钟 1,200,000 次（烧 9.26%）爆炸半径收口 1,538.5 倍。130 RPS 凑齐 78,390 样本需 10.05 分钟；若分环扩至 Ring-1 5%（500 RPS 跑 5 台满载 Pod），仅需 2.61 分钟即达 80% 功效。
 
 #### 第三轮（长期 · 架构根治）
 
-- **主持人追问**：「若连 1.3% 真实用户也不允许趟并发毒丸的雷，且要拦截返回 200 OK 但金额算错的静默逻辑退化，发布护栏如何升级？」
+- **主持人追问**：「若连 1.3% 真实用户也不允许趟并发异常配置的雷，且要拦截返回 200 OK 但金额算错的静默逻辑退化，发布保护机制如何升级？」
 - **根治架构**：
   - 生产流量影子镜像前置：在切入任何真实流量前，用网关将 1.3x 单机流量异步镜像至隔离 Canary Pod（写接口必须染色走沙箱/Mock 下游，严禁双写污染真实资金表），零用户损伤验证锁竞争、GC 与 P99。
   - mSPRT 始终有效序贯检验 + 正交指标收敛：用混合序贯概率比检验（mSPRT）替代固定样本检验 [[19]](https://arxiv.org/abs/1512.04922)，允许每 10–30 秒连续评估提前止损且全局严格守住 $`\alpha \le 0.05`$；阻断指标收敛至 3–4 个正交维度（5xx、P99、饱和度/锁等待、业务核心校验）。
-  - 业务语义门禁与四环渐进：结合影子响应 Diff 与业务语义拨测堵住只看 5xx 的盲区（对照 2025 年 Anthropic 静默退化事故 [PM-22](https://zyaochen.github.io/outage-anatomy/22-anthropic-2025-silent-degrade/)），严格按 `影子 1.3x -> 1.3% 单机实流 -> 5% 单 AZ -> 25% -> 100%` 自动燃烧率门禁推进 [[18]](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)。
+  - 业务语义校验机制与四环渐进：结合影子响应 Diff 与业务语义拨测堵住只看 5xx 的盲区（对照 2025 年 Anthropic 静默退化事故 [PM-22](https://zyaochen.github.io/outage-anatomy/22-anthropic-2025-silent-degrade/)），严格按 `影子 1.3x -> 1.3% 单机实流 -> 5% 单 AZ -> 25% -> 100%` 自动燃烧率校验机制推进 [[18]](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/05.py` 中 `drill_5_canary_statistical_power()` 实跑结果逐位一致。
+以下公式与 `calc/05.py` 中 `drill_5_canary_statistical_power()` 实跑结果逐位一致。
 
 1. **单机负载失真与 5 分钟样本量**：
 
@@ -482,34 +447,25 @@ $$\text{Bad}_{\text{canary,30s}} = 130 \times 30 \times 0.20 = 780\;(0.0060\%\te
 
 凑齐 78,390 样本耗时：130 RPS 需 $`603.0\text{ s}`$（$`10.05\text{ min}`$）；Ring-1 5%（$`500\text{ RPS}`$）仅需 $`156.8\text{ s}`$（$`2.61\text{ min}`$）。
 
-```text
-# spec/calc/05.py --json -> drill_5 复算输出
-load distortion: prod 100 RPS/Pod vs canary 50 RPS/Pod (<80 RPS lock threshold)
-sample size (+0.05% delta, 80% power): 1-sample=35,737; 1:1 2-sample=78,390
-at n=30,000 (1% x 5m): power=41.03%, miss=58.97%; 10 uncorrected metrics FWER=40.13%
-stressed 1-Pod canary (130 RPS): 30s blast=780 bad reqs (0.0060% budget) vs prod 10m=1,200,000 (9.26%) -> 1,538.5x smaller
-time to 78,390 samples: 130 RPS -> 603.0s (10.05m); Ring-1 5% (500 RPS) -> 156.8s (2.61m)
-```
-
 ### 三档评估标尺
 
 | 评估维度 | 及格（Pass） | 优秀（Strong） | 架构师（Staff） |
 |---|---|---|---|
 | 并发失真洞察 | 发现 1% 分摊给 2 Pod 后单机仅 50 RPS 避开 80 RPS 锁阈值。 | 否决拉长灰度时长，提出单 Pod 灌入 1.3x 负载做压力对等。 | 量化单机 30 秒引爆仅 780 坏请求（爆炸半径缩小 1,538.5 倍），并前置无损影子压测。 |
 | 统计检验素养 | 指出 3 万样本对 0.05% 退化检出不足，多指标导致误回滚。 | 算出 1:1 需 78,390 样本（3 万仅 41.03% 功效）与 10 指标 FWER 40.13%。 | 识破反复偷看 p 值的 Peeking 陷阱，落地 mSPRT 始终有效检验与正交指标收敛。 |
-| 渐进发布体系 | 提出 1% -> 5% -> 25% -> 100% 分环发布与自动回滚。 | 算出 Ring-1 5%（500 RPS）仅需 2.61 分钟凑齐达标样本。 | 构建「影子 1.3x + 单机压测 + mSPRT 分环 + 语义 Diff + 燃烧率中止」发布闭环。 |
+| 渐进发布体系 | 提出 1% -> 5% -> 25% -> 100% 分环发布与自动回滚。 | 算出 Ring-1 5%（500 RPS）仅需 2.61 分钟凑齐达标样本。 | 构建「影子 1.3x + 单机压测 + mSPRT 分环 + 语义 Diff + 燃烧率中止」发布完整链路。 |
 
 ### 致命反模式
 
 - **反模式 1：给 1% 金丝雀起多台 Pod 均匀分流**。单机并发被稀释至生产的一半甚至三分之一，锁争用、连接池泄漏与内存拐点在灰度期全数隐身 [[17]](https://sre.google/workbook/canarying-releases/)。
-- **反模式 2：用固定样本检验每 30 秒偷看十几个非正交指标**。假阳性率飙破 40%，最终逼得团队养成手动跳过自动分析门禁的习惯 [[19]](https://arxiv.org/abs/1512.04922)。
+- **反模式 2：用固定样本检验每 30 秒偷看十几个非正交指标**。假阳性率飙破 40%，最终逼得团队养成手动跳过自动分析检查的习惯 [[19]](https://arxiv.org/abs/1512.04922)。
 - **反模式 3：对非幂等写接口无染色直接镜像生产流量**。扣款与库存扣减若原样双发至生产存储，会直接造成双倍扣款与资金账务污染。
 
 ### 回归 SRE 正传
 
 - [CTL-15｜金丝雀的统计判定：样本量与功效、SPRT 与 mSPRT 序贯检验、多重比较与偷看问题](https://zyaochen.github.io/sre-control/15-canary-sequential-testing/)：推导样本量、FWER 膨胀与 mSPRT 实现。
-- [CTL-14｜渐进发布控制器](https://zyaochen.github.io/sre-control/14-progressive-delivery-controllers/) 与 [SRE-09｜变更是头号故障源](https://zyaochen.github.io/sre-runbook/09-change-management/)：落地分环模板与自动回滚护栏。
-- [OBS-16｜变更感知与自动定界工程](https://zyaochen.github.io/sre-observability/16-change-aware-triage/) 与 [PM-22｜Anthropic 2025 静默劣化](https://zyaochen.github.io/outage-anatomy/22-anthropic-2025-silent-degrade/)：对照静默退化教训补齐业务语义门禁。
+- [CTL-14｜渐进发布控制器](https://zyaochen.github.io/sre-control/14-progressive-delivery-controllers/) 与 [SRE-09｜变更是头号故障源](https://zyaochen.github.io/sre-runbook/09-change-management/)：落地分环模板与自动回滚保护机制。
+- [OBS-16｜变更感知与自动定界工程](https://zyaochen.github.io/sre-observability/16-change-aware-triage/) 与 [PM-22｜Anthropic 2025 静默劣化](https://zyaochen.github.io/outage-anatomy/22-anthropic-2025-silent-degrade/)：对照静默退化教训补齐业务语义校验机制。
 
 ---
 

@@ -1,16 +1,16 @@
 # DRILL-08｜平台安全与观测｜证书轮换自锁、洁净室恢复与观测失明五题推演
 
-> 安全护栏与可观测性平台本应保护业务、加速定界，却在生产事故中最容易演化成两类隐蔽灾难：一是安全控制面形成循环自依赖，把集群自愈与应急通道锁死在门外；二是监控告警与业务共享故障域或被高基数标签撑爆，让团队在全站停摆时彻底失明。平台安全与观测评审的分水岭，在于 5 分钟内识破自锁回路与盲区边界，并在 15 分钟内算清双根重叠窗、变更席位墙、洁净室吞吐瓶颈、TSDB 内存斜率与带外心跳成本。
+> 安全限制与可观测性平台本应保护业务、加速定界，却在生产事故中最容易演化成两类隐蔽灾难：一是安全控制面形成循环自依赖，把集群自愈与应急通道锁死在门外；二是监控告警与业务共享故障域或被高基数标签撑爆，让团队在全站停摆时彻底失明。平台安全与观测评审的分水岭，在于 5 分钟内识破自锁回路与盲区边界，并在 15 分钟内算清双根重叠窗、变更席位墙、洁净室吞吐瓶颈、TSDB 内存斜率与带外心跳成本。
 
 ## 核心结论
 
 本篇聚焦平台安全与观测层的五道高频生产推演：短周期 mTLS 与内部根证书轮换自锁、Kubernetes 准入 Webhook 超时引发的集群自举死锁、勒索与凭据泄露后的不可变保险库洁净室恢复、高基数标签撑爆 TSDB 后的 WAL 回放崩溃循环，以及监控告警与主业务共享区域和认证故障域引发的观测失明。这五道题浓缩了安全与可观测评审中最易失手的五条硬边界：
 
 - **双向信任切换服从最慢长尾与平方律约束**：双向 mTLS 要求主被调同时信任对方证书链，提前撤旧根会按平方律拉低调用链存活率。在 12 万负载、24 h 叶证书 TTL 与 6 h 长尾同步约束下，双根重叠窗下限为 36.33 h（工程目标 72 h），并需用抖动续期与分批重连守住 HSM 上限。
-- **控制面门禁绝不能落在自身生命周期热路径上**：外部准入 Webhook 以 fail-closed 跑在同集群且未豁免系统命名空间，自身副本归零即锁死重建闭环。120 req/s 重试风暴叠 10 s 超时在 5.0 s 内打满 600 席位；无状态规则迁入进程内 CEL 可将席位占用压缩 20,000 倍。
+- **控制面校验机制绝不能落在自身生命周期热路径上**：外部准入 Webhook 以 fail-closed 跑在同集群且未豁免系统命名空间，自身副本归零即锁死重建完整链路。120 req/s 重试风暴叠 10 s 超时在 5.0 s 内打满 600 席位；无状态规则迁入进程内 CEL 可将席位占用压缩 20,000 倍。
 - **勒索恢复的核心取舍在 RPO 与洁净度解耦**：72 h 潜伏期内原账号就地回滚近期快照只会让后门复活。WORM 保险库配合洁净室恢复须先重建 Tier-0 离线信任根与净源计算面，对 72 个小时快照做 7 轮二分定位 LKG，再以四集群并发扫描与 WAL 清洗将 RTO 从 14.64 h 压至 6.11 h。
-- **高基数灾难的杀手在 OOM 后的 WAL 回放死循环**：无界字段进直方图按乘法爆炸，每分新增 30 万逻辑序列仅 32.99 min 即打穿 64 GiB 分片。即便回滚业务，671 万条活跃序列（含 371 万条毒丸）重启回放 WAL 仍冲至 89.60 GiB（1.4 倍）陷入永久崩溃；须用采集端 Relabel、租户硬配额与 0.43 GiB/片独立 Tier-0 隔离环兜底。
-- **观测故障域解耦靠分层外送与死人开关，忌全量跨云搬运**：监控与企业 SSO 同处 Region-A 意味着主区中断即 100% 失明（年均 8.76 h）；而 12 Gbps 原始流跨云费达 349,920 美元/月。仅外送 5 Mbps Tier-0 摘要（145.80 美元/月，省 99.96%）配 3 周期（120 s）Watchdog，即可把同盲风险压低 1,000 倍并将 MTTD 压至 2 min。
+- **高基数灾难的杀手在 OOM 后的 WAL 回放死循环**：无界字段进直方图按乘法爆炸，每分新增 30 万逻辑序列仅 32.99 min 即压垮 64 GiB 分片。即便回滚业务，671 万条活跃序列（含 371 万条异常配置）重启回放 WAL 仍冲至 89.60 GiB（1.4 倍）陷入永久崩溃；须用采集端 Relabel、租户硬配额与 0.43 GiB/片独立 Tier-0 隔离环备用保护。
+- **观测故障域解耦靠分层外送与缺失心跳告警（Dead Man's Switch），忌全量跨云搬运**：监控与企业 SSO 同处 Region-A 意味着主区中断即 100% 失明（年均 8.76 h）；而 12 Gbps 原始流跨云费达 349,920 美元/月。仅外送 5 Mbps Tier-0 摘要（145.80 美元/月，省 99.96%）配 3 周期（120 s）Watchdog，即可把同盲风险压低 1,000 倍并将 MTTD 压至 2 min。
 
 | 题号 | 场景命题 | 核心物理与控制面约束 | 区分 Staff 级的关键判据 | 对应 SRE 正传 |
 |---|---|---|---|---|
@@ -28,7 +28,7 @@
 
 ### 场景与约束简报
 
-以下为本次桌面推演的场景与示意参数（所有数值均可由 `spec/calc/08.py` 复算）：
+以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/08.py` 复算）：
 
 - **拓扑与身份基线**：全球微服务网格跨 3 个地域运行 $`N_{\text{wl}} = 120{,}000`$ 个工作负载 Pod（Envoy Sidecar 配合 SPIRE Agent / cert-manager 签发短周期 X.509-SVID），承载 $`400{,}000\text{ RPS}`$ 与 $`M_{\text{conn}} = 2{,}400{,}000`$ 条活跃 mTLS 长连接 [[1]](https://datatracker.ietf.org/doc/html/rfc8446) [[4]](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/)。叶证书有效期 $`T_{\text{leaf}} = 24\text{ h}`$，续期水线为剩余 50% TTL（第 12 h 自动续签）[[5]](https://cert-manager.io/docs/concepts/certificate/)。
 - **长尾同步与物理硬约束**：旧根证书 `Root-V1` 将在 14 天后过期，需切换至 `Root-V2`。Trust Bundle 下发中位耗时 3 min、P99 耗时 25 min，但 $`0.8\%`$（960 个）遗留工作负载仅靠重启或 6 h 定时任务重载配置，故全网最大同步长尾 $`T_{\text{sync,max}} = 6\text{ h}`$。最差节点 NTP 时钟偏置 $`\Delta_{\text{clk}} = 5\text{ min}`$（0.0833 h）[[2]](https://datatracker.ietf.org/doc/html/rfc5280)。3 节点中间 CA/HSM 集群物理签名上限 $`C_{\text{ca}} = 1{,}500\text{ CSR/s}`$（80% 安全线 $`C_{\text{safe}} = 1{,}200\text{ CSR/s}`$）。单次完整 ECDHE-P256 + ECDSA-P256 双向握手耗费双端合计 $`2.8\text{ ms}`$ CPU。
@@ -51,19 +51,19 @@
 - **主持人加压**：「回到评审会。若极端场景下 `Root-V1` 私钥疑似泄露，合规要求尽快清退旧根。请现场算清：第一，第 15 分钟 65% 节点收到 V2-only 信任包、40% 节点已换 V2 叶证书时，单跳与四跳为何跌穿 1%；第二，全网紧急重签 12 万张证书与重置 240 万长连接的物理下界与 CPU 消耗是多少；第三，能否开启在线 OCSP Hard-Fail 加速吊销？」
 - **方案对照**：
   - 单步切根 / 无抖动强刷路线：信任包与叶证错位时，单向通过率跌至 $`47.0\%`$，双向 mTLS 跌至 $`22.09\%`$，4 跳存活仅 $`0.24\%`$。无抖动 30 s 重签叠 3 倍重试冲至 $`12{,}000\text{ CSR/s}`$（8.0 倍 HSM 上限）；10 s 重建 240 万长连接烧掉 $`672.0\text{ vCPU}`$。
-  - 三阶段应急轮换契约路线：即便私钥疑似泄露也不跳过双根态——先广播 `{Root-V1, Root-V2}`（960 个遗留 Pod 定向滚动重启将长尾压至 30 min 内）；在 $`600\text{ CSR/s}`$ 安全预算内用 200 s 分批重签并配 180 s 抖动重连（算力降至 $`37.33\text{ vCPU}`$）；遥测确认 V1 流量归零后再撤 `Root-V1`。东西向高并发链路严禁开在线 OCSP Hard-Fail，应靠短 TTL（1–4 h）加 OCSP Stapling 或分片撤销清单收敛 [[3]](https://datatracker.ietf.org/doc/html/rfc6960) [[4]](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/)。
+  - 三阶段应急轮换约定路线：即便私钥疑似泄露也不跳过双根态——先广播 `{Root-V1, Root-V2}`（960 个遗留 Pod 定向滚动重启将长尾压至 30 min 内）；在 $`600\text{ CSR/s}`$ 安全预算内用 200 s 分批重签并配 180 s 抖动重连（算力降至 $`37.33\text{ vCPU}`$）；遥测确认 V1 流量归零后再撤 `Root-V1`。东西向高并发链路严禁开在线 OCSP Hard-Fail，应靠短 TTL（1–4 h）加 OCSP Stapling 或分片撤销清单收敛 [[3]](https://datatracker.ietf.org/doc/html/rfc6960) [[4]](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/)。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「如何根治『十年一轮换、一次换崩全网』的顽疾，把根与叶证书轮换改造成可自证安全的常规自动化流水线？」
 - **根治架构**：
-  - 强制三阶段门禁（Publish → Issue → Prune）：流水线硬校验两道指标红线——全网 100% 活跃节点加载 `{Root-V1, Root-V2}` 稳定超 $`2\times T_{\text{sync,max}}`$ 才切签发链；`mtls_handshake_issuer{root="V1"} == 0` 连续维持超 $`T_{\text{leaf}}`$ 才删 `Root-V1`。
+  - 强制三阶段校验机制（Publish → Issue → Prune）：流水线硬校验两道指标红线——全网 100% 活跃节点加载 `{Root-V1, Root-V2}` 稳定超 $`2\times T_{\text{sync,max}}`$ 才切签发链；`mtls_handshake_issuer{root="V1"} == 0` 连续维持超 $`T_{\text{leaf}}`$ 才删 `Root-V1`。
   - 季度自动演练与抖动续期：将根/中间 CA 轮换压缩至季度级执行；在 cert-manager / SPIRE Agent 强制 4 h 均匀续期抖动（稳态仅 $`8.33\text{ CSR/s}`$，占 HSM 0.56%），`NotBefore` 回拨 5 min 吸收时钟偏置 [[2]](https://datatracker.ietf.org/doc/html/rfc5280) [[5]](https://cert-manager.io/docs/concepts/certificate/)。
   - 消灭 6 h 配置长尾：对无法在 5 min 内热重载 Trust Bundle 的遗留服务统一套壳 Envoy Sidecar。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/08.py` 中 `drill_1_mtls_root_rotation()` 实跑结果逐位一致。
+以下公式与 `calc/08.py` 中 `drill_1_mtls_root_rotation()` 实跑结果逐位一致。
 
 1. **双信任根重叠窗物理下限**（$`T_{\text{leaf}} = 24\text{ h}`$，$`T_{\text{sync,max}} = 6\text{ h}`$，$`\Delta_{\text{clk}} = 5\text{ min} = 0.0833\text{ h}`$）：
 
@@ -87,22 +87,13 @@ $$T_{\text{min,renew}} = \frac{120{,}000}{1{,}200} = 100.0\text{ s}, \qquad T_{\
 
 $$\text{vCPU}_{10\text{s}} = \frac{2{,}400{,}000}{10} \times 0.0028 = 672.0\text{ vCPU}, \qquad \text{vCPU}_{180\text{s}} = \frac{2{,}400{,}000}{180} \times 0.0028 = 37.33\text{ vCPU}$$
 
-```text
-# spec/calc/08.py --json -> drill_1 复算输出
-dual_root_min=36.33h (dist=6.17h + drain=30.17h), safe_target=72.0h
-premature_cutover: one_way=47.0%, mTLS_ok=22.09% (fail=77.91%), 4-hop_ok=0.24%
-csr_storm: raw=4,000.0/s, 3x_retry=12,000.0/s (8.0x of 1,500 CSR/s HSM limit)
-jitter_windows: min=100.0s (@1,200/s), safe=200.0s (@600/s), steady_4h=8.33/s (0.56%)
-conn_reset_cpu: 10s_burst=672.0 vCPU (240,000 hs/s) vs 180s_stagger=37.33 vCPU (13,333.3 hs/s)
-```
-
 ### 三档评估标尺
 
 | 评估维度 | 及格（Pass） | 优秀（Strong） | 架构师（Staff） |
 |---|---|---|---|
 | 根证书轮换时序 | 知道必须先下发新根再切签发，禁止单步覆盖旧根。 | 明确「加新根 → 签叶证 → 删旧根」三阶段，考虑 24 h 叶证 TTL 与 6 h 同步长尾。 | 导出 36.33 h 物理下限与 72 h 安全窗，用平方律量化 4 跳链跌至 0.24% 的雪崩机理。 |
 | 签发与握手容量 | 意识到同时续签会打满 CA，主张错峰与限流。 | 算出无抖动 30 s 叠重试冲至 12,000 CSR/s（8 倍上限），给出 200 s 安全重签窗。 | 联动算清 240 万连接 10 s 重建烧 672 vCPU 的算力墙，设计 4 h 抖动续期与 180 s 分批重连。 |
-| 吊销与长期治理 | 指出止血先回补双根，警惕盲目关 mTLS 的风险。 | 拒绝在东西向微服务链路开 OCSP Hard-Fail，以短 TTL + 遥测归零门禁控删根。 | 设计 `NotBefore` 时钟回拨、季度自动演练与 SDS 热加载清零，把轮换做成零人工常态流水线。 |
+| 吊销与长期治理 | 指出止血先回补双根，警惕盲目关 mTLS 的风险。 | 拒绝在东西向微服务链路开 OCSP Hard-Fail，以短 TTL + 遥测归零校验机制控删根。 | 设计 `NotBefore` 时钟回拨、季度自动演练与 SDS 热加载清零，把轮换做成零人工常态流水线。 |
 
 ### 致命反模式
 
@@ -122,13 +113,13 @@ conn_reset_cpu: 10s_burst=672.0 vCPU (240,000 hs/s) vs 180s_stagger=37.33 vCPU (
 
 ### 场景与约束简报
 
-以下为本次桌面推演的场景与示意参数（所有数值均可由 `spec/calc/08.py` 复算）：
+以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/08.py` 复算）：
 
 - **集群与控制面基线**：核心生产 Kubernetes 集群托管 $`350`$ 节点、$`14{,}000`$ 业务 Pod（每节点 40 Pod），控制面为 3 副本 `kube-apiserver`。单副本 `--max-mutating-requests-inflight=200`，全集群变更类请求并发上限 $`C_{\text{mut}} = 600`$ 席位（APF 常规业务与控制器优先级占 75%，即 $`C_{\text{apf}} = 450`$ 席位）[[8]](https://kubernetes.io/docs/concepts/cluster-administration/flow-control/)。稳态变更速率 $`\lambda_{\text{norm}} = 45\text{ req/s}`$、处理耗时 $`15\text{ ms}`$，在途并发仅 $`0.675`$ 席位。
 - **准入控制器配置**：安全团队在同业务集群的 `policy-system` 命名空间部署了 3 副本外部 `ValidatingWebhookConfiguration`（校验镜像签名与特权配置），设 `failurePolicy: Fail`、`timeoutSeconds: 10`，拦截 `pods`、`deployments`、`replicasets`、`endpointslices`，且 `namespaceSelector: {}` 未豁免 `kube-system` 与 `policy-system` [[6]](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)。
 - **故障触发与矛盾**：节点排空叠加验签缓存膨胀致 3 个 Webhook Pod 20 秒内全部 OOM。ReplicaSet 发起 `CREATE Pod` 重建 Webhook 时被该 fail-closed 规则自己拦截；同时业务高峰 HPA 与控制器重试把变更到达率推至 $`\lambda_{\text{storm}} = 120\text{ req/s}`$。安全方坚持不可改 `failurePolicy: Ignore`，担心攻击者打挂 Webhook 绕过验签。
 
-![准入控制面自依赖在超时与重试下锁死集群自愈闭环](assets/08-security-lockout-obs-blind/fig-03.svg)
+![准入控制面自依赖在超时与重试下锁死集群自愈完整链路](assets/08-security-lockout-obs-blind/fig-03.svg)
 
 ### 三轮递进追问
 
@@ -149,14 +140,14 @@ conn_reset_cpu: 10s_burst=672.0 vCPU (240,000 hs/s) vs 180s_stagger=37.33 vCPU (
 
 #### 第三轮（长期 · 架构根治）
 
-- **主持人追问**：「当集群扩至 1,000 节点、6 个安全合规团队各自要接 Webhook 时，平台层如何建立永不自锁的制度护栏？」
+- **主持人追问**：「当集群扩至 1,000 节点、6 个安全合规团队各自要接 Webhook 时，平台层如何建立永不自锁的制度保护机制？」
 - **根治架构**：
-  - 准入四条硬门禁（GitOps CI 拦截）：可用原生 CEL 表达的策略禁注外部 Webhook [[7]](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)；外部 Webhook 强制 `namespaceSelector` 排除 `kube-system`、`kube-node-lease` 及自身命名空间且禁拦 `leases`/`nodes`；单 Webhook `timeoutSeconds <= 2`、单资源串行上限 2 个且禁调外网；APF 将 `system`/`node-high`/`exempt` 与业务物理隔离，杜绝 340 s 节点级联驱逐 [[8]](https://kubernetes.io/docs/concepts/cluster-administration/flow-control/)。
+  - 准入四条硬校验机制（GitOps CI 拦截）：可用原生 CEL 表达的策略禁注外部 Webhook [[7]](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)；外部 Webhook 强制 `namespaceSelector` 排除 `kube-system`、`kube-node-lease` 及自身命名空间且禁拦 `leases`/`nodes`；单 Webhook `timeoutSeconds <= 2`、单资源串行上限 2 个且禁调外网；APF 将 `system`/`node-high`/`exempt` 与业务物理隔离，杜绝 340 s 节点级联驱逐 [[8]](https://kubernetes.io/docs/concepts/cluster-administration/flow-control/)。
   - 黑洞混沌演练：季度将外部 Webhook 切至 TCP 黑洞（模拟满超时挂起而非快断连），验证系统自愈、心跳与 Break-Glass 摘除 60 s 内全通。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/08.py` 中 `drill_2_admission_webhook_deadlock()` 实跑结果逐位一致。
+以下公式与 `calc/08.py` 中 `drill_2_admission_webhook_deadlock()` 实跑结果逐位一致。
 
 1. **Little 定律变更席位饱和与 5 秒击穿**（$`C_{\text{mut}} = 600`$，$`C_{\text{apf}} = 450`$）：
 
@@ -177,32 +168,23 @@ $$L_{\text{cel,storm}} = 120 \times 0.0005 = 0.060\text{ 席位}, \qquad \frac{L
 - APF 未隔离导致 Lease 阻塞时：$`40\text{ s}`$（`node-monitor-grace-period`）+ $`300\text{ s}`$（`not-ready` 容忍度）= $`340\text{ s}`$ 触发驱逐；默认 `--node-eviction-rate=0.1\text{ nodes/s}`$ × 40 Pod/节点叠加 $`4.0\text{ pods/s}`$ 额外变更负载。
 - 若酿成 14,000 Pod 全量重建，按受控速率 $`20\text{ pods/s}`$ 需 $`14{,}000 / 20 = 700\text{ s} = 11.67\text{ min}`$。
 
-```text
-# spec/calc/08.py --json -> drill_2 复算输出
-mutating_seats: total=600 (3x200), apf_workload=450
-steady: L=0.675 -> hang_norm: L=450.0 -> hang_storm(120/s): L=1,200.0 (200.0%, sat in 5.0s)
-throughput_collapse: 60.0 req/s at 10s timeout (50.0% rejected) vs 300.0 req/s at 2s timeout
-safe_timeout_ceiling: 2.50s (<=50% seats); CEL(0.5ms): L=0.060 seats (20,000x reduction)
-eviction_countdown: 340s (40s+300s), extra_pod_mut=4.0/s, 14k_pods_recovery=11.67 min
-```
-
 ### 三档评估标尺
 
 | 评估维度 | 及格（Pass） | 优秀（Strong） | 架构师（Staff） |
 |---|---|---|---|
 | 自锁定界与止血 | 识别 Webhook 拦住自身重建，提出删除或切 `Ignore` 破局。 | 区分快速报错与 10 s 挂起耗尽并发池，用高优管理凭据摘除配置。 | 用 Little 定律算出 1,200 席位、5.0 s 饱和与 340 s 节点驱逐红线，优先保护 Lease 心跳。 |
 | 安全与可用权衡 | 反对全量改 `Ignore`，也反对继续用 10 s 超时。 | 算出 2.50 s 超时上限，豁免系统命名空间并区分 `CREATE` 与 `UPDATE`。 | 将 90% 规则迁入原生 CEL（降 20,000 倍席位），验签改为本地公钥缓存零外网依赖。 |
-| 控制面长治设计 | 提出 Webhook 多副本反亲和部署与独立监控。 | 引入 APF 隔离系统与业务优先级，限制外部 Webhook 串联深度。 | 建立 GitOps 准入静态门禁与 TCP 黑洞挂起演练，彻底根治控制面自依赖。 |
+| 控制面长治设计 | 提出 Webhook 多副本反亲和部署与独立监控。 | 引入 APF 隔离系统与业务优先级，限制外部 Webhook 串联深度。 | 建立 GitOps 准入静态校验机制与 TCP 黑洞挂起演练，彻底根治控制面自依赖。 |
 
 ### 致命反模式
 
 - **反模式 1：将 fail-closed 外部 Webhook 部署在被它管控的同一集群且无命名空间豁免**。副本一旦因维护或 OOM 归零，集群立即丧失自愈能力，把钥匙彻底锁死在保险箱里 [[6]](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)。
-- **反模式 2：在准入热路径同步调外部互联网服务且沿用默认 `timeoutSeconds: 10`**。外部网络一次 10 秒抖动即可通过 Little 定律 5 秒打穿全集群变更席位，连坐扩缩容与故障自愈。
+- **反模式 2：在准入热路径同步调外部互联网服务且沿用默认 `timeoutSeconds: 10`**。外部网络一次 10 秒抖动即可通过 Little 定律 5 秒压垮全集群变更席位，连带受波及扩缩容与故障自愈。
 - **反模式 3：混沌演练只测快速返回 500 或 Connection Refused，不测 TCP 黑洞挂起**。快速失败在 2 ms 内释放席位，掩盖了满超时挂起引发的 600 席位雪崩，给评审制造虚假安全感。
 
 ### 回归 SRE 正传
 
-- [SEC-15｜准入控制护栏与防死锁设计：CEL 原生准入、failurePolicy 抉择与集群自锁复盘](https://zyaochen.github.io/sre-security/15-admission-webhook-resilience/)：系统拆解准入自举死锁、CEL 迁移与黑洞超时压测。
+- [SEC-15｜准入控制保护机制与防死锁设计：CEL 原生准入、failurePolicy 抉择与集群自锁复盘](https://zyaochen.github.io/sre-security/15-admission-webhook-resilience/)：系统拆解准入自举死锁、CEL 迁移与黑洞超时压测。
 - [SEC-14｜Kubernetes 控制面安全加固](https://zyaochen.github.io/sre-security/14-k8s-controlplane-security/) 与 [CTL-11｜Kubernetes 控制面过载：APF 优先级与公平性](https://zyaochen.github.io/sre-control/11-k8s-control-plane-overload/)：剖析认证鉴权链、APF 席位隔离与过载防护。
 - [PLT-11｜多租户平台隔离与噪声邻居治理](https://zyaochen.github.io/sre-platform/11-multi-tenancy-noisy-neighbors/)：落地多租户控制面配额边界。
 
@@ -212,7 +194,7 @@ eviction_countdown: 340s (40s+300s), extra_pod_mut=4.0/s, 14k_pods_recovery=11.6
 
 ### 场景与约束简报
 
-以下为本次桌面推演的场景与示意参数（所有数值均可由 `spec/calc/08.py` 复算）：
+以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/08.py` 复算）：
 
 - **事故态势与保险库基线**：核心金融 SaaS 因 CI/CD 供应链泄露，攻击者窃得主云组织 `OrganizationAdmin` 与 `KMS Admin` 权限。监控在 $`T_0`$ 拦截批量加密删除指令，溯源首批异常 API 在 $`T_0 - 6\text{ h}`$，潜伏期上限评估达 $`T_0 - 72\text{ h}`$ [[10]](https://csrc.nist.gov/pubs/sp/800/61/r3/final)。主账号内在线快照与跨区复制已被毁，但建在独立云账号、逻辑气隙单向拉取、开启 S3 Object Lock Compliance 模式（WORM）且托管独立离线根密钥的不可变保险库完整存活 [[9]](https://csrc.nist.gov/pubs/sp/800/209/final) [[11]](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html)。
 - **数据规模与物理吞吐墙**：
@@ -247,9 +229,9 @@ eviction_countdown: 340s (40s+300s), extra_pod_mut=4.0/s, 14k_pods_recovery=11.6
   - 三重隔离保险库：设于独立计费、异云账号与独立身份体系（禁接企业主 SSO），采用单向拉取（Pull）叠加 S3 Object Lock Compliance 模式，即便根账号沦陷也无法在 30 天保留期内删改 [[11]](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html)。24 TiB 基线加每日 5% 增量 30 天总占 $`60.0\text{ TiB}`$，月费约 $`1{,}517.33\text{ 美元}`$，远低于百万美元级停机损失。
   - 季度断网洁净室盲测：每季度在断连主 IdP 与主云账号的沙箱实跑 Tier-0 自举、并行扫描与 WAL 回放，提前清零隐蔽的 Terraform 锁、镜像登录与 KMS 角色依赖。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/08.py` 中 `drill_3_clean_room_recovery()` 实跑结果逐位一致。
+以下公式与 `calc/08.py` 中 `drill_3_clean_room_recovery()` 实跑结果逐位一致。
 
 1. **不可变保险库传输耗时**（$`24\text{ TiB} = 24{,}576\text{ GiB}`$，有效吞吐 $`30\text{ Gbps}`$）：
 
@@ -268,15 +250,6 @@ $$\text{RTO}_{\text{pipe}} = 1.50 + 2.53 + 0.58 + 1.50 = 6.11\text{ h}\;(\text{�
 3. **二分探测轮次与 30 天 WORM 成本**：
 
 $$K_{\text{probe}} = \lceil \log_2(72) \rceil = 7\text{ 轮}, \qquad V_{\text{vault}} = 24 + 30 \times 1.2 = 60.0\text{ TiB} \implies 1{,}517.33\text{ 美元/月}$$
-
-```text
-# spec/calc/08.py --json -> drill_3 复算输出
-vault_xfer: 24,576 GiB @ 30.0 Gbps (3.4925 GiB/s) = 1.95h
-scan_48TiB: 1_cluster(1.5 GiB/s)=9.10h vs 4_clusters(6.0 GiB/s)=2.28h (pipelined=2.53h)
-wal_replay: 1,228.8 GiB @ 600 MiB/s (0.5859 GiB/s) = 0.58h
-RTO_total: serial=14.64h (BREACH >12h) vs pipelined=6.11h (margin=5.89h)
-lkg_binary_search: 72 snaps -> 7 probes; 30d WORM vault=60.0 TiB (~1,517.33 USD/mo)
-```
 
 ### 三档评估标尺
 
@@ -304,7 +277,7 @@ lkg_binary_search: 72 snaps -> 7 probes; 30d WORM vault=60.0 TiB (~1,517.33 USD/
 
 ### 场景与约束简报
 
-以下为本次桌面推演的场景与示意参数（所有数值均可由 `spec/calc/08.py` 复算）：
+以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/08.py` 复算）：
 
 - **观测底座与内存基线**：多租户 Prometheus / Mimir 监控集群稳态承接 $`S_0 = 8{,}000{,}000`$ 条活跃逻辑时序，副本因子 $`RF = 3`$（共 2,400 万副本序列），分散在 $`8`$ 个 Ingester 分片上（单片 300 万条）。每片内存 $`64\text{ GiB}`$，安全红线 80%（$`51.20\text{ GiB}`$）。计入 Head 块、倒排索引（Postings）、符号表与 Go GC 余量，单条活跃序列耗内存 $`m_s = 10\text{ KiB}`$ [[13]](https://prometheus.io/docs/prometheus/latest/storage/)。稳态单片仅占 $`28.61\text{ GiB}`$（44.70%），全站 P0 SLO 告警均跑在这套共享 TSDB 上。
 - **高基数爆炸触发**：支付团队上线直方图指标 `payment_http_duration_seconds_bucket`（13 桶 + `_sum` + `_count` = 15 条序列），误将无界动态字段 `order_id` 写入标签 [[14]](https://prometheus.io/docs/practices/naming/)。每分钟 $`10{,}000`$ 个唯一 `order_id` × 15 序列 × 2 种 HTTP 方法，以 $`300{,}000\text{ 条逻辑序列/min}`$（$`5{,}000\text{ 条/s}`$）冲进共享 TSDB。
@@ -317,29 +290,29 @@ lkg_binary_search: 72 snaps -> 7 probes; 30d WORM vault=60.0 TiB (~1,517.33 USD/
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「支付新版本上线 21 分钟触发 80% 内存告警，33 分钟时 8 个分片接连 OOM，看板全白、告警 503。支付团队第 35 分钟回滚代码，但 10 分钟后 8 个分片仍在 `CrashLoopBackOff`。前 5 分钟你如何定界，为何回滚救不了 TSDB，第一刀砍向哪里？」
-- **常见卡点**：工程师以为回滚肇事业务、重启几次 Ingester 就能恢复，却忽略已落盘的 671 万条活跃序列（含 371 万条毒丸）WAL 在每次重启重放时都会冲到 $`89.60\text{ GiB}`$，在 64 GiB 容器内 100% 再次 OOM。
+- **常见卡点**：工程师以为回滚肇事业务、重启几次 Ingester 就能恢复，却忽略已落盘的 671 万条活跃序列（含 371 万条异常配置）WAL 在每次重启重放时都会冲到 $`89.60\text{ GiB}`$，在 64 GiB 容器内 100% 再次 OOM。
 - **观测信号与第一动作**：
-  1. 锁定三组信号：从采集器或 `/api/v1/status/tsdb` 提取 Top-10 基数暴涨指标与标签（锁定 `order_id`）；确认 Ingester 退出码 `137` 且日志卡在 `replaying WAL`；核查采集队列是否仍在重传积压毒丸。
+  1. 锁定三组信号：从采集器或 `/api/v1/status/tsdb` 提取 Top-10 基数暴涨指标与标签（锁定 `order_id`）；确认 Ingester 退出码 `137` 且日志卡在 `replaying WAL`；核查采集队列是否仍在重传积压异常配置。
   2. 第一刀双管齐下：在采集网关下发 `metric_relabel` 丢弃含 `order_id` 的积压流量 [[15]](https://opentelemetry.io/docs/collector/resiliency/)；对死循环分片二选一——临时扩容至 128 GiB 熬过 WAL 回放并切块，或隔离清空损坏的 2 h 热 WAL 分段，3 分钟内恢复全站 P0 告警。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「监控团队要求全线内存翻倍至 128 GiB 防复发；业务研发坚称去掉 `order_id` 没法排查单笔慢支付。请现场算清翻倍内存能多扛多久，并给出不牺牲单笔排障能力的信号分工方案。」
 - **方案对照**：
-  - 堆内存硬扛路线：单片增速达 $`1.0729\text{ GiB/min}`$，把 8 分片全翻倍至 128 GiB（硬件预算翻倍）也只把 OOM 从 32.99 min 推迟到 92.64 min（约 93 min）；2 小时即造出 $`3{,}600\text{ 万}`$ 条垃圾序列（基线 4.5 倍），无界乘法绝不能靠有界内存兜底。
+  - 堆内存硬扛路线：单片增速达 $`1.0729\text{ GiB/min}`$，把 8 分片全翻倍至 128 GiB（硬件预算翻倍）也只把 OOM 从 32.99 min 推迟到 92.64 min（约 93 min）；2 小时即造出 $`3{,}600\text{ 万}`$ 条垃圾序列（基线 4.5 倍），无界乘法绝不能靠有界内存备用保护。
   - Exemplar 联查 + Tier-0 隔离路线：TSDB 标签严守低基数（`service`、`method`、`status_class`），把 `order_id` 与 `trace_id` 通过 OpenTelemetry Exemplar 挂载在直方图采样点上，一跳钻入列式日志或尾部采样 Trace 引擎查单笔慢支付。同时把仅占基线 $`1.5\%`$（$`120{,}000`$ 逻辑序列、单片仅 $`0.43\text{ GiB}`$）的 Tier-0 黄金信号物理隔离至独立告警环，确保业务高基数炸弹永不拖瞎全站 P0 视野。
 
 #### 第三轮（长期 · 架构根治）
 
-- **主持人追问**：「大促每天数百次发版，单靠人工 Code Review 拦不住动态标签进指标。如何搭出覆盖研发、采集与存储的三道硬护栏？」
+- **主持人追问**：「大促每天数百次发版，单靠人工 Code Review 拦不住动态标签进指标。如何搭出覆盖研发、采集与存储的三道硬保护机制？」
 - **根治架构**：
-  - 研发与 CI 门禁：SDK 对单标签设基数上限（超 100 折叠为 `__overflow__`）；CI 抓 `/metrics`，命中 UUID/长数字正则或序列数环比增超 20% 拦截发布。
+  - 研发与 CI 校验机制：SDK 对单标签设基数上限（超 100 折叠为 `__overflow__`）；CI 抓 `/metrics`，命中 UUID/长数字正则或序列数环比增超 20% 拦截发布。
   - 采集边缘背压：OTel Collector 配 `memory_limiter` [[15]](https://opentelemetry.io/docs/collector/resiliency/) 与动态基数熔断器，异常激增的非核心指标就地丢弃并告警属主团队。
   - 存储硬配额与 Native Histogram：Mimir/Thanos 强制单租户 `max_global_series_per_user`（50 万）超额 429 拒写；多桶直方图升级为单序列 Native Histogram 削去 15 倍桶乘法因子。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/08.py` 中 `drill_4_tsdb_cardinality_oom()` 实跑结果逐位一致。
+以下公式与 `calc/08.py` 中 `drill_4_tsdb_cardinality_oom()` 实跑结果逐位一致。
 
 1. **稳态分片内存**（$`S_0 = 8{,}000{,}000`$，$`RF = 3`$，$`8`$ 分片，$`10\text{ KiB/条}`$）：
 
@@ -361,33 +334,24 @@ $$M_{\text{wal,peak}} = \frac{6{,}710{,}886 \times 10 \times 1.4}{1024^2} = 89.6
 
 2 小时失控制造 $`36{,}000{,}000`$ 条垃圾逻辑序列（基线 $`4.50\text{ 倍}`$）；独立 Tier-0 黄金信号环（$`120{,}000`$ 条，占 $`1.50\%`$）仅耗 $`0.43\text{ GiB/片}`$。
 
-```text
-# spec/calc/08.py --json -> drill_4 复算输出
-baseline: 3,000,000 series/shard = 28.61 GiB (44.70% of 64 GiB)
-bomb_rate: +300,000 logical/min (+112,500/shard/min = +1.0729 GiB/min)
-countdown: warn(51.20 GiB)=21.06 min, OOM(64 GiB)=32.99 min (6,710,886 series/shard)
-wal_replay_trap: 1.4x peak = 89.60 GiB > 64 GiB -> CrashLoopBackOff even after rollback
-unchecked_2h: 36,000,000 junk series (4.5x base); Tier-0 ring(1.5%)=0.43 GiB/shard
-```
-
 ### 三档评估标尺
 
 | 评估维度 | 及格（Pass） | 优秀（Strong） | 架构师（Staff） |
 |---|---|---|---|
 | 故障机理与止血 | 识别 `order_id` 乘直方图桶撑爆内存，提议回滚并加内存。 | 指出需在采集端 Relabel 清积压，理解重启卡死与 WAL 有关。 | 算出 1.0729 GiB/min、32.99 min OOM 与 89.60 GiB WAL 峰值，给出「采集剥离 + 临扩/截断热 WAL」解套。 |
 | 信号分工与取舍 | 禁止把 `order_id` 放进指标标签，建议查日志。 | 驳回翻倍内存方案，指出 2 h 3,600 万序列会击穿任何扩容。 | 给出低基数直方图 + Exemplar 一跳联查 Trace/Log + Native Histogram，兼顾排障与稳态。 |
-| 隔离与长期护栏 | 提出租户配额与代码评审标签规范检查。 | 落地 SDK 折叠 + OTel Collector 背压弃载 + 租户 429 三层拦截。 | 算清 Tier-0 仅占 1.5%（0.43 GiB/片），落地独立黄金信号告警环彻底阻断业务连坐。 |
+| 隔离与长期保护机制 | 提出租户配额与代码评审标签规范检查。 | 落地 SDK 折叠 + OTel Collector 背压弃载 + 租户 429 三层拦截。 | 算清 Tier-0 仅占 1.5%（0.43 GiB/片），落地独立黄金信号告警环彻底阻断业务连带受波及。 |
 
 ### 致命反模式
 
 - **反模式 1：将业务明细排障指标与全站 P0 告警混跑在同一无配额共享 TSDB 上**。单个边缘业务放进一个动态 ID 标签，半小时内就能拉着全站核心告警集体失明 [[14]](https://prometheus.io/docs/practices/naming/)。
 - **反模式 2：试图靠「回滚发布 + 原地反复重启」解救已 OOM 的 TSDB**。忽视 WAL 重放 1.4 倍峰值只会在 `CrashLoopBackOff` 中浪费数小时黄金恢复窗 [[13]](https://prometheus.io/docs/prometheus/latest/storage/)。
-- **反模式 3：只在存储端事后加内存，不在采集边缘与 SDK 设硬上限**。数据一旦写进 WAL 就已引爆倒排索引，必须在 OTel Collector 与 SDK 最外层就地拦截毒丸 [[15]](https://opentelemetry.io/docs/collector/resiliency/)。
+- **反模式 3：只在存储端事后加内存，不在采集边缘与 SDK 设硬上限**。数据一旦写进 WAL 就已引爆倒排索引，必须在 OTel Collector 与 SDK 最外层就地拦截异常配置 [[15]](https://opentelemetry.io/docs/collector/resiliency/)。
 
 ### 回归 SRE 正传
 
 - [OBS-06｜时序引擎内部解剖：Gorilla 压缩、倒排索引与 WAL 回放内存峰值](https://zyaochen.github.io/sre-observability/06-tsdb-gorilla-internals/)：深挖单序列内存构成与 WAL 重启峰值机理。
-- [OBS-07｜高基数内存爆炸与限流护栏：乘法放大、Series Churn 与 Relabel 拦截](https://zyaochen.github.io/sre-observability/07-cardinality-explosion/)：落地多租户配额、基数门禁与 Native Histogram。
+- [OBS-07｜高基数内存爆炸与限流保护机制：乘法放大、Series Churn 与 Relabel 拦截](https://zyaochen.github.io/sre-observability/07-cardinality-explosion/)：落地多租户配额、基数校验机制与 Native Histogram。
 - [OBS-03｜采集网关流水线与背压控制](https://zyaochen.github.io/sre-observability/03-collector-pipeline-backpressure/) 与 [PM-21｜OpenAI 2024 集群瘫痪：遥测配置压垮控制面](https://zyaochen.github.io/outage-anatomy/21-openai-2024-k8s-telemetry/)：筑牢 Collector 背压防线并吸取遥测反噬教训。
 
 ---
@@ -396,7 +360,7 @@ unchecked_2h: 36,000,000 junk series (4.5x base); Tier-0 ring(1.5%)=0.43 GiB/sha
 
 ### 场景与约束简报
 
-以下为本次桌面推演的场景与示意参数（所有数值均可由 `spec/calc/08.py` 复算）：
+以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/08.py` 复算）：
 
 - **共因耦合现状**：企业将统一监控平台（TSDB + Alertmanager + Grafana + 自建值班网关）全量部署在主业务所在 Region-A，工程师登录统一依赖同区的企业 SSO/OIDC IdP，告警经同区出口 NAT 发往内部聊天软件。单区域年均不可用概率按 99.9% 折算为 $`p_A = p_B = 10^{-3}`$（年均 8.76 h）；即便跨云部署，若共享同一全球配置流水线仍存在约 $`\beta = 5\%`$ 的共因失效因子。
 - **沉默的 22 分钟**：某工作日下午 Region-A 发生底层网络与认证中断（呼应 AWS S3 状态页自依赖 [PM-06](https://zyaochen.github.io/outage-anatomy/06-aws-s3-2017-typo-restart/)、Meta 骨干撤回连带内部认证锁死 [PM-01](https://zyaochen.github.io/outage-anatomy/01-meta-2021-bgp-lockout/) 与 Datadog 底层升级致多区失明 [PM-20](https://zyaochen.github.io/outage-anatomy/20-datadog-2023-systemd-blind/) [[19]](https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/)）。故障前 22 分钟零 P0 告警，直到大客户致电客服才人工升级；工程师登录监控与切流台时又因主 SSO 挂死被锁在门外。
@@ -427,9 +391,9 @@ unchecked_2h: 36,000,000 junk series (4.5x base); Tier-0 ring(1.5%)=0.43 GiB/sha
 - **根治架构**：
   - 斩断四条隐藏共因链（把共因因子 $`\beta`$ 从 5% 压向零）：元监控、告警与 GSLB 必须具备绕开企业主 SSO 的本地硬件 MFA Break-Glass 登录并每季度盲测；严禁用同一条全局 CI/CD 或运维批处理通道同时向主区与异云元监控推配置和系统更新 [[19]](https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/)（5% 共因就会把风险降幅从 1,000 倍腰斩至 19.63 倍）；P0 与 Watchdog 直连公网蜂窝语音/SMS 第三方呼叫平台；将多点外部合成拨测与独立域名 RUM 升格为 P0 一等告警源，内部指标沉默且外部全红直接定性为「观测失明 + 区域黑洞」[[17]](https://sre.google/sre-book/practical-alerting/)。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/08.py` 中 `drill_5_obs_fault_domain_decoupling()` 实跑结果逐位一致。
+以下公式与 `calc/08.py` 中 `drill_5_obs_fault_domain_decoupling()` 实跑结果逐位一致。
 
 1. **共因耦合 vs 独立故障域同盲风险**（$`p_A = p_B = 10^{-3}`$，全年 $`8{,}760\text{ h}`$）：
 
@@ -451,14 +415,6 @@ $$P_{\text{blind,cmf}} = 0.05 \times 10^{-3} + 0.95 \times 10^{-6} = 5.095 \time
 $$V_{\text{full}} = 3{,}888{,}000\text{ GB/月} \implies 349{,}920.00\text{ 美元/月}$$
 
 $$V_{\text{tier0}} = 1{,}620\text{ GB/月} \implies 145.80\text{ 美元/月}\;(\text{带宽 } 1/2{,}400, \text{省 } 99.96\%)$$
-
-```text
-# spec/calc/08.py --json -> drill_5 复算输出
-blind_risk: coupled=8.76 h/yr vs indep=31.54 s/yr (1,000x) vs 5%_cmf=26.78 min/yr (19.63x)
-watchdog_fp: k=1 -> 28.80/day; k=3 (120s) -> 1.05/yr; k=4 (150s) -> 0.0105/yr
-mttd_gain: 22m -> 2m saves 20.0 min = 4.63x of 99.99% 30d error budget (4.32 min)
-egress_finops: full(12 Gbps)=3,888,000 GB ($349,920/mo) vs Tier-0(5 Mbps)=1,620 GB ($145.80/mo, -99.96%)
-```
 
 ### 三档评估标尺
 

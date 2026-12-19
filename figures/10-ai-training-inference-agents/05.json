@@ -1,7 +1,7 @@
 {
   "type": "log_tape",
-  "title": "百 GB 权重扩容靠 P2P 破 20 分钟墙，静默退化门禁靠大样本序贯检验与 KL 探针",
-  "subtitle": "演练 4：对比 40 节点扩容冷启动流水线与 FP8 量化发布的在线评测统计门禁",
+  "title": "百 GB 权重扩容靠 P2P 破 20 分钟墙，静默退化校验靠大样本序贯检验与 KL 探针",
+  "subtitle": "演练 4：对比 40 节点扩容冷启动流水线与 FP8 量化发布的在线评测统计校验机制",
   "width": 1120,
   "panels": [
     {
@@ -13,11 +13,31 @@
           "tone": "red",
           "icon": "crash",
           "entries": [
-            {"idx": 1, "cmd": "0-5m 争抢", "state": "conflict"},
-            {"idx": 2, "cmd": "5-10m 排队", "state": "conflict"},
-            {"idx": 3, "cmd": "HPA 二次惊群", "state": "conflict"},
-            {"idx": 4, "cmd": "15-20m 拉完", "state": "ghost"},
-            {"idx": 5, "cmd": "20.79m 就绪", "state": "conflict"}
+            {
+              "idx": 1,
+              "cmd": "0-5m 争抢",
+              "state": "conflict"
+            },
+            {
+              "idx": 2,
+              "cmd": "5-10m 排队",
+              "state": "conflict"
+            },
+            {
+              "idx": 3,
+              "cmd": "HPA 二次惊群",
+              "state": "conflict"
+            },
+            {
+              "idx": 4,
+              "cmd": "15-20m 拉完",
+              "state": "ghost"
+            },
+            {
+              "idx": 5,
+              "cmd": "20.79m 就绪",
+              "state": "conflict"
+            }
           ]
         },
         {
@@ -26,41 +46,101 @@
           "tone": "green",
           "icon": "bolt",
           "entries": [
-            {"idx": 1, "cmd": "0-5s 建树", "state": "committed"},
-            {"idx": 2, "cmd": "8 GiB/s 分片", "state": "committed"},
-            {"idx": 3, "cmd": "17.5s 权重齐", "state": "committed"},
-            {"idx": 4, "cmd": "15s 直载图", "state": "committed"},
-            {"idx": 5, "cmd": "32.5s 就绪", "state": "committed"}
+            {
+              "idx": 1,
+              "cmd": "0-5s 建树",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "cmd": "8 GiB/s 分片",
+              "state": "committed"
+            },
+            {
+              "idx": 3,
+              "cmd": "17.5s 权重齐",
+              "state": "committed"
+            },
+            {
+              "idx": 4,
+              "cmd": "15s 直载图",
+              "state": "committed"
+            },
+            {
+              "idx": 5,
+              "cmd": "32.5s 就绪",
+              "state": "committed"
+            }
           ]
         }
       ],
       "callout": "P2P + 主机内存直载将 40 节点冷启动从 20.79 min 压缩 38.39 倍至 32.5 s（FP8 70 GiB 仅需 23.75 s）"
     },
     {
-      "label": "视图 B · FP8 量化变更（通过率 90% → 88%，-2.0 pp 退化）发布门禁对比",
+      "label": "视图 B · FP8 量化变更（通过率 90% → 88%，-2.0 pp 退化）发布校验对比",
       "replicas": [
         {
           "label": "5xx + 百条烟测",
-          "role": "传统基础设施门禁",
+          "role": "传统基础设施校验机制",
           "tone": "amber",
           "entries": [
-            {"idx": 1, "cmd": "5xx=0.02% 绿", "state": "ghost"},
-            {"idx": 2, "cmd": "TTFT 520ms 绿", "state": "ghost"},
-            {"idx": 3, "cmd": "n=100 烟测", "state": "conflict"},
-            {"idx": 4, "cmd": "功效仅 6.58%", "state": "conflict"},
-            {"idx": 5, "cmd": "93.42% 漏放", "state": "conflict"}
+            {
+              "idx": 1,
+              "cmd": "5xx=0.02% 绿",
+              "state": "ghost"
+            },
+            {
+              "idx": 2,
+              "cmd": "TTFT 520ms 绿",
+              "state": "ghost"
+            },
+            {
+              "idx": 3,
+              "cmd": "n=100 烟测",
+              "state": "conflict"
+            },
+            {
+              "idx": 4,
+              "cmd": "功效仅 6.58%",
+              "state": "conflict"
+            },
+            {
+              "idx": 5,
+              "cmd": "93.42% 漏放",
+              "state": "conflict"
+            }
           ]
         },
         {
           "label": "KL 探针 + mSPRT",
-          "role": "语义与分布双门禁",
+          "role": "语义与分布双校验机制",
           "tone": "green",
           "entries": [
-            {"idx": 1, "cmd": "50 题 KL 检出", "state": "committed"},
-            {"idx": 2, "cmd": "5% 流量灰度", "state": "committed"},
-            {"idx": 3, "cmd": "n=3,839/组", "state": "committed"},
-            {"idx": 4, "cmd": "64 min 达标", "state": "committed"},
-            {"idx": 5, "cmd": "自动阻断回滚", "state": "committed"}
+            {
+              "idx": 1,
+              "cmd": "50 题 KL 检出",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "cmd": "5% 流量灰度",
+              "state": "committed"
+            },
+            {
+              "idx": 3,
+              "cmd": "n=3,839/组",
+              "state": "committed"
+            },
+            {
+              "idx": 4,
+              "cmd": "64 min 达标",
+              "state": "committed"
+            },
+            {
+              "idx": 5,
+              "cmd": "自动阻断回滚",
+              "state": "committed"
+            }
           ]
         }
       ],

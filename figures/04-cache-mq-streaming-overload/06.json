@@ -14,11 +14,31 @@
           "icon": "server",
           "tone": "amber",
           "entries": [
-            {"idx": 1, "cmd": "Msg#1..64k", "state": "uncommitted"},
-            {"idx": 2, "cmd": "Msg#65..128k", "state": "uncommitted"},
-            {"idx": 3, "cmd": "Msg#129..196k", "state": "uncommitted"},
-            {"idx": 4, "cmd": "Barrier(62.9s)", "state": "ghost"},
-            {"idx": 5, "cmd": "阻塞等待对齐", "state": "conflict"}
+            {
+              "idx": 1,
+              "cmd": "Msg#1..64k",
+              "state": "uncommitted"
+            },
+            {
+              "idx": 2,
+              "cmd": "Msg#65..128k",
+              "state": "uncommitted"
+            },
+            {
+              "idx": 3,
+              "cmd": "Msg#129..196k",
+              "state": "uncommitted"
+            },
+            {
+              "idx": 4,
+              "cmd": "Barrier(62.9s)",
+              "state": "ghost"
+            },
+            {
+              "idx": 5,
+              "cmd": "阻塞等待对齐",
+              "state": "conflict"
+            }
           ]
         },
         {
@@ -27,11 +47,31 @@
           "icon": "crash",
           "tone": "red",
           "entries": [
-            {"idx": 1, "cmd": "Hot#1..64k", "state": "conflict"},
-            {"idx": 2, "cmd": "Hot#65..128k", "state": "conflict"},
-            {"idx": 3, "cmd": "Hot#129..196k", "state": "conflict"},
-            {"idx": 4, "cmd": "Barrier(327.7s)", "state": "conflict"},
-            {"idx": 5, "cmd": "TIMEOUT 120s", "state": "conflict"}
+            {
+              "idx": 1,
+              "cmd": "Hot#1..64k",
+              "state": "conflict"
+            },
+            {
+              "idx": 2,
+              "cmd": "Hot#65..128k",
+              "state": "conflict"
+            },
+            {
+              "idx": 3,
+              "cmd": "Hot#129..196k",
+              "state": "conflict"
+            },
+            {
+              "idx": 4,
+              "cmd": "Barrier(327.7s)",
+              "state": "conflict"
+            },
+            {
+              "idx": 5,
+              "cmd": "TIMEOUT 120s",
+              "state": "conflict"
+            }
           ]
         }
       ]
@@ -46,11 +86,31 @@
           "icon": "bolt",
           "tone": "blue",
           "entries": [
-            {"idx": 1, "cmd": "Barrier 越队", "state": "committed"},
-            {"idx": 2, "cmd": "Snap 6.0GiB Buf", "state": "ghost"},
-            {"idx": 3, "cmd": "SST Δ 4.58GiB", "state": "uncommitted"},
-            {"idx": 4, "cmd": "S3 上传 5.64s", "state": "committed"},
-            {"idx": 5, "cmd": "总快照 10.58GiB", "state": "committed"}
+            {
+              "idx": 1,
+              "cmd": "Barrier 越队",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "cmd": "Snap 6.0GiB Buf",
+              "state": "ghost"
+            },
+            {
+              "idx": 3,
+              "cmd": "SST Δ 4.58GiB",
+              "state": "uncommitted"
+            },
+            {
+              "idx": 4,
+              "cmd": "S3 上传 5.64s",
+              "state": "committed"
+            },
+            {
+              "idx": 5,
+              "cmd": "总快照 10.58GiB",
+              "state": "committed"
+            }
           ]
         }
       ]
@@ -65,15 +125,35 @@
           "icon": "crown",
           "tone": "green",
           "entries": [
-            {"idx": 1, "cmd": "逻辑写 19.5M/s", "state": "committed"},
-            {"idx": 2, "cmd": "TTL 消L4层", "state": "committed"},
-            {"idx": 3, "cmd": "WA: 16 -> 7", "state": "committed"},
-            {"idx": 4, "cmd": "2x追赶 273M/s", "state": "committed"},
-            {"idx": 5, "cmd": "零 Write Stall", "state": "committed"}
+            {
+              "idx": 1,
+              "cmd": "逻辑写 19.5M/s",
+              "state": "committed"
+            },
+            {
+              "idx": 2,
+              "cmd": "TTL 消L4层",
+              "state": "committed"
+            },
+            {
+              "idx": 3,
+              "cmd": "WA: 16 -> 7",
+              "state": "committed"
+            },
+            {
+              "idx": 4,
+              "cmd": "2x追赶 273M/s",
+              "state": "committed"
+            },
+            {
+              "idx": 5,
+              "cmd": "零 Write Stall",
+              "state": "committed"
+            }
           ]
         }
       ]
     }
   ],
-  "note": "Unaligned 仅适合作为反压下的应急止血手段，长期仍须消除 Sink 瓶颈、热键倾斜与缺失 State TTL 三大病根（spec/calc/04.py）。"
+  "note": "Unaligned 仅适合作为反压下的应急止血手段，长期仍须消除 Sink 瓶颈、热键倾斜与缺失 State TTL 三大病根（calc/04.py）。"
 }

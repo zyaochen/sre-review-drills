@@ -28,10 +28,10 @@
 
 ### 场景与约束简报
 
-以下为本次数据库高可用评审的推演场景与示意参数（所有数值均可由 `spec/calc/03.py` 复算）：
+以下为本次数据库高可用评审的推演场景与示意参数（所有数值均可由 `calc/03.py` 复算）：
 
 - **拓扑与复制基线**：核心交易库采用 MySQL 8.4 一主两从架构，跨同城三可用区部署：主库 `DB-P`（AZ-A），高配从库 `DB-S1`（AZ-B）与 `DB-S2`（AZ-C），全集群开启 GTID [[2]](https://dev.mysql.com/doc/refman/8.4/en/replication-gtids.html) 与增强半同步复制（`rpl_semi_sync_source_wait_point = AFTER_SYNC`，等待至少 1 个从库落盘中继日志后提交）。但运维为防跨区抖动阻塞主库提交，将默认的 10,000 ms 超时人为压低至 `rpl_semi_sync_source_timeout = 1000 ms` [[1]](https://dev.mysql.com/doc/refman/8.4/en/replication-semisync.html)。
-- **写入负载与 SLO 契约**：晚高峰总写入 $`W = 6{,}400\text{ TPS}`$，平均单事务 Binlog 载荷 $`4\text{ KiB}`$，生成速率 $`R_{\text{gen}} = 25.0\text{ MiB/s}`$。其中 5%（$`320\text{ TPS}`$）为交易下单事务，客单价均值 $`\$50`$，等效交易额流速 $`\$16{,}000/\text{s}`$（$`\$960{,}000/\text{min}`$），其余 95% 为库存预扣、状态流转与审计写入。写可用性 SLO 为 99.95%（30 天月度错误预算 $`21.6\text{ min}`$），容灾目标 $`\text{RTO} \le 60\text{ s}`$ 且 $`\text{RPO} = 0`$。
+- **写入负载与 SLO 约定**：晚高峰总写入 $`W = 6{,}400\text{ TPS}`$，平均单事务 Binlog 载荷 $`4\text{ KiB}`$，生成速率 $`R_{\text{gen}} = 25.0\text{ MiB/s}`$。其中 5%（$`320\text{ TPS}`$）为交易下单事务，客单价均值 $`\$50`$，等效交易额流速 $`\$16{,}000/\text{s}`$（$`\$960{,}000/\text{min}`$），其余 95% 为库存预扣、状态流转与审计写入。写可用性 SLO 为 99.95%（30 天月度错误预算 $`21.6\text{ min}`$），容灾目标 $`\text{RTO} \le 60\text{ s}`$ 且 $`\text{RPO} = 0`$。
 - **故障现场**：20:10:00 跨区微突发叠加结算批任务导致 `DB-S1` 应答超 1,000 ms，`DB-P` 静默退化为异步复制，跨区有效传输跌至 $`21.25\text{ MiB/s}`$。持续 120 s 后，20:12:00 AZ-A 配电中断，`DB-P` 硬断电失联。日志最新的 `DB-S1` 显示 `Seconds_Behind_Source = 96 s`：其中 I/O 线程距断电时刻有 $`18.0\text{ s}`$（$`450.0\text{ MiB}`$）未送达，其余 $`78.0\text{ s}`$（$`1{,}950.0\text{ MiB}`$）已落盘在本地 NVMe 中继日志待 SQL 线程回放。单线程回放速率 $`15.0\text{ MiB/s}`$，开启 `WRITESET` 16 并发可达 $`65.0\text{ MiB/s}`$。
 
 ![半同步退化后必须拆分接收延迟与回放延迟两条边界](assets/03-database-ha-online-migration/fig-02.svg)
@@ -52,7 +52,7 @@
 - **方案对照**：
   - 方案 A（盲目 `RESET REPLICA` 追 15 s RTO）：抹除本地 78 秒中继日志，丢失量飙至 96 秒（$`614{,}400`$ 条事务、$`30{,}720`$ 笔订单、$`\$1{,}536{,}000`$ 交易额），比规范追平放大 5.33 倍且破坏 GTID 连续性，彻底否决。
   - 方案 B（死等 30 min 捞盘追 RPO=0）：写中断 30 分钟消耗 99.95% 月度预算（21.6 min）的 138.89%，阻断 $`\$28{,}800{,}000`$ 正常交易额——机会成本是 18 秒下单敞口（$`\$288{,}000`$）的 100 倍，且能否完好捞盘高度不确定。
-  - 方案 C（并行追平切主 + 离线对账）：`DB-S1` 用 `WRITESET` 65 MiB/s 追平本地 1,950 MiB 中继日志仅需 30.0 s，叠加 15 s 代理切流，总 RTO 为 45.0 s（守住 60 s 契约；单线程 15 MiB/s 则需 145.0 s 超标）。业务对 18 秒内的 $`5{,}760`$ 笔下单敞口（$`\$288{,}000`$）凭支付回调日志与 Outbox 幂等核销。
+  - 方案 C（并行追平切主 + 离线对账）：`DB-S1` 用 `WRITESET` 65 MiB/s 追平本地 1,950 MiB 中继日志仅需 30.0 s，叠加 15 s 代理切流，总 RTO 为 45.0 s（守住 60 s 约定；单线程 15 MiB/s 则需 145.0 s 超标）。业务对 18 秒内的 $`5{,}760`$ 笔下单敞口（$`\$288{,}000`$）凭支付回调日志与 Outbox 幂等核销。
   - 旧主复活防脑裂：4 分钟后 `DB-P` 上电必须默认带 `super_read_only = ON` 并保持隔离，绝不直接重挂为从库（其 115,200 条游离事务会引发 GTID 分叉，正如 2018 年 GitHub 43 秒闪断致 MySQL 分叉并耗时 24 小时对账 [[3]](https://github.blog/news-insights/company-news/oct21-post-incident-analysis/)）。应隔离用 `mysqlbinlog` 提取 18 秒差集交业务对账，再用物理快照从 `DB-S1` 全量重建 `DB-P`。
 
 #### 第三轮（长期 · 架构根治）
@@ -62,9 +62,9 @@
   - 消除半同步退化：将 `rpl_semi_sync_source_timeout` 调至极大值 [[1]](https://dev.mysql.com/doc/refman/8.4/en/replication-semisync.html)，同时升级为三可用区多数派同步提交（Group Replication / Raft 共识，或配双同步候选备库确保单 AZ 失联仍可 ACK [[4]](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html)）。
   - 固化并行回放与围栏：强制开启 `WRITESET` 并行复制、`replica_preserve_commit_order = ON` 与启动默认 `super_read_only = ON`；对半同步退化及 I/O 延迟 > 1 s 配 P0 告警并联动入口写限流，每季度高峰期实测模拟 AZ 断电切主。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/03.py` 中 `drill_1_replication_lag_failover()` 实跑结果逐位一致。
+以下公式与 `calc/03.py` 中 `drill_1_replication_lag_failover()` 实跑结果逐位一致。
 
 1. **Binlog 生成速率与未发送缺口（硬 RPO 边界）**：
 
@@ -86,21 +86,12 @@ $$\text{RTO}_{\text{single}} = \frac{1{,}950.0}{15.0} + 15.0 = 145.0\text{ s}, \
 
 99.95% 月预算 $`21.6\text{ min}`$；死等 30 min 消耗 $`30.0 / 21.6 = 138.89\%`$ 预算，阻断交易额 $`30.0 \times \$960{,}000 = \$28{,}800{,}000`$（为 18 s 敞口的 $`100.0\times`$）。
 
-```text
-# spec/calc/03.py --json -> drill_1 复算输出
-R_gen=25.0 MiB/s; unshipped=450.0 MiB (18.0s hard RPO); local_relay=1,950.0 MiB (78.0s)
-Disciplined RPO: 115,200 tx / 5,760 orders / $288,000
-Reckless RESET : 614,400 tx / 30,720 orders / $1,536,000 (5.33x worse)
-RTO: single-thread=145.0s vs WRITESET=45.0s (<=60s target)
-30m disk salvage: 138.89% monthly error budget (21.6m), $28,800,000 blocked (100.0x RPO)
-```
-
 ### 三档评估标尺
 
 | 评估维度 | 及格（Pass） | 优秀（Strong） | 架构师（Staff） |
 |---|---|---|---|
 | 延迟拆分定界 | 识别半同步已退化为异步，明确切主与等待之间的 RPO/RTO 冲突并交业务拍板。 | 精准区分 I/O 线程接收缺口（18 s）与 SQL 线程本地积压（78 s），拦住 `RESET REPLICA` 误操作。 | 5 分钟算出 5.33 倍误删放大、WRITESET 45 s RTO 与 30 min 捞盘 2,880 万美元（100 倍敞口）机会成本，给出量化裁决。 |
-| 脑裂与旧主处置 | 知道旧主复活会造成双写，要求先隔离旧主。 | 指出游离事务破坏 GTID 集合，提出离线 `mysqlbinlog` 抽差对账后全量重建旧主。 | 在模板层固化默认 `super_read_only=ON`、代理撤销旧凭据与支付回调幂等补单闭环。 |
+| 脑裂与旧主处置 | 知道旧主复活会造成双写，要求先隔离旧主。 | 指出游离事务破坏 GTID 集合，提出离线 `mysqlbinlog` 抽差对账后全量重建旧主。 | 在模板层固化默认 `super_read_only=ON`、代理撤销旧凭据与支付回调幂等补单完整链路。 |
 | 长期 RPO=0 根治 | 提出调大半同步超时并监控退化告警。 | 指出单备库高超时会卡死主库，提出跨三 AZ 双同步候选或多数派共识破解两难。 | 组合 `WRITESET` 并行复制、退化联动入口限流与高峰断电切主演练，把 RPO=0 落成硬不变量。 |
 
 ### 致命反模式
@@ -112,7 +103,7 @@ RTO: single-thread=145.0s vs WRITESET=45.0s (<=60s target)
 ### 回归 SRE 正传
 
 - [DATA-10｜主从复制与高可用切换：半同步退化、复制延迟雪崩、GTID 无损选主与代理层防脑裂](https://zyaochen.github.io/sre-data/10-mysql-pg-replication-ha/)：系统拆解 `AFTER_SYNC` 状态机、GTID 游离事务与代理围栏。
-- [DATA-01｜B+Tree 与 LSM-Tree 物理解剖：页分裂、WAL/fsync 持久性契约与写放大](https://zyaochen.github.io/sre-data/01-btree-lsm-wal/) 与 [SRE-11｜容灾的目标：RTO/RPO、容灾等级与成本](https://zyaochen.github.io/sre-runbook/11-dr-objectives/)：建立刷盘持久性契约与 RPO/RTO 成本模型。
+- [DATA-01｜B+Tree 与 LSM-Tree 物理解剖：页分裂、WAL/fsync 持久性约定与写放大](https://zyaochen.github.io/sre-data/01-btree-lsm-wal/) 与 [SRE-11｜容灾的目标：RTO/RPO、容灾等级与成本](https://zyaochen.github.io/sre-runbook/11-dr-objectives/)：建立刷盘持久性约定与 RPO/RTO 成本模型。
 - [PM-11｜GitHub 2018 43 秒闪断：跨洋光缆抖动如何演变为 24 小时 MySQL 脑裂](https://zyaochen.github.io/outage-anatomy/11-github-2018-split-brain/)：对照真实生产切主游离事务分叉与离线对账全过程。
 
 ---
@@ -121,7 +112,7 @@ RTO: single-thread=145.0s vs WRITESET=45.0s (<=60s target)
 
 ### 场景与约束简报
 
-以下为本次变更评审的推演场景与示意参数（所有数值均可由 `spec/calc/03.py` 复算）：
+以下为本次变更评审的推演场景与示意参数（所有数值均可由 `calc/03.py` 复算）：
 
 - **表规模与并发基线**：MySQL 8.4 InnoDB 核心订单表 `orders` 存量 12 亿行，物理容量 $`960\text{ GiB}`$（$`983{,}040\text{ MiB}`$）。主库总流量 $`12{,}000\text{ QPS}`$，其中 80%（$`9{,}600\text{ QPS}`$）直接读写 `orders` 表，凌晨低峰 `orders` 流量为 $`2{,}000\text{ QPS}`$。稳态单查询平均耗时 $`4\text{ ms}`$；上游 40 个应用实例各配 30 连接，总连接池上限 $`P_{\max} = 1{,}200`$。
 - **变更内容与锁机制**：需为 `orders` 改写字段宽度并新增复合索引（无法走 `ALGORITHM=INSTANT`；即便指定 `ALGORITHM=INPLACE, LOCK=NONE`，准备与提交阶段仍须获取瞬时排他元数据锁 Exclusive MDL [[5]](https://dev.mysql.com/doc/refman/8.4/en/metadata-locking.html) [[6]](https://dev.mysql.com/doc/refman/8.4/en/innodb-online-ddl.html)）。数据库会话沿用了默认 `lock_wait_timeout = 31536000 s`（1 年）。
@@ -137,7 +128,7 @@ RTO: single-thread=145.0s vs WRITESET=45.0s (<=60s target)
 - **主持人追问**：「14:00:00 刚执行 `ALTER TABLE`，不到 1 秒应用 1,200 条连接全数打满超时，但主库 CPU 跌到 12%、磁盘 IOPS 几乎归零。研发质问：明明写了 `ALGORITHM=INPLACE, LOCK=NONE`，为何全库锁死？前 5 分钟先查哪两张视图，第一刀砍谁？」
 - **常见卡点**：工程师见到「连接打满、CPU 跌零」常误查 `SHOW ENGINE INNODB STATUS` 寻找行锁死锁（元数据锁根本不在 InnoDB 引擎层显示），或盲目重启应用 Pod——新 Pod 启动 125 毫秒后依然会在 MDL 队列上瞬间挂死。
 - **观测信号与第一动作**：
-  1. 锁定两组视图：查 `SHOW PROCESSLIST` 确认业务查询停在 `Waiting for table metadata lock`；再联合 `performance_schema.metadata_locks` 与 `information_schema.innodb_trx`，10 秒锁定队首 40 分钟 BI 长事务（`SHARED_READ`）、队中 DDL 排他等待（`EXCLUSIVE`）与队尾全线连坐的业务 SQL [[5]](https://dev.mysql.com/doc/refman/8.4/en/metadata-locking.html)。
+  1. 锁定两组视图：查 `SHOW PROCESSLIST` 确认业务查询停在 `Waiting for table metadata lock`；再联合 `performance_schema.metadata_locks` 与 `information_schema.innodb_trx`，10 秒锁定队首 40 分钟 BI 长事务（`SHARED_READ`）、队中 DDL 排他等待（`EXCLUSIVE`）与队尾全线连带受波及的业务 SQL [[5]](https://dev.mysql.com/doc/refman/8.4/en/metadata-locking.html)。
   2. 第一刀立刻止血：优先 `KILL` 排队中的 DDL 会话（毫秒级解除队列屏障，放行 1,200 条阻塞连接），随后终止违规直连主库的 BI 长事务，将活跃连接压回 48 条稳态水位。
 
 #### 第二轮（5–20 min · 定量取舍）
@@ -152,12 +143,12 @@ RTO: single-thread=145.0s vs WRITESET=45.0s (<=60s target)
 
 - **主持人追问**：「如何保证以后团队在百张大表跑 DDL 时，彻底杜绝长事务锁表与拍脑袋限速？」
 - **根治架构**：
-  - 锁超时与隔离门禁：DDL 平台强制注入 `SET SESSION lock_wait_timeout = 3;` 并在切表前拦截超 30 s 活跃 `innodb_trx`；BI 报表账号在代理层物理隔离至专用离线分析库，严禁直连主库。
-  - 动态闭环背压：将从库延迟心跳表、`Threads_running` 与脏页比例接入 `gh-ost` 节流接口（`--throttle-control-replicas`），业务突发时影子表自动降速让路。
+  - 锁超时与隔离校验机制：DDL 平台强制注入 `SET SESSION lock_wait_timeout = 3;` 并在切表前拦截超 30 s 活跃 `innodb_trx`；BI 报表账号在代理层物理隔离至专用离线分析库，严禁直连主库。
+  - 动态完整链路背压：将从库延迟心跳表、`Threads_running` 与脏页比例接入 `gh-ost` 节流接口（`--throttle-control-replicas`），业务突发时影子表自动降速让路。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/03.py` 中 `drill_2_online_ddl_mdl_avalanche()` 实跑结果逐位一致。
+以下公式与 `calc/03.py` 中 `drill_2_online_ddl_mdl_avalanche()` 实跑结果逐位一致。
 
 1. **稳态并发与排他 MDL 队列的 125 ms 爆池斜率**（Little 定律）：
 
@@ -175,22 +166,13 @@ $$R_{\text{safe}} = 35.0 \times 0.80 = 28.0\text{ MiB/s}\;(84.0\text{ MiB/s 物�
 
 $$Q_{\text{cut,peak}} = 9{,}600 \times 0.25 = 2{,}400\;(200.0\%\text{ 池}), \qquad Q_{\text{cut,offpeak}} = 2{,}000 \times 0.25 = 500\;(41.67\%\text{ 池})$$
 
-```text
-# spec/calc/03.py --json -> drill_2 复算输出
-Normal in-flight=48.0 (4.0% pool); MDL cliff exhausts 1,200 conns in 125.0 ms
-Primary spare=160.0 MiB/s logical vs Replica spare=35.0 MiB/s (true bottleneck)
-Unthrottled 100 MiB/s -> +65.0 MiB/s backlog, lag grows +0.52 s/s (+5.20 min / 38.09 GiB per 10 min, 18.57 min drain)
-Safe throttle=28.0 MiB/s (84.0 MiB/s phys, 34.0% I/O) -> 35,108.6s (9.75 h)
-Cut-over 0.25s pause: peak queues 2,400 (200.0% pool) vs off-peak 500 (41.67% pool)
-```
-
 ### 三档评估标尺
 
 | 评估维度 | 及格（Pass） | 优秀（Strong） | 架构师（Staff） |
 |---|---|---|---|
-| 锁队列排障定界 | 识破 `INPLACE` 非全程无锁，凭 `SHOW PROCESSLIST` 定位 MDL 等待并优先杀 DDL 止血。 | 联合 `metadata_locks` 与 `innodb_trx` 揪出队首 BI 长事务，讲清排他 MDL 优先级连坐机理。 | 用 Little 定律对比 48 并发与 125 ms 爆池斜率，指出默认 1 年 `lock_wait_timeout` 是放大器。 |
+| 锁队列排障定界 | 识破 `INPLACE` 非全程无锁，凭 `SHOW PROCESSLIST` 定位 MDL 等待并优先杀 DDL 止血。 | 联合 `metadata_locks` 与 `innodb_trx` 揪出队首 BI 长事务，讲清排他 MDL 优先级连带受波及机理。 | 用 Little 定律对比 48 并发与 125 ms 爆池斜率，指出默认 1 年 `lock_wait_timeout` 是放大器。 |
 | 影子表限速建模 | 提议用 `gh-ost` 影子表迁移并做限速保护。 | 识别真瓶颈在从库 35 MiB/s 回放余量而非主库 160 MiB/s，驳回 100 MiB/s 方案。 | 算出 0.52 s/s 墙钟延迟增速（每 10 分钟增 5.20 min 延迟、停迁后需 18.57 min 追平），定速 28 MiB/s（9.75 h）并量化高峰 200% 爆池 vs 低峰 41.67% 切表差异。 |
-| 平台化变更防线 | 要求 DDL 前人工巡检长事务并避开高峰。 | 固化 `lock_wait_timeout=3 s`、隔离 BI 账号与 `gh-ost` 从库延迟节流。 | 把长事务预检、延迟切表旗标、动态背压与只读物理隔离封装为平台强制门禁。 |
+| 平台化变更防线 | 要求 DDL 前人工巡检长事务并避开高峰。 | 固化 `lock_wait_timeout=3 s`、隔离 BI 账号与 `gh-ost` 从库延迟节流。 | 把长事务预检、延迟切表旗标、动态背压与只读物理隔离封装为平台强制校验机制。 |
 
 ### 致命反模式
 
@@ -202,7 +184,7 @@ Cut-over 0.25s pause: peak queues 2,400 (200.0% pool) vs off-peak 500 (41.67% po
 
 - [DATA-11｜水平分片与无锁变更：一致性哈希与双写迁移、gh-ost 在线 DDL 与元数据锁（MDL）阻塞链](https://zyaochen.github.io/sre-data/11-sharding-online-ddl/)：详述 MDL 兼容矩阵、`gh-ost` 架构与两步原子切表。
 - [DATA-02｜事务隔离与并发控制：MVCC 快照、间隙锁死锁、写偏序与长事务膨胀](https://zyaochen.github.io/sre-data/02-mvcc-locks-isolation/) 与 [DATA-04｜连接池、执行计划与雪崩保护：Little 定律算池容量](https://zyaochen.github.io/sre-data/04-pool-slowquery-overload/)：剖析长事务危害与连接池容量公式。
-- [SRE-09｜变更是头号故障源：发布、灰度、回滚与冻结](https://zyaochen.github.io/sre-runbook/09-change-management/)：建立数据库变更自动门禁与窗口治理。
+- [SRE-09｜变更是头号故障源：发布、灰度、回滚与冻结](https://zyaochen.github.io/sre-runbook/09-change-management/)：建立数据库变更自动校验机制与窗口治理。
 
 ---
 
@@ -210,9 +192,9 @@ Cut-over 0.25s pause: peak queues 2,400 (200.0% pool) vs off-peak 500 (41.67% po
 
 ### 场景与约束简报
 
-以下为本次存储水平拆分迁移评审的推演场景与示意参数（所有数值均可由 `spec/calc/03.py` 复算）：
+以下为本次存储水平拆分迁移评审的推演场景与示意参数（所有数值均可由 `calc/03.py` 复算）：
 
-- **迁移规模与契约**：核心资金结算库 `payment_ledger` 物理容量 $`4.0\text{ TiB}`$（$`4{,}194{,}304\text{ MiB}`$，20 亿行），写速率 $`W = 8{,}000\text{ TPS}`$（日写 $`6.912 \times 10^8`$ 次），读流量 $`32{,}000\text{ QPS}`$，由 200 台应用 Pod 访问（每 Pod $`40\text{ TPS}`$）。现拆分为 8 个物理分片（`Shard 0..7`），要求可用性 SLO 99.99%、最终切写停写 $`\le 5\text{ s}`$、资金零丢失且任意阶段可秒级无损回切。
+- **迁移规模与约定**：核心资金结算库 `payment_ledger` 物理容量 $`4.0\text{ TiB}`$（$`4{,}194{,}304\text{ MiB}`$，20 亿行），写速率 $`W = 8{,}000\text{ TPS}`$（日写 $`6.912 \times 10^8`$ 次），读流量 $`32{,}000\text{ QPS}`$，由 200 台应用 Pod 访问（每 Pod $`40\text{ TPS}`$）。现拆分为 8 个物理分片（`Shard 0..7`），要求可用性 SLO 99.99%、最终切写停写 $`\le 5\text{ s}`$、资金零丢失且任意阶段可秒级无损回切。
 - **初版方案与试跑异常**：项目组提交「应用层双写 + 每日 03:00 离线全表对账」方案并计划双写 14 天后切主。灰度 72 小时后，5% 影子读比对暴露出 $`0.04\%`$（400 ppm）记录不一致，包含漏行、已删残影与旧值覆写新值。
 - **漂移与扫描参数**：即便把应用双写单侧失败、超时重试乱序或进程崩溃截断的综合差错率压到 $`p_{\text{err}} = 5 \times 10^{-5}`$（99.995%），系统仍承受海量日写；压测还模拟 `Shard-3`（$`1{,}000\text{ TPS}`$）出现 90 s 局部抖动。离线扫描 4 TiB 的聚合带宽为 $`400\text{ MiB/s}`$（每分片 $`50\text{ MiB/s}`$），活跃热区集中在 2,000 个分块（每块 4 写/s，单块比对窗 2 s）。反向同步单条变更 Binlog 载荷 $`2\text{ KiB}`$。
 
@@ -247,9 +229,9 @@ Cut-over 0.25s pause: peak queues 2,400 (200.0% pool) vs off-peak 500 (41.67% po
   - 幂等与平台化状态机：强制写接口携带不可变幂等键、禁用单机自增 ID，并将「单主 CDC 回填 → 快照 VDiff → DB 侧 Epoch 围栏切写 → 反向 CDC 72 h 保底」封装进迁移平台，实现应用零双写侵入 [[8]](https://stripe.com/blog/online-migrations)。
   - 切前红蓝预演：切写前两周用只读镜像沙箱实测僵尸 Pod 被 `super_read_only` 拦截与反向 CDC 零损回切，核验 Server-ID/GTID 防复制环路。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/03.py` 中 `drill_3_dual_write_silent_drift()` 实跑结果逐位一致。
+以下公式与 `calc/03.py` 中 `drill_3_dual_write_silent_drift()` 实跑结果逐位一致。
 
 1. **99.995% 双写必然漂移量与 90 s 单分片抖动敞口**：
 
@@ -264,15 +246,6 @@ $$P_{\text{false}} = 1 - e^{-4 \times 2} = 1 - e^{-8} = 99.97\%$$
 3. **无围栏僵尸 Pod 脏写与反向 CDC 回切带宽**：
 
 $$N_{\text{zombie}} = 2 \times \frac{8{,}000}{200} \times 30 = 2{,}400\text{ 条}, \qquad B_{\text{rev}} = \frac{8{,}000 \times 2\text{ KiB}}{1024} = 15.625\text{ MiB/s}\;(131.07\text{ Mbps})$$
-
-```text
-# spec/calc/03.py --json -> drill_3 复算输出
-Daily writes=691,200,000; 99.995% dual-write drifts 34,560 rows/day (483,840 in 14d)
-Single-shard 90s blip adds 90,000 drifted rows
-4 TiB scan @ 400 MiB/s = 10,485.76s (2.91h) with 83,886,080 live mutations -> 99.97% hot-chunk false positives
-2 zombie pods (30s lag) without DB fencing = 2,400 lost writes
-Reverse CDC (8 shards -> old DB) = 15.625 MiB/s (131.07 Mbps) for RPO=0 rollback
-```
 
 ### 三档评估标尺
 
@@ -291,8 +264,8 @@ Reverse CDC (8 shards -> old DB) = 15.625 MiB/s (131.07 Mbps) for RPO=0 rollback
 ### 回归 SRE 正传
 
 - [DATA-09｜跨服务数据一致性：2PC 阻塞窗口、Transactional Outbox、Saga 补偿、幂等键与实时对账](https://zyaochen.github.io/sre-data/09-2pc-saga-outbox/)：夯实单一信源、幂等键与增量对账底座。
-- [DATA-07｜物理时钟、租约与脑裂防护：NTP/PTP 跃变、GC 停顿越界、Fencing Token 与 TrueTime 误差界](https://zyaochen.github.io/sre-data/07-clock-lease-fencing/) 与 [DATA-13｜异地多活数据面：CDC 延迟护栏与跨地域对账](https://zyaochen.github.io/sre-data/13-multi-region-data-reconcile/)：深化存储侧围栏与 CDC 对账协议。
-- [PLT-23｜计划内大规模迁移与退服工程：整机房搬迁、双写对账、僵尸流量清理与下线验收](https://zyaochen.github.io/sre-platform/23-large-scale-migration-decommissioning/)：规范迁移门禁、僵尸流量清理与退服验收。
+- [DATA-07｜物理时钟、租约与脑裂防护：NTP/PTP 跃变、GC 停顿越界、Fencing Token 与 TrueTime 误差界](https://zyaochen.github.io/sre-data/07-clock-lease-fencing/) 与 [DATA-13｜异地多活数据面：CDC 延迟保护与跨地域对账](https://zyaochen.github.io/sre-data/13-multi-region-data-reconcile/)：深化存储侧围栏与 CDC 对账协议。
+- [PLT-23｜计划内大规模迁移与退服工程：整机房搬迁、双写对账、僵尸流量清理与下线验收](https://zyaochen.github.io/sre-platform/23-large-scale-migration-decommissioning/)：规范迁移校验机制、僵尸流量清理与退服验收。
 
 ---
 
@@ -300,9 +273,9 @@ Reverse CDC (8 shards -> old DB) = 15.625 MiB/s (131.07 Mbps) for RPO=0 rollback
 
 ### 场景与约束简报
 
-以下为本次共识元数据集群评审的推演场景与示意参数（所有数值均可由 `spec/calc/03.py` 复算）：
+以下为本次共识元数据集群评审的推演场景与示意参数（所有数值均可由 `calc/03.py` 复算）：
 
-- **共识拓扑与契约**：5 节点 etcd / Raft 集群（`N1..N5`，法定多数派 $`Q = 3`$），跨同城三可用区部署（AZ-A `N1, N2`，AZ-B `N3, N4`，AZ-C `N5`），支撑 K8s 控制面与分布式锁服务（写请求 $`1{,}500\text{ RPS}`$），可用性 SLO 99.99%（30 天月度错误预算 $`4.32\text{ min}`$）。
+- **共识拓扑与约定**：5 节点 etcd / Raft 集群（`N1..N5`，法定多数派 $`Q = 3`$），跨同城三可用区部署（AZ-A `N1, N2`，AZ-B `N3, N4`，AZ-C `N5`），支撑 K8s 控制面与分布式锁服务（写请求 $`1{,}500\text{ RPS}`$），可用性 SLO 99.99%（30 天月度错误预算 $`4.32\text{ min}`$）。
 - **协议与磁盘基线**：跨区 RTT $`2\text{ ms}`$，健康本地 NVMe 的 WAL `fsync` P99 为 $`8\text{ ms}`$（满足 etcd 官方 $`< 10\text{ ms}`$ 推荐 [[12]](https://etcd.io/docs/v3.5/op-guide/hardware/)）。心跳 `heartbeat-interval = 100 ms`，选主超时 `election-timeout = 1,000 ms`（随机区间 `[1000, 2000] ms` [[11]](https://raft.github.io/raft.pdf) [[13]](https://etcd.io/docs/v3.5/tuning/)），但因历史配置关闭了 `Pre-Vote` 与 `CheckQuorum`。
 - **灰慢盘故障现场**：从节点 `N5` 位于混部宿主机，同机日志归档容器打满共享 NVMe 队列深度（或老化 SSD 触发 fail-slow 垃圾回收 [[14]](https://www.usenix.org/system/files/conference/fast18/fast18-gunawi.pdf)），令 `N5` 的 `wal_fsync_duration_seconds` P99 飙至 $`1{,}400\text{ ms}`$（击穿 1,000 ms 选主超时）。`N1..N4` 硬件全绿，但 `N5` 每分钟出现 12 次超 1,000 ms 刷盘停顿，每次引发的全集群切主与 Watch 重连导致 $`1.8\text{ s}`$ 写中断。
 
@@ -330,13 +303,13 @@ Reverse CDC (8 shards -> old DB) = 15.625 MiB/s (131.07 Mbps) for RPO=0 rollback
 
 - **主持人追问**：「如何从物理存储、内核调度、共识协议与自愈控制器四层根治 fail-slow 慢盘？」
 - **根治架构**：
-  - 专用物理盘与内核 I/O 隔离：WAL 目录独占带掉电保护的企业级 NVMe，严禁与业务日志、镜像层或 Compaction 混部 [[12]](https://etcd.io/docs/v3.5/op-guide/hardware/)；配合 cgroups v2 `io.weight` 与实时优先级 `ionice -c1 -n0` 兜底。
+  - 专用物理盘与内核 I/O 隔离：WAL 目录独占带掉电保护的企业级 NVMe，严禁与业务日志、镜像层或 Compaction 混部 [[12]](https://etcd.io/docs/v3.5/op-guide/hardware/)；配合 cgroups v2 `io.weight` 与实时优先级 `ionice -c1 -n0` 备用保护。
   - 协议配置基线固化：IaC 模板全量锁定 `--pre-vote=true`，按 $`T_{\text{election}} \ge 10 \times \text{RTT}`$、$`\ge 10 \times T_{\text{heartbeat}}`$ 且 $`\ge 5 \times \text{fsync}_{P99}`$ 校验（当前 8 ms 基线下 1,000 ms 已具备 125 倍裕度 [[13]](https://etcd.io/docs/v3.5/tuning/)）。
   - 慢盘自动感知与替换：对比五节点 `wal_fsync` 分位数差分，Leader 慢盘自动和平让位，Follower 持续慢盘超 5 分钟自动触发 Learner 替换摘除 [[14]](https://www.usenix.org/system/files/conference/fast18/fast18-gunawi.pdf)。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/03.py` 中 `drill_4_raft_slow_disk_jitter()` 实跑结果逐位一致。
+以下公式与 `calc/03.py` 中 `drill_4_raft_slow_disk_jitter()` 实跑结果逐位一致。
 
 1. **未开 Pre-Vote 的写不可用比例与月预算烧穿时长**：
 
@@ -352,22 +325,13 @@ $$P_{\text{quorum,slow}} = \binom{3}{2} p^2 (1-p) + \binom{3}{3} p^3 = 3 \times 
 
 $$\text{Margin}_{\text{healthy}} = \frac{1{,}000}{8} = 125.0\times, \qquad \text{RTO}_{\text{naive,worst}} = 2 \times 10.0 = 20.0\text{ s}$$
 
-```text
-# spec/calc/03.py --json -> drill_4 复算输出
-No Pre-Vote: 12 stalls/min * 1.8s = 21.6 s/min down (36.0% unavail, 64.0% avail)
-99.99% budget (4.32m) wiped out in 12.0 min by 1 slow follower!
-With Pre-Vote + order stats: N5 100% slow -> quorum tail only 0.007475%
-Leader 2.0% slow (400ms) -> mandatory serial path -> P99 jumps 50x
-Healthy margin=125.0x (1000ms/8ms); naive 10s timeout -> 20.0s worst-case failover RTO
-```
-
 ### 三档评估标尺
 
 | 评估维度 | 及格（Pass） | 优秀（Strong） | 架构师（Staff） |
 |---|---|---|---|
 | 慢盘抖动定界 | 凭 `wal_fsync` 定位 `N5` 慢盘，知道关闭 `Pre-Vote` 会触发频繁干扰选主。 | 讲清高任期 `RequestVote` 逼退健康 Leader 的协议机理，果断先隔离 `N5` 止血。 | 算出每分失稳 21.6 s（36% 不可用）与 12.0 min 烧穿 99.99% 月预算，量化少数派打垮多数派的杠杆效应。 |
 | 协议与参数取舍 | 反对把选主超时拉到 10 s，主张开启 `Pre-Vote`。 | 用顺序统计解释 5 节点提交只需最快 2 从，单从慢盘对 P99 几乎无影响。 | 算出 0.007475% 慢尾概率与 20 s 切主代价，同时指出 Leader 自身 2% 慢盘恶化 P99 50 倍的不对称性。 |
-| 硬件与自愈治理 | 要求为 etcd 配置独立 SSD 避免混部噪声。 | 落地独立 NVMe + `ionice`/cgroups v2 隔离 + `fsync` P99 > 25 ms 告警。 | 闭环设计「Leader 慢盘自动让位 + Follower 持续 fail-slow 自动 Learner 替换」控制器。 |
+| 硬件与自愈治理 | 要求为 etcd 配置独立 SSD 避免混部噪声。 | 落地独立 NVMe + `ionice`/cgroups v2 隔离 + `fsync` P99 > 25 ms 告警。 | 完整链路设计「Leader 慢盘自动让位 + Follower 持续 fail-slow 自动 Learner 替换」控制器。 |
 
 ### 致命反模式
 
@@ -387,10 +351,10 @@ Healthy margin=125.0x (1000ms/8ms); naive 10s timeout -> 20.0s worst-case failov
 
 ### 场景与约束简报
 
-以下为本次灾难恢复演练评审的推演场景与示意参数（所有数值均可由 `spec/calc/03.py` 复算）：
+以下为本次灾难恢复演练评审的推演场景与示意参数（所有数值均可由 `calc/03.py` 复算）：
 
 - **数据库与备份现状**：核心资产 PostgreSQL 17 主库物理容量 $`6.0\text{ TiB}`$（$`6{,}144\text{ GiB}`$，即 $`6{,}291{,}456\text{ MiB}`$），采用一主两从流复制（AZ-B 同步备库、AZ-C 异步读库），尚未部署延迟从库或存储级块快照。冷备策略为每日 02:00 用 `pgBackRest` 做物理全备至对象存储（`zstd` 压缩比 2.5 倍，压缩后 $`2{,}457.6\text{ GiB}`$），并持续归档 16 MiB WAL 段 [[16]](https://www.postgresql.org/docs/current/continuous-archiving.html) [[19]](https://pgbackrest.org/user-guide.html)。
-- **写入负载与硬契约**：日间平均 WAL 生成速率 $`R_{\text{gen}} = 60\text{ MiB/s}`$（$`210.94\text{ GiB/h}`$）。SLA 契约承诺：发生逻辑误删时须守住 $`\text{RTO} \le 30\text{ min}`$ 与 $`\text{RPO} \le 1\text{ min}`$。
+- **写入负载与硬约定**：日间平均 WAL 生成速率 $`R_{\text{gen}} = 60\text{ MiB/s}`$（$`210.94\text{ GiB/h}`$）。SLA 约定承诺：发生逻辑误删时须守住 $`\text{RTO} \le 30\text{ min}`$ 与 $`\text{RPO} \le 1\text{ min}`$。
 - **灾难现场**：16:00:00（距 02:00 全备已过 14 小时，累积 $`2{,}953.125\text{ GiB}`$、共 $`189{,}000`$ 个 WAL 段），一条缺少环境校验的清理脚本在生产主库执行了 `DROP SCHEMA public CASCADE;`。物理流复制在 50 ms 内将误删同步至全部两台热备从库 [[17]](https://www.postgresql.org/docs/current/warm-standby.html)，三份在线副本瞬间全灭，必须精确回溯至 `15:59:55`。
 - **物理恢复速率边界**：默认单流对象存储拉取解压全备速率 $`150\text{ MiB/s}`$（原始等效），同步拉取加单线程 `startup` 回放 WAL 速率 $`80\text{ MiB/s}`$；即便是 25 Gbps 网卡 + NVMe RAID 配合 `pgBackRest --process-max=16` 并行恢复，全备等效上限 $`1{,}600\text{ MiB/s}`$，而开启异步 WAL 预取后受限于 PostgreSQL 单线程 `startup` 页应用瓶颈，WAL 回放上限封顶在 $`R_{\text{wal,opt}} = 220\text{ MiB/s}`$。另计定界、校验与切流固定运维耗时 $`T_{\text{ops}} = 5.0\text{ min}`$。
 
@@ -404,7 +368,7 @@ Healthy margin=125.0x (1000ms/8ms); naive 10s timeout -> 20.0s worst-case failov
 - **常见卡点**：初级工程师顺口承诺「半小时恢复」，并在原主库原地覆盖拉备——忘了保护尚未归档进 S3 的最后 5 秒活跃本地 WAL，更低估了 6 TiB 拷贝与 14 小时单线程回放的物理耗时（2017 年 GitLab.com 误删生产 PostgreSQL 数据目录后，五道备份防线在高压下接连失效并停服约 18 小时，正是未经实测恢复速度的典型教训 [[15]](https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/)）。
 - **观测信号与第一动作**：
   1. 冻结现场：网关停写并杀死清理脚本；严禁原地覆写原盘，在独立高速 NVMe 宿主机建恢复沙箱，抢先拷贝锁定原主库 `pg_wal` 最后一段未归档活跃 WAL，并用 `pg_waldump` 锁定 `DROP SCHEMA` 前的精确 `LSN` 与 `recovery_target_time = '15:59:55'` [[16]](https://www.postgresql.org/docs/current/continuous-archiving.html)。
-  2. 30 秒心算上报：单流冷备 11.65 h + 14 h WAL 回放 10.50 h = 22.15 h（超标 44.3 倍）；即使拉满 `pgBackRest` 16 并发拷贝（65.54 min）+ 异步预取满速回放（229.09 min），总耗时仍达 4.91 h（294.63 min）。第一时间坦诚报出 5 小时真实预期，让业务即刻启静态兜底与外部止损。
+  2. 30 秒心算上报：单流冷备 11.65 h + 14 h WAL 回放 10.50 h = 22.15 h（超标 44.3 倍）；即使拉满 `pgBackRest` 16 并发拷贝（65.54 min）+ 异步预取满速回放（229.09 min），总耗时仍达 4.91 h（294.63 min）。第一时间坦诚报出 5 小时真实预期，让业务即刻启静态备用保护与外部止损。
 
 #### 第二轮（5–20 min · 定量取舍）
 
@@ -415,18 +379,18 @@ Healthy margin=125.0x (1000ms/8ms); naive 10s timeout -> 20.0s worst-case failov
   - 三层防线正解 [[20]](https://sre.google/sre-book/data-integrity/)：
     1. 0–90 min 即时发现：配 `90min` 延迟热备从库（本地 316.406 GiB WAL，零拷贝），24.55 min 回放 + 5 min 切换 = 29.55 min RTO。
     2. 90 min–24 h 滞后发现：专用备库每小时打块级 CoW 快照（ZFS/LVM/EBS），保留 24 份；最坏 2 min 挂载 + 1 h（210.938 GiB）WAL 回放（16.36 min）+ 5 min 切换 = 23.36 min RTO。
-    3. 整区毁灭或勒索：保留每日 `pgBackRest` 16 并发全备 + 连续 WAL 归档至跨区不可变对象存储（WORM），兜底 4.91 h 极端灾备。
+    3. 整区毁灭或勒索：保留每日 `pgBackRest` 16 并发全备 + 连续 WAL 归档至跨区不可变对象存储（WORM），备用保护 4.91 h 极端灾备。
 
 #### 第三轮（长期 · 架构根治）
 
-- **主持人追问**：「GitLab 2017 年事故证明未经验证的备份等于没有备份 [[15]](https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/) [[20]](https://sre.google/sre-book/data-integrity/)。如何建立防误删前置拦截与自动化恢复演练闭环，确保 23 分钟的纸面数字在实战中真正兑现？」
+- **主持人追问**：「GitLab 2017 年事故证明未经验证的备份等于没有备份 [[15]](https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/) [[20]](https://sre.google/sre-book/data-integrity/)。如何建立防误删前置拦截与自动化恢复演练完整链路，确保 23 分钟的纸面数字在实战中真正兑现？」
 - **根治架构**：
   - 权限收口与周级恢复演练：回收生产业务账号的 `DROP`/`TRUNCATE` 权限，迁移工具强校验实例指纹；每周在沙箱对小时级 CoW 快照与 S3 冷备各跑一次自动 PITR 并核验行数、校验和与实测 RTO，一旦实测 RTO 逼近 27 min（30 min 红线的 90%）即自动缩短快照间隔（如由 1 h 加密至 30 min）[[20]](https://sre.google/sre-book/data-integrity/)。
   - 延迟从库专项监控：紧盯延迟从库本地 `pg_wal` 磁盘余量（90 min 常规占 316.4 GiB，至少预留 1 TiB 以上防写满断链）与实时流复制健康度。
 
-### 信封背面算术
+### 快速量级估算
 
-以下公式与 `spec/calc/03.py` 中 `drill_5_cold_pitr_rto_compression()` 实跑结果逐位一致。
+以下公式与 `calc/03.py` 中 `drill_5_cold_pitr_rto_compression()` 实跑结果逐位一致。
 
 1. **14 小时累积 WAL 与单流冷备物理墙**：
 
@@ -446,23 +410,13 @@ $$\text{RTO}_{\text{delay,90m}} = \frac{90 \times 60 \times 60}{220 \times 60} +
 
 $$\text{RTO}_{\text{cow,1h}} = 2.0 + \frac{3{,}600 \times 60}{220 \times 60} + 5.0 = 2.0 + 16.36 + 5.0 = 23.36\text{ min} \le 30\text{ min}$$
 
-```text
-# spec/calc/03.py --json -> drill_5 复算输出
-DB=6,144 GiB (2,457.6 GiB zstd); 14h WAL=2,953.125 GiB (189,000 segments)
-Naive cold PITR: 11.65h base + 10.50h WAL = 22.15h (44.30x over 30m target)
-16-worker parallel + async WAL: 65.54m base + 229.09m WAL = 294.63m / 4.91h (9.82x over)
-WAL replay speedup=3.6667x -> max delayed standby D_max=91.67 min
-90m delayed standby (316.406 GiB WAL): 24.55m replay + 5.0m ops = 29.55 min RTO
-Hourly CoW snapshot (210.938 GiB max WAL): 2.0m mount + 16.36m replay + 5.0m ops = 23.36 min RTO
-```
-
 ### 三档评估标尺
 
 | 评估维度 | 及格（Pass） | 优秀（Strong） | 架构师（Staff） |
 |---|---|---|---|
-| 物理墙与现场保护 | 知道流复制即时同步误删，先保住活跃本地 WAL 并在新机恢复，绝不原地覆写。 | 拆出全备下载与 WAL 回放两段耗时，识别单流冷备远超 30 分钟契约。 | 算出单流 22.15 h 与 16 并发仍达 4.91 h，点破单线程 `startup` 220 MiB/s 上限令堆百 G 网卡无效。 |
+| 物理墙与现场保护 | 知道流复制即时同步误删，先保住活跃本地 WAL 并在新机恢复，绝不原地覆写。 | 拆出全备下载与 WAL 回放两段耗时，识别单流冷备远超 30 分钟约定。 | 算出单流 22.15 h 与 16 并发仍达 4.91 h，点破单线程 `startup` 220 MiB/s 上限令堆百 G 网卡无效。 |
 | 分层恢复架构设计 | 提出增配延迟从库抵御逻辑误删秒级传播。 | 发现 4 小时延迟从库同样回放超时，引入存储级小时快照缩短追赶窗。 | 推导 $`D_{\max} = 91.67\text{ min}`$，组合「90 min 延迟从库（29.55 min）+ 小时块快照（23.36 min）+ 不可变 S3（4.91 h）」三层防线。 |
-| 演练与权限治理 | 建议回收生产 `DROP` 权限并定期手工测恢复。 | 搭建周级自动化沙箱恢复流水线，持续记录实测回放速率并监控延迟从库磁盘余量。 | 将实测 RTO 趋势与 WAL 增速绑定容量门禁，实测 RTO 逼近 27 min 时自动缩短快照周期。 |
+| 演练与权限治理 | 建议回收生产 `DROP` 权限并定期手工测恢复。 | 搭建周级自动化沙箱恢复流水线，持续记录实测回放速率并监控延迟从库磁盘余量。 | 将实测 RTO 趋势与 WAL 增速绑定容量校验机制，实测 RTO 逼近 27 min 时自动缩短快照周期。 |
 
 ### 致命反模式
 

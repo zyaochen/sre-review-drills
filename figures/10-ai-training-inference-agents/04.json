@@ -50,5 +50,5 @@
       "tone": "amber"
     }
   ],
-  "note": "单 Token KV = 2 × 80 × 8 × 128 × 2 B = 320 KiB，160 GiB 池精确容纳 524,288 Token（spec/calc/10.py 复算）。"
+  "note": "单 Token KV = 2 × 80 × 8 × 128 × 2 B = 320 KiB，160 GiB 池精确容纳 524,288 Token（calc/10.py 复算）。"
 }

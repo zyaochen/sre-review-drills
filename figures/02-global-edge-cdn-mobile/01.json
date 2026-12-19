@@ -1,21 +1,26 @@
 {
   "type": "matrix_diff",
   "title": "全球边缘与端侧五类失手都源于忽视缓存放大与视角盲区",
-  "subtitle": "DRILL-02 五道开放推演的常见误区、真实击穿机理、定量拐点与 Staff 级护栏总览",
+  "subtitle": "DRILL-02 五道开放推演的常见误区、真实击穿机理、定量拐点与 Staff 级保护机制总览",
   "width": 1200,
   "name_col_title": "演练题",
   "name_col_width": 180,
-  "col_weights": [0.95, 1.25, 1.1, 1.25],
+  "col_weights": [
+    0.95,
+    1.25,
+    1.1,
+    1.25
+  ],
   "columns": [
     "评审常见盲区",
     "真实击穿机理",
     "核心定量拐点",
-    "Staff 级架构护栏"
+    "Staff 级架构保护机制"
   ],
   "rows": [
     {
       "name": "演练 1 · 主 CDN 切流",
-      "subtitle": "冷启回源打穿源站",
+      "subtitle": "冷启回源压垮源站",
       "badge": "放大系数",
       "tone": "blue",
       "cells": [
@@ -34,7 +39,7 @@
         "出事全站 Purge-All，或加 Vary: User-Agent/Cookie",
         "全量清除把源站打到 102k (340%)；Vary 碎片涨 10 万倍",
         "3% 切片 Surrogate-Key 硬清仅增 3,312 RPS（总量 43.0%）",
-        "键归一化白名单 + PII 硬清 / 非敏感软清 + Epoch 兜底慢 POP"
+        "键归一化白名单 + PII 硬清 / 非敏感软清 + Epoch 备用保护慢 POP"
       ]
     },
     {
@@ -74,5 +79,5 @@
       ]
     }
   ],
-  "note": "所有数字均对应 spec/calc/02.py 实跑结果（推演场景示意参数）。"
+  "note": "所有数字均对应 calc/02.py 实跑结果（推演场景示意参数）。"
 }

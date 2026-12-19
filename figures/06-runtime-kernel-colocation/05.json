@@ -15,7 +15,7 @@
     },
     {
       "era": "t = 8.19 ~ 21.30s",
-      "title": "撞穿 51.2 GiB 脏页墙",
+      "title": "超出 51.2 GiB 脏页墙",
       "problem": "净脏页仍以 2,000 MiB/s 狂涨，13.11s 撞 dirty_ratio",
       "breakthrough": "balance_dirty_pages 全局同步阻塞所有 write()",
       "new_pain": "杀掉离线仍需 43.69s 才能刷空 51.2 GiB 脏页",
@@ -32,17 +32,17 @@
   ],
   "branches": [
     {
-      "title": "护栏 1：脏页绝对上限",
+      "title": "保护机制 1：脏页绝对上限",
       "detail": "vm.dirty_bytes=2 GiB、bg=512 MiB，刷空时间从 43.69s 压至 1.71s（-96.09%）。",
       "tone": "green"
     },
     {
-      "title": "护栏 2：离线 I/O 硬限速",
+      "title": "保护机制 2：离线 I/O 硬限速",
       "detail": "cgroups v2 io.max 限离线 wbps=400 MiB/s，留出 800 MiB/s（66.67%）给在线。",
       "tone": "teal"
     },
     {
-      "title": "护栏 3：内存水线分层",
+      "title": "保护机制 3：内存水线分层",
       "detail": "在线设 memory.low=120 GiB 护热页；离线设 memory.high=96 GiB 留 34 GiB 缓冲。",
       "tone": "blue"
     }
@@ -54,5 +54,5 @@
       "tone": "amber"
     }
   ],
-  "note": "所有数值对应 spec/calc/06.py drill_4 复算输出。"
+  "note": "所有数值对应 calc/06.py drill_4 复算输出。"
 }

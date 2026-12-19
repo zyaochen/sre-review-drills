@@ -59,13 +59,48 @@
     }
   ],
   "edges": [
-    { "from": "root", "to": "bad_coupled", "label": "是（同区共因）", "tone": "red" },
-    { "from": "root", "to": "q_bw", "label": "否（异域解耦）", "tone": "green" },
-    { "from": "q_bw", "to": "bad_firehose", "label": "原始全量日志+链路", "tone": "red" },
-    { "from": "q_bw", "to": "q_dms", "label": "仅外送 Tier-0 摘要", "tone": "blue" },
-    { "from": "q_dms", "to": "bad_k1", "label": "30s 单跳超时", "tone": "red" },
-    { "from": "q_dms", "to": "good_tier0", "label": "独立故障域 + 静态路由", "tone": "green" },
-    { "from": "q_dms", "to": "good_dms", "label": "第三方蜂窝网络 DMS", "tone": "teal" }
+    {
+      "from": "root",
+      "to": "bad_coupled",
+      "label": "是（同区共因）",
+      "tone": "red"
+    },
+    {
+      "from": "root",
+      "to": "q_bw",
+      "label": "否（异域解耦）",
+      "tone": "green"
+    },
+    {
+      "from": "q_bw",
+      "to": "bad_firehose",
+      "label": "原始全量日志+链路",
+      "tone": "red"
+    },
+    {
+      "from": "q_bw",
+      "to": "q_dms",
+      "label": "仅外送 Tier-0 摘要",
+      "tone": "blue"
+    },
+    {
+      "from": "q_dms",
+      "to": "bad_k1",
+      "label": "30s 单跳超时",
+      "tone": "red"
+    },
+    {
+      "from": "q_dms",
+      "to": "good_tier0",
+      "label": "独立故障域 + 静态路由",
+      "tone": "green"
+    },
+    {
+      "from": "q_dms",
+      "to": "good_dms",
+      "label": "第三方蜂窝网络 DMS",
+      "tone": "teal"
+    }
   ],
   "note": "即使考虑 5% 跨云配置共因（beta=0.05），解耦后同盲风险仍可降低 19.63x；因此监控配置发布流水线也必须与业务独立。"
 }

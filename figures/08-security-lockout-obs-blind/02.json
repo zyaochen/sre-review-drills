@@ -5,29 +5,127 @@
   "width": 1080,
   "lane_height": 96,
   "nodes": [
-    { "id": "ca", "label": "中间 CA / HSM", "role": "上限 1,500 CSR/s", "tone": "purple", "icon": "crown" },
-    { "id": "bundle", "label": "Trust Bundle", "role": "长尾同步 <= 6h", "tone": "amber", "icon": "clock" },
-    { "id": "caller", "label": "调用方 Pod (65%)", "role": "已切 V2-only 信任", "tone": "blue", "icon": "server" },
-    { "id": "callee", "label": "被调方 Pod (60%)", "role": "仍持 V1 叶证书", "tone": "red", "icon": "server" }
+    {
+      "id": "ca",
+      "label": "中间 CA / HSM",
+      "role": "上限 1,500 CSR/s",
+      "tone": "purple",
+      "icon": "crown"
+    },
+    {
+      "id": "bundle",
+      "label": "Trust Bundle",
+      "role": "长尾同步 <= 6h",
+      "tone": "amber",
+      "icon": "clock"
+    },
+    {
+      "id": "caller",
+      "label": "调用方 Pod (65%)",
+      "role": "已切 V2-only 信任",
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "callee",
+      "label": "被调方 Pod (60%)",
+      "role": "仍持 V1 叶证书",
+      "tone": "red",
+      "icon": "server"
+    }
   ],
   "partitions": [
-    { "after_row": 1, "t1": 3.4, "t2": 6.4, "label": "误撤 Root-V1：信任域撕裂" }
+    {
+      "after_row": 1,
+      "t1": 3.4,
+      "t2": 6.4,
+      "label": "误撤 Root-V1：信任域撕裂"
+    }
   ],
   "messages": [
-    { "from": "ca", "to": "bundle", "t1": 0.6, "t2": 1.6, "label": "覆盖推 V2-only", "tone": "red" },
-    { "from": "bundle", "to": "caller", "t1": 1.8, "t2": 3.0, "label": "65% 节点生效", "tone": "amber" },
-    { "from": "caller", "to": "callee", "t1": 4.1, "t2": 5.3, "label": "mTLS 验签失败 (77.91%)", "style": "drop", "tone": "red" },
-    { "from": "callee", "to": "ca", "t1": 6.8, "t2": 8.0, "label": "紧急重签 12,000 CSR/s", "tone": "red" },
-    { "from": "ca", "to": "bundle", "t1": 8.6, "t2": 9.8, "label": "回补 {V1,V2} 双根", "tone": "green" }
+    {
+      "from": "ca",
+      "to": "bundle",
+      "t1": 0.6,
+      "t2": 1.6,
+      "label": "覆盖推 V2-only",
+      "tone": "red"
+    },
+    {
+      "from": "bundle",
+      "to": "caller",
+      "t1": 1.8,
+      "t2": 3.0,
+      "label": "65% 节点生效",
+      "tone": "amber"
+    },
+    {
+      "from": "caller",
+      "to": "callee",
+      "t1": 4.1,
+      "t2": 5.3,
+      "label": "mTLS 验签失败 (77.91%)",
+      "style": "drop",
+      "tone": "red"
+    },
+    {
+      "from": "callee",
+      "to": "ca",
+      "t1": 6.8,
+      "t2": 8.0,
+      "label": "紧急重签 12,000 CSR/s",
+      "tone": "red"
+    },
+    {
+      "from": "ca",
+      "to": "bundle",
+      "t1": 8.6,
+      "t2": 9.8,
+      "label": "回补 {V1,V2} 双根",
+      "tone": "green"
+    }
   ],
   "events": [
-    { "node": "ca", "t": 8.2, "kind": "crash", "label": "8x 超载熔断", "tone": "red", "pos": "above" },
-    { "node": "callee", "t": 2.2, "kind": "event", "label": "V1 叶证 TTL 24h", "tone": "slate", "pos": "below" },
-    { "node": "bundle", "t": 9.9, "kind": "commit", "label": "锁 72h 重叠窗", "tone": "green", "pos": "below" }
+    {
+      "node": "ca",
+      "t": 8.2,
+      "kind": "crash",
+      "label": "8x 超载熔断",
+      "tone": "red",
+      "pos": "above"
+    },
+    {
+      "node": "callee",
+      "t": 2.2,
+      "kind": "event",
+      "label": "V1 叶证 TTL 24h",
+      "tone": "slate",
+      "pos": "below"
+    },
+    {
+      "node": "bundle",
+      "t": 9.9,
+      "kind": "commit",
+      "label": "锁 72h 重叠窗",
+      "tone": "green",
+      "pos": "below"
+    }
   ],
   "callouts": [
-    { "node": "caller", "t": 4.8, "text": "单向通过率仅 47.0%，双向 mTLS 骤降至 22.09%，4 跳调用链仅 0.24% 存活", "side": "bottom", "tone": "red" },
-    { "node": "ca", "t": 9.2, "text": "安全轮换公式：先全网下发 {V1,V2} >= 12h，再 4h 抖动重签（8.33 CSR/s），最后撤 V1", "side": "bottom", "tone": "green" }
+    {
+      "node": "caller",
+      "t": 4.8,
+      "text": "单向通过率仅 47.0%，双向 mTLS 骤降至 22.09%，4 跳调用链仅 0.24% 存活",
+      "side": "bottom",
+      "tone": "red"
+    },
+    {
+      "node": "ca",
+      "t": 9.2,
+      "text": "安全轮换公式：先全网下发 {V1,V2} >= 12h，再 4h 抖动重签（8.33 CSR/s），最后撤 V1",
+      "side": "bottom",
+      "tone": "green"
+    }
   ],
   "note": "双向认证的脆弱性在于双方必须同时信任对方根证书，任何单侧同步滞后都会按平方律放大失败率。"
 }

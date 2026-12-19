@@ -1,7 +1,7 @@
 {
   "type": "quorum_ring",
   "mode": "quorum",
-  "title": "洗牌分片把单租户毒丸的全连坐概率压低至 0.83%",
+  "title": "洗牌分片把单租户异常配置的完全同池受波及概率压低至 0.83%",
   "subtitle": "演练 2：从 16 Cell 池中为每租户抽取 k=2 专属单元（示意展示 8 个代表单元），仅 1/120 租户完全重合",
   "width": 1120,
   "body_height": 470,
@@ -9,7 +9,7 @@
     {
       "id": "c1",
       "label": "Cell-01",
-      "tag": "受毒丸冲击",
+      "tag": "受异常配置冲击",
       "angle": -90,
       "tone": "red",
       "icon": "bolt"
@@ -33,7 +33,7 @@
     {
       "id": "c6",
       "label": "Cell-06",
-      "tag": "兜底健康",
+      "tag": "备用保护健康",
       "angle": 45,
       "tone": "blue",
       "icon": "server"
@@ -73,19 +73,28 @@
   ],
   "groups": [
     {
-      "label": "毒丸 T-Big {01,03}",
-      "members": ["c1", "c3"],
+      "label": "异常配置 T-Big {01,03}",
+      "members": [
+        "c1",
+        "c3"
+      ],
       "tone": "red"
     },
     {
       "label": "邻居 T-102 {03,06} 靠 06 存活",
-      "members": ["c3", "c6"],
+      "members": [
+        "c3",
+        "c6"
+      ],
       "tone": "amber",
       "dashed": true
     },
     {
       "label": "安全租户 T-205 {08,10}",
-      "members": ["c8", "c10"],
+      "members": [
+        "c8",
+        "c10"
+      ],
       "tone": "green"
     }
   ],
@@ -101,7 +110,7 @@
   ],
   "side_notes": [
     {
-      "title": "组合数学压降连坐",
+      "title": "组合数学压降连带受波及",
       "text": "固定 4 集群：25.0%（2,500 家全灭）。\nN=16, k=2：C(16,2)=120，全重合仅 0.8333%（约 83 家）。\nN=32, k=4：C(32,4)=35,960，全重合仅 0.00278%（0.28 家）。",
       "tone": "green"
     },

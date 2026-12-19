@@ -175,7 +175,9 @@ def drill_3_dns_drain_stickiness() -> dict:
         (0.15, 1800.0),
     ]
     beta_long = 0.70  # share of requests on persistent HTTP/2 / gRPC connections
-    tau_conn = 600.0  # mean connection lifetime (sec) without GOAWAY / max_connection_age
+    tau_conn = (
+        600.0  # mean connection lifetime (sec) without GOAWAY / max_connection_age
+    )
 
     def r_dns(t: float) -> float:
         return sum(w * max(0.0, 1.0 - t / ttl) for w, ttl in cohorts)
@@ -184,7 +186,10 @@ def drill_3_dns_drain_stickiness() -> dict:
         return math.exp(-t / tau_conn)
 
     def r_total(t: float) -> float:
-        return beta_long * r_conn(t) + (1.0 - beta_long) * r_dns(t)
+        # Active long-lived connections stay pinned (beta_long * r_conn); both short-lived
+        # traffic and naturally closed long-lived connections re-resolve via DNS cache.
+        pinned = beta_long * r_conn(t)
+        return pinned + (1.0 - pinned) * r_dns(t)
 
     checkpoints = {}
     for t in (60, 300, 900):
@@ -243,7 +248,9 @@ def drill_4_split_brain_reconcile() -> dict:
     w_c_hot_side = w_side * hot_share * 0.60
     k_c_hot = k_hot * 0.60  # 300,000 Class C hot keys
     # Probability a Class C hot write in Region 1 has a counterpart in Region 2 within +/- 40 ms (80 ms window)
-    p_within_skew = 1.0 - math.exp(-(w_c_hot_side * (2.0 * clock_skew_ms / 1000.0)) / k_c_hot)
+    p_within_skew = 1.0 - math.exp(
+        -(w_c_hot_side * (2.0 * clock_skew_ms / 1000.0)) / k_c_hot
+    )
     lww_skew_collisions_per_min = (w_c_hot_side * 60.0) * p_within_skew
 
     # CDC catch-up window after partition heals

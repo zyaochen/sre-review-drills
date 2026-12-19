@@ -39,8 +39,16 @@
     }
   ],
   "sticky_notes": [
-    { "title": "双写陷阱算术", "text": "8,000 TPS 下即使双写成功率达 99.995%，14 天仍累积 483,840 行静默漂移，远超人工逐条修复上限。", "tone": "red" },
-    { "title": "围栏第一铁律", "text": "绝不依赖配置中心同步推送保证无双写，必须在旧数据库侧用 super_read_only 或 Epoch 编号硬拒写。", "tone": "amber" }
+    {
+      "title": "双写陷阱算术",
+      "text": "8,000 TPS 下即使双写成功率达 99.995%，14 天仍累积 483,840 行静默漂移，远超人工逐条修复上限。",
+      "tone": "red"
+    },
+    {
+      "title": "围栏第一铁律",
+      "text": "绝不依赖配置中心同步推送保证无双写，必须在旧数据库侧用 super_read_only 或 Epoch 编号硬拒写。",
+      "tone": "amber"
+    }
   ],
-  "note": "对应 Stripe 四阶段迁移与 Vitess MoveTables/VDiff 工程实践；所有漂移与带宽数由 spec/calc/03.py 复算。"
+  "note": "对应 Stripe 四阶段迁移与 Vitess MoveTables/VDiff 工程实践；所有漂移与带宽数由 calc/03.py 复算。"
 }
