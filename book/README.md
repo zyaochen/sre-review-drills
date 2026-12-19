@@ -93,3 +93,4 @@
 | 世界级生产事故解剖录（编外卷） | 2012–2025 共 22 起世界级公开生产事故的跨层解剖、级联分类学与正传反查 | [进入阅读](https://zyaochen.github.io/outage-anatomy/) |
 | SRE 架构评审与故障推演（本卷 · 编外卷） | 50 道覆盖 12 层基础设施的生产级开放推演、快速量级复算、三档标尺与反模式总图谱 | 本书总览 |
 | 可靠性形式化验证与故障仿真（编外卷） | 9 套 TLA+ 双配置反例与 10 个离散事件相变仿真，用可复现实验验证可靠性边界 | [进入阅读](https://zyaochen.github.io/reliability-verification/) |
+| 生产故障现场取证与排障实录（编外卷） | 18 起六大故障域现场破案实录、假线索证伪与确定性取证引擎 `tools/forensics.py` | [进入阅读](https://zyaochen.github.io/sre-debugging-labs/) |
