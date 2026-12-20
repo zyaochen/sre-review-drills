@@ -1,0 +1,1503 @@
+{
+  "anti_patterns": [
+    {
+      "blurb": "用全球聚合指标、分钟均值、5xx 绿灯或低峰演练遮蔽区域黑洞、200 OK 灰故障、短周期节流与静默退化",
+      "count": "9 题",
+      "example": "01-1, 01-3, 01-5, 02-3",
+      "id": "A1",
+      "name": "均值与绿灯幻觉",
+      "probe": "「如果 1% 核心租户或单运营商全挂、或模型返回 200 OK 乱码，你哪条告警会在 5 分钟内响？」",
+      "qids": [
+        "01-1",
+        "01-3",
+        "01-5",
+        "02-3",
+        "05-5",
+        "06-3",
+        "08-5",
+        "10-2",
+        "10-4"
+      ]
+    },
+    {
+      "blurb": "拿总容量大于峰值替代静态稳定余量，把热复制当防误删备份，把计费折扣（RI/SP）当物理库存预留，把 Guaranteed QoS 当全维隔离",
+      "count": "7 题",
+      "example": "01-1, 02-1, 03-5, 06-4",
+      "id": "A2",
+      "name": "名义冗余与假备份",
+      "probe": "「如果现在立刻少掉一个可用区或误删主库，不靠云上现买机器，靠现有冷备多久能把最后一条业务写完？」",
+      "qids": [
+        "01-1",
+        "02-1",
+        "03-5",
+        "06-4",
+        "07-4",
+        "08-3",
+        "09-1"
+      ]
+    },
+    {
+      "blurb": "迷信低 DNS TTL、瞬时删路由或粗暴 SIGTERM 关停，无视递归缓存钳制、长连接复用、在途事务与异步端点传播窗口",
+      "count": "6 题",
+      "example": "01-3, 02-2, 02-5, 03-3",
+      "id": "A3",
+      "name": "忽略状态粘滞的一键切流",
+      "probe": "「权重调零 5 分钟后还有一半老连接咬死旧机房怎么办？preStop 和 terminationGracePeriodSeconds 是并行还是串行？」",
+      "qids": [
+        "01-3",
+        "02-2",
+        "02-5",
+        "03-3",
+        "06-2",
+        "06-5"
+      ]
+    },
+    {
+      "blurb": "每一跳各自开看似保守的 2–4 次重试、采用零抖动固定退避、对 429/503 继续重试、在亚稳态期仅温柔限流 10%",
+      "count": "6 题",
+      "example": "02-4, 04-1, 04-4, 05-1",
+      "id": "A4",
+      "name": "多层无预算重试与同步惊群",
+      "probe": "「请把端侧、网关、RPC、定时任务的重试次数相乘；如果全网整点同步续期或半开探针，下游能扛住几倍峰值？」",
+      "qids": [
+        "02-4",
+        "04-1",
+        "04-4",
+        "05-1",
+        "05-3",
+        "08-1"
+      ]
+    },
+    {
+      "blurb": "越慢越把探针/超时调短或反过来无限放宽，越抖越缩 HPA 采样期，积压时盲扩 Pod 或加大批大小，反压下死调同步参数",
+      "count": "10 题",
+      "example": "03-4, 04-2, 04-3, 04-5",
+      "id": "A5",
+      "name": "逆向调参制造振荡与活锁",
+      "probe": "「你的控制周期比观测滞后 + 冷启动总死区短了多少？探针比 GC 停顿短时会不会把活节点轮流摘死？」",
+      "qids": [
+        "03-4",
+        "04-2",
+        "04-3",
+        "04-5",
+        "05-2",
+        "05-4",
+        "06-1",
+        "06-3",
+        "10-1",
+        "10-4"
+      ]
+    },
+    {
+      "blurb": "用单区不可用度平方签 SLA，忽略同变电站、同沟光缆、同批固件寿命悬崖、大池合并连带受波及与无第三仲裁对称双活",
+      "count": "9 题",
+      "example": "01-2, 01-4, 03-2, 03-4",
+      "id": "A6",
+      "name": "物理与批次共因击穿逻辑多活",
+      "probe": "「请出示两座机房物理光缆路由图与 SSD 采购批次表；如果同批固件同时到达 32,768 小时，集群重建速率追得上报废速率吗？」",
+      "qids": [
+        "01-2",
+        "01-4",
+        "03-2",
+        "03-4",
+        "07-3",
+        "09-2",
+        "09-3",
+        "09-4",
+        "09-5"
+      ]
+    },
+    {
+      "blurb": "把 CI/GitOps、路由数据库、监控 TSDB、告警出口、身份认证或 fail-closed Webhook 托管在被管业务同一故障域",
+      "count": "8 题",
+      "example": "01-2, 02-3, 07-2, 07-5",
+      "id": "A7",
+      "name": "救火通道与受灾业务同域自锁",
+      "probe": "「当主集群 API 挂死、SSO 不可用、主区监控全盲时，你在笔记本上敲哪条静态命令能在 2 分钟内把旧版本推上去？」",
+      "qids": [
+        "01-2",
+        "02-3",
+        "07-2",
+        "07-5",
+        "08-2",
+        "08-4",
+        "08-5",
+        "09-2"
+      ]
+    },
+    {
+      "blurb": "事故恐慌期执行全站 Purge-All、RESET REPLICA 强切、无人值守自动 Apply、死信直灌主队列或无隔离回放异常配置",
+      "count": "7 题",
+      "example": "02-2, 03-1, 04-4, 07-1",
+      "id": "A8",
+      "name": "无保护机制全量破坏与二次冲垮",
+      "probe": "「这条紧急命令在最坏情况下会删掉多少状态、放大多少倍回源或回放流量？有没有不可绕过的速率上限和请求合并锁？」",
+      "qids": [
+        "02-2",
+        "03-1",
+        "04-4",
+        "07-1",
+        "07-5",
+        "08-1",
+        "08-3"
+      ]
+    },
+    {
+      "blurb": "在 412 秒跳闸、3.45 分钟 UPS 折返点、47 秒失冷升温或 94 微秒 PFC 死锁面前依赖人工工单、慢速排空或软性 Prompt",
+      "count": "5 题",
+      "example": "09-1, 09-2, 09-3, 10-2",
+      "id": "A9",
+      "name": "拿慢速编排或人工守物理红线",
+      "probe": "「物理热脱扣或微秒级反压留给你的反应窗只有几秒到几分钟，为什么执行器还要等人类点审批按钮？」",
+      "qids": [
+        "09-1",
+        "09-2",
+        "09-3",
+        "10-2",
+        "10-5"
+      ]
+    },
+    {
+      "blurb": "在已有 HPA/Rollout 之上无互斥叠套自愈 Agent、不控全局在途不可用上限、凭低 5xx 加百条烟测放行量化与编译变更",
+      "count": "6 题",
+      "example": "05-5, 06-1, 07-2, 10-3",
+      "id": "A10",
+      "name": "无互斥多环自动化与语义盲放",
+      "probe": "「如果新上的自愈 Agent、HPA 和发布控制器同时改同一批节点，谁拿分布式租约互斥锁？全局最大并发不可用红线锁在引擎层了吗？」",
+      "qids": [
+        "05-5",
+        "06-1",
+        "07-2",
+        "10-3",
+        "10-4",
+        "10-5"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "antiPattern": "A1（均值与绿灯幻觉）",
+      "antiPatterns": [
+        "A1（均值与绿灯幻觉）",
+        "A2（名义冗余与假备份）"
+      ],
+      "brief": "拓扑与容量基线：核心交易网关部署在同城 3 个物理隔离的可用区（AZ-A、AZ-B、AZ-C），后接本地只读缓存与同城多数派存储。晚高峰全站总流量 Q_0 = 180,000 RPS，每 AZ 日常峰值承接 60,000 RPS。单 AZ 经全链路压测确认的物理饱和上限为 C_az = 100,000 RPS（三区名义总容量 300,000 RPS），日常峰值利用率 ρ_0 = 60%。等效基础服务时间 S = 8 ms，稳态安全利用率红线 ρ_safe = 80%（单 AZ 稳态安全承载 80,000 RPS）。",
+      "calc": "calc/01.py drill_1",
+      "chapter": "DRILL-01",
+      "chapterHref": "../01-multi-region-cell-failover/",
+      "chapterTitle": "DRILL-01 演练 1",
+      "id": "01-1",
+      "prompt": "拓扑与容量基线：核心交易网关部署在同城 3 个物理隔离的可用区（AZ-A、AZ-B、AZ-C），后接本地只读缓存与同城多数派存储。晚高峰全站总流量 Q_0 = 180,000 RPS，每 AZ 日常峰值承接 60,000 RPS。单 AZ 经全链路压测确认的物理饱和上限为 C_az = 100,000 RPS（三区名义总容量 300,000 RPS），日常峰值利用率 ρ_0 = 60%。等效基础服务时间 S = 8 ms，稳态安全利用率红线 ρ_safe = 80%（单 AZ 稳态安全承载 80,000 RPS）。",
+      "r2": {
+        "correct": "1. 日常与理想切流的等效响应延迟跃升（等效单槽服务时间 S = 8 ms，M/M/1 总响应耗时含服务与排队 W(ρ) = S / (1 - ρ)）：",
+        "formula": "q0_rps=180000 · c_az_rps=100000 · rho_daily=0.6 · w_daily_ms=20.0",
+        "label": "calc/01.py drill_1",
+        "value": "180000"
+      },
+      "rubric": {
+        "pass": "指出 60% 切流后达 90% 已破 80% 红线，否定「20 万大于 18 万即安全」的静态直觉。；提出限流保核心接口，警惕不靠 HPA 救急。",
+        "staff": "5 分钟内手算 1.3216 倍综合放大与每秒 18,944 队列斜率，量化 30 秒 56.8 万积压的崩溃时限。；把弃载点精确前置到最外层网关，配合服务端过载错误码与 SDK 抖动退避切断重试共振。",
+        "strong": "识别重试放大与缓存冷启动两股乘数，定性指出等效负载将冲破 100% 物理上限。；明确「先控 5% 重试预算 + 再做 20% 分级弃载」顺序，区分 3 分钟预热窗与稳态水位。"
+      },
+      "stage": 1,
+      "title": "同城三活切流余量评估：日常 60% 利用率为何切流即崩"
+    },
+    {
+      "antiPattern": "A6（物理与批次共因击穿逻辑多活）",
+      "antiPatterns": [
+        "A6（物理与批次共因击穿逻辑多活）",
+        "A7（救火通道与受灾业务同域自锁）"
+      ],
+      "brief": "单元化拓扑与路由：多租户 SaaS 平台在核心区域部署 N = 16 个独立 Cell（各自包含应用、缓存与数据库分片），承载 10,000 家企业租户。单 Cell 物理满载 20,000 RPS，稳态安全线 16,000 RPS。网关按一致性哈希将每租户静态映射到 1 个 Cell；日常总流量 160,000 RPS，每 Cell 均摊 10,000 RPS 与 625 家租户。 突发热点事件：大租户 T-Big 未报备开启全球闪购，单户流量从 2,000 RPS 暴涨至 24,000 RPS，将宿主 Cell",
+      "calc": "calc/01.py drill_2",
+      "chapter": "DRILL-01",
+      "chapterHref": "../01-multi-region-cell-failover/",
+      "chapterTitle": "DRILL-01 演练 2",
+      "id": "01-2",
+      "prompt": "单元化拓扑与路由：多租户 SaaS 平台在核心区域部署 N = 16 个独立 Cell（各自包含应用、缓存与数据库分片），承载 10,000 家企业租户。单 Cell 物理满载 20,000 RPS，稳态安全线 16,000 RPS。网关按一致性哈希将每租户静态映射到 1 个 Cell；日常总流量 160,000 RPS，每 Cell 均摊 10,000 RPS 与 625 家租户。 突发热点事件：大租户 T-Big 未报备开启全球闪购，单户流量从 2,000 RPS 暴涨至 24,000 RPS，将宿主 Cell",
+      "r2": {
+        "correct": "1. 单 Cell 过载与静态池化连带受波及：",
+        "formula": "n_cells=16 · cell_cap_rps=20000 · cell_safe_rps=16000 · cell03_spike_rps=32000",
+        "label": "calc/01.py drill_2",
+        "value": "16"
+      },
+      "rubric": {
+        "pass": "快速定位单一肇事租户 T-Big，提出在入口限流保护同单元邻居。；知道大池化会放大爆炸半径，了解 Cell 与 Shuffle Sharding 概念。",
+        "staff": "建立租户配额约定与公平队列隔离，防止被限流大客户通过暴力重试反噬路由层。；清晰区分 Shuffle Sharding 适用于无状态/只读副本层，有状态单主层需配合小 Cell 封顶与 Dedicated Cell。",
+        "strong": "明确限流必须落到无状态路由层，当场否定在线迁 624 家租户或紧急扩主库。；现场手算 \\binom{16}{2}=120 与 0.83% 完全同池受波及率，量化压过静态 4 集群 25% 爆炸面。"
+      },
+      "stage": 1,
+      "title": "跨洲 Cell 路由倾斜与大租户热点拆分：洗牌分片与跨区读放大"
+    },
+    {
+      "antiPattern": "A1（均值与绿灯幻觉）",
+      "antiPatterns": [
+        "A1（均值与绿灯幻觉）",
+        "A3（忽略状态粘滞的一键切流）"
+      ],
+      "brief": "全球接入与目标：全球核心 API 平台在 Region-US 与 Region-EU 双活部署，采用权威 GeoDNS 按权重调度。为满足单区故障 5 分钟排空（残余流量 < 5%）的 RTO 目标，权威 DNS 记录的 TTL 设为 T_auth = 60 s。 协议与解析器画像：Region-EU 晚高峰承载 Q_0 = 100,000 RPS，其中 \\beta = 70% 走 HTTP/2 与 gRPC 长连接复用（未设 max_connection_age，自然断连呈均值 \\tau_conn = 600 s",
+      "calc": "calc/01.py drill_3",
+      "chapter": "DRILL-01",
+      "chapterHref": "../01-multi-region-cell-failover/",
+      "chapterTitle": "DRILL-01 演练 3",
+      "id": "01-3",
+      "prompt": "全球接入与目标：全球核心 API 平台在 Region-US 与 Region-EU 双活部署，采用权威 GeoDNS 按权重调度。为满足单区故障 5 分钟排空（残余流量 < 5%）的 RTO 目标，权威 DNS 记录的 TTL 设为 T_auth = 60 s。 协议与解析器画像：Region-EU 晚高峰承载 Q_0 = 100,000 RPS，其中 \\beta = 70% 走 HTTP/2 与 gRPC 长连接复用（未设 max_connection_age，自然断连呈均值 \\tau_conn = 600 s",
+      "r2": {
+        "correct": "1. 三档 DNS 解析器残余比例（缓存剩余寿命在 [0, TTL_i] 均匀分布）：",
+        "formula": "q0_rps=100000 · beta_long=0.7 · tau_conn_sec=600 · proxy_bw_300s_gbps=0.8192",
+        "label": "calc/01.py drill_3",
+        "value": "100000"
+      },
+      "rubric": {
+        "pass": "知道公网存在忽略低 TTL 的解析器，且长连接不会主动重查 DNS。；提出优雅断开旧连接而非暴力关停后端。",
+        "staff": "结合 RFC 1035 与 RFC 8767 解释 5 秒超低 TTL 的反噬效应，现场算出 5 分钟 49.65% 滞留构成。；串联「先 L7 GOAWAY 软排空、再 L3 Anycast BGP 撤回或 0.82 Gbps 边缘透传」的两段式收敛。",
+        "strong": "通过对比新建连接率与总 RPS 秒级定界长连接粘滞，拆出两层残余。；给出带抖动的 HTTP/2 GOAWAY 与 Connection: close 分批驱离，避免重连惊群。"
+      },
+      "stage": 1,
+      "title": "全球 DNS 切流排空失效：低 TTL 幻觉、长连接粘滞与 Anycast 收敛"
+    },
+    {
+      "antiPattern": "A6（物理与批次共因击穿逻辑多活）",
+      "antiPatterns": [
+        "A6（物理与批次共因击穿逻辑多活）"
+      ],
+      "brief": "双活数据面基线：全球电商平台在 US-East 与 EU-Central 部署双活数据面（跨洋 RTT 90 ms），异步双向 CDC 正常延迟 250 ms。全站总写入 W = 40,000 writes/s（每区 W_side = 20,000 writes/s），两区节点 NTP 最大时钟漂移 Δ_clk = 40 ms。 实体三类混合构成：A 类（账户余额与限量库存，占 10%，4,000 writes/s，须守非负不变量，单笔均价 50 美元）；B 类（购物车与收藏夹，占 30%，12,000 write",
+      "calc": "calc/01.py drill_4",
+      "chapter": "DRILL-01",
+      "chapterHref": "../01-multi-region-cell-failover/",
+      "chapterTitle": "DRILL-01 演练 4",
+      "id": "01-4",
+      "prompt": "双活数据面基线：全球电商平台在 US-East 与 EU-Central 部署双活数据面（跨洋 RTT 90 ms），异步双向 CDC 正常延迟 250 ms。全站总写入 W = 40,000 writes/s（每区 W_side = 20,000 writes/s），两区节点 NTP 最大时钟漂移 Δ_clk = 40 ms。 实体三类混合构成：A 类（账户余额与限量库存，占 10%，4,000 writes/s，须守非负不变量，单笔均价 50 美元）；B 类（购物车与收藏夹，占 30%，12,000 write",
+      "r2": {
+        "correct": "1. 分区写入堆积与最坏单边回滚 RPO：",
+        "formula": "writes_per_side=2400000 · writes_both_sides=4800000 · lambda_hot=0.96 · p_hit_one_side_pct=61.71",
+        "label": "calc/01.py drill_4",
+        "value": "2400000"
+      },
+      "rubric": {
+        "pass": "知道余额/库存不能 LWW 双写，提出单主限制或分区降级只读。；算出单边堆积 240 万，并指出限速 18k 小于 20k 追不平。",
+        "staff": "引入 Escrow 配额桶，在 102 ms 跨洋强一致与 AP 超卖间走出 12 ms 零超卖第三条路。；进一步算出 40 ms 漂移每分钟 92 次误判，把 CDC 额外 75% 写缓冲写入容量基线红线。",
+        "strong": "划清强一致、CRDT、LWW 三类边界，指出 NTP 漂移破坏 LWW 因果序。；用泊松模型算出 38.08% 双边碰撞（19 万 Key / 95 万美元敞口）与 35k/s 下 160 秒追平。"
+      },
+      "stage": 1,
+      "title": "跨区域多活双写脑裂收敛：实体分级定界、冲突泊松算术与 CDC 追赶"
+    },
+    {
+      "antiPattern": "A1（均值与绿灯幻觉）",
+      "antiPatterns": [
+        "A1（均值与绿灯幻觉）"
+      ],
+      "brief": "三区集群与探针基线：核心 API 网关后接 3 个可用区（AZ-1、AZ-2、AZ-3）的无状态服务集群，每 AZ 部署 M = 40 台实例（共 120 台，单台上限 600 RPS）。晚高峰均衡流量 Q = 36,000 RPS（每 AZ 12,000 RPS，每台 300 RPS）。正常均值 L_0 = 25 ms，P99 60 ms，调用超时 500 ms，SLO 要求端到端 P99 ≤ 150 ms、错误率 < 0.1%。上游网关面向该集群的共享连接与工作池上限为 P_limit = 2,500。负载均衡",
+      "calc": "calc/01.py drill_5",
+      "chapter": "DRILL-01",
+      "chapterHref": "../01-multi-region-cell-failover/",
+      "chapterTitle": "DRILL-01 演练 5",
+      "id": "01-5",
+      "prompt": "三区集群与探针基线：核心 API 网关后接 3 个可用区（AZ-1、AZ-2、AZ-3）的无状态服务集群，每 AZ 部署 M = 40 台实例（共 120 台，单台上限 600 RPS）。晚高峰均衡流量 Q = 36,000 RPS（每 AZ 12,000 RPS，每台 300 RPS）。正常均值 L_0 = 25 ms，P99 60 ms，调用超时 500 ms，SLO 要求端到端 P99 ≤ 150 ms、错误率 < 0.1%。上游网关面向该集群的共享连接与工作池上限为 P_limit = 2,500。负载均衡",
+      "r2": {
+        "correct": "1. 分母稀释与双峰混合 P99 击穿：",
+        "formula": "total_nodes=120 · nodes_per_az=40 · q_total_rps=36000 · q_per_node_rps=300",
+        "label": "calc/01.py drill_5",
+        "value": "120"
+      },
+      "rubric": {
+        "pass": "按 AZ 分桶定位 AZ-3 延迟异常，不被全绿 /healthz 和 0.4% 5xx 迷惑。；知道浅探针盲区，提出借助 Envoy 被动异常摘除。",
+        "staff": "量化 AZ-3 独占 80% 槽位与均值 83 ms 稀释假象，提出 Per-AZ 连接池舱壁隔离。；给出 max_ejection_percent = 35% 的上下界数学证明，杜绝 80% 误摘引发 2.5 倍全灭。",
+        "strong": "用 Little 定律解释 8 倍慢请求如何撑爆 2,500 共享池并连带受波及健康区。；否决共享 DB 深探针陷阱，发现默认 10% 摘除上限盖不住单区 33.3%。"
+      },
+      "stage": 1,
+      "title": "单可用区灰故障黑洞：200 OK 慢 8 倍、健康检查全绿与被动摘除保护"
+    },
+    {
+      "antiPattern": "A2（名义冗余与假备份）",
+      "antiPatterns": [
+        "A2（名义冗余与假备份）"
+      ],
+      "brief": "拓扑与容量基线：全球电商与资讯平台采用双 CDN 接入。晚高峰总边缘流量 Q_total = 400,000 RPS，常态主 CDN-A 承接 75%（300,000 RPS），备 CDN-B 承接 25%（100,000 RPS，覆盖 180 个边缘 POP）。热缓存稳态下两商边缘命中率（CHR）均为 h_warm = 96%（未命中率 4%），日常进入源站的回源负载为 Q_origin,norm = 16,000 RPS。源站物理饱和上限 C_origin = 45,000 RPS，80% 安全水位 36,00",
+      "calc": "calc/02.py drill_1",
+      "chapter": "DRILL-02",
+      "chapterHref": "../02-global-edge-cdn-mobile/",
+      "chapterTitle": "DRILL-02 演练 1",
+      "id": "02-1",
+      "prompt": "拓扑与容量基线：全球电商与资讯平台采用双 CDN 接入。晚高峰总边缘流量 Q_total = 400,000 RPS，常态主 CDN-A 承接 75%（300,000 RPS），备 CDN-B 承接 25%（100,000 RPS，覆盖 180 个边缘 POP）。热缓存稳态下两商边缘命中率（CHR）均为 h_warm = 96%（未命中率 4%），日常进入源站的回源负载为 Q_origin,norm = 16,000 RPS。源站物理饱和上限 C_origin = 45,000 RPS，80% 安全水位 36,00",
+      "r2": {
+        "correct": "1. 基线回源与 12 个百分点命中率跌落的 4 倍放大（Q_total = 400,000 RPS，h_warm = 0.96，C_origin = 45,000 RPS）：",
+        "formula": "q_total_rps=400000 · q_cdn_a_rps=300000 · q_cdn_b_rps=100000 · c_origin_rps=45000",
+        "label": "calc/02.py drill_1",
+        "value": "400000"
+      },
+      "rubric": {
+        "pass": "指出冷备缓存命中率下降会打爆源站，不盲信日常 35.56% 利用率。；提议分批切流与回源限流，避免指望故障时拉新机。",
+        "staff": "点破 96%→84% 仅跌 12 个百分点即 4 倍压垮源站，并拆出 180 POP 36,000 路惊群扇出。；明确 Collapsed Forwarding 需用 Hit-for-Pass 豁免不可缓存动态路径，防止串行阻塞尾延迟。",
+        "strong": "推导未命中放大公式，算出 7 倍（112k RPS）击穿与 10 秒 67 万积压。；给出无 Shield 现场的 32k 限流（71.11%）加 RFC 5861 stale-if-error 承接 35.2k 组合动作。"
+      },
+      "stage": 1,
+      "title": "主 CDN 故障切流压垮源站：命中率跌 24 个百分点如何制造 7 倍回源雪崩"
+    },
+    {
+      "antiPattern": "A3（忽略状态粘滞的一键切流）",
+      "antiPatterns": [
+        "A3（忽略状态粘滞的一键切流）",
+        "A8（无保护机制全量破坏与二次冲垮）"
+      ],
+      "brief": "拓扑与基线规模：多租户 SaaS 与门户平台前置 200 个边缘 CDN POP，全站峰值 Q_total = 120,000 RPS，常态命中率 h_warm = 92%（回源 9,600 RPS）。源站物理上限 C_origin = 30,000 RPS（80% 安全水位 24,000 RPS），日常利用率 32.00%。 双线安全事故突发：SOC 与客服同时报出两起边缘缓存灾难：",
+      "calc": "calc/02.py drill_2",
+      "chapter": "DRILL-02",
+      "chapterHref": "../02-global-edge-cdn-mobile/",
+      "chapterTitle": "DRILL-02 演练 2",
+      "id": "02-2",
+      "prompt": "拓扑与基线规模：多租户 SaaS 与门户平台前置 200 个边缘 CDN POP，全站峰值 Q_total = 120,000 RPS，常态命中率 h_warm = 92%（回源 9,600 RPS）。源站物理上限 C_origin = 30,000 RPS（80% 安全水位 24,000 RPS），日常利用率 32.00%。 双线安全事故突发：SOC 与客服同时报出两起边缘缓存灾难：",
+      "r2": {
+        "correct": "1. 基线负载与污染页面暴露面（Q_total = 120,000 RPS，h_warm = 0.92，C_origin = 30,000 RPS）：",
+        "formula": "n_pops=200 · q_total_rps=120000 · c_origin_rps=30000 · c_origin_safe_rps=24000",
+        "label": "calc/02.py drill_2",
+        "value": "200"
+      },
+      "rubric": {
+        "pass": "反对全站 Purge-All，知道先改规则再清缓存。；指出 Vary: Cookie/UA 会毁掉命中率。",
+        "staff": "识别 2/200 掉队 POP 滞后 180 秒泄出 900 次毒响应的风险，叠加 Cache-Key Epoch 盐瞬间逻辑隔离。；确立「未入键头剥离」「鉴权页强制 private, no-store」「静态规则必校 MIME」三条边缘不变量。",
+        "strong": "严分 PII 必须 Hard Purge（禁 Soft Purge），算出 3% 切片硬清源站仅 43.04% 而全清达 340%。；算出 10 万倍基数爆炸与 352% 源站击穿，提出 3 档设备桶与白名单查询参数归一化。"
+      },
+      "stage": 1,
+      "title": "Edge 缓存键投毒与多租户串页止血：为何全站 Purge-All 与粗放 Vary 会制造二次雪崩"
+    },
+    {
+      "antiPattern": "A1（均值与绿灯幻觉）",
+      "antiPatterns": [
+        "A1（均值与绿灯幻觉）",
+        "A7（救火通道与受灾业务同域自锁）"
+      ],
+      "brief": "全球与局部占比：全球短视频与社交应用覆盖 40 个国家，峰值总流量 Q_global = 500,000 RPS，基线端到端失败率 e_base = 0.15%，分钟级自然流量波动 \\pm 2.50%（\\pm 12,500 RPS）。Country-X 占全球 2.0%（10,000 RPS），其最大移动运营商 ISP-M 占该国 40%，即 Q_isp = 4,000 RPS（仅占全球 0.80%，对应约 80 万日活用户）。平台全局告警红线为「全站错误率连续 3 分钟超过 1.0%」，人群 SLO 为 99.9",
+      "calc": "calc/02.py drill_3",
+      "chapter": "DRILL-02",
+      "chapterHref": "../02-global-edge-cdn-mobile/",
+      "chapterTitle": "DRILL-02 演练 3",
+      "id": "02-3",
+      "prompt": "全球与局部占比：全球短视频与社交应用覆盖 40 个国家，峰值总流量 Q_global = 500,000 RPS，基线端到端失败率 e_base = 0.15%，分钟级自然流量波动 \\pm 2.50%（\\pm 12,500 RPS）。Country-X 占全球 2.0%（10,000 RPS），其最大移动运营商 ISP-M 占该国 40%，即 Q_isp = 4,000 RPS（仅占全球 0.80%，对应约 80 万日活用户）。平台全局告警红线为「全站错误率连续 3 分钟超过 1.0%」，人群 SLO 为 99.9",
+      "r2": {
+        "correct": "1. 幸存者偏差与分母稀释（Q_global = 500,000 RPS，ISP-M = 4,000 RPS 即 0.80%，黑洞丢包 95%）：",
+        "formula": "q_global_rps=500000 · q_country_rps=10000 · q_isp_rps=4000 · isp_global_share_pct=0.8",
+        "label": "calc/02.py drill_3",
+        "value": "500000"
+      },
+      "rubric": {
+        "pass": "识别 5xx 捕获不到公网黑洞，提出查地区拨测与分国流量。；反对全球切商，主张只切受影响国家或运营商。",
+        "staff": "算出人群 950x 燃烧率与 45.47 分钟耗尽预算，结合 Navigation Timing 与 Looking Glass 速定网络断链。；联动 EDNS0 ECS、HTTP-DNS 与端侧静态竞速备用保护，实现秒级局部逃逸且杜绝端侧无序乱切。",
+        "strong": "量化 0.80% 分母稀释（0.9088% < 1%）与 0.76% 流量跌幅被抖动淹没，并点出 RUM 同域自依赖。；精确对比单 ISP（+2.49%）、单国（+6.22%）与全球恐慌切流（+311.11% 压垮源站）的源站代价。"
+      },
+      "stage": 1,
+      "title": "单国运营商 BGP/DNS 断链但全球大盘全绿：拆穿分母稀释与幸存者偏差"
+    },
+    {
+      "antiPattern": "A4（多层无预算重试与同步惊群）",
+      "antiPatterns": [
+        "A4（多层无预算重试与同步惊群）"
+      ],
+      "brief": "拓扑与基线规模：移动 App 晚高峰 200 万活跃终端产生动态 API 常态流量 Q_0 = 100,000 RPS。边缘 API 网关上限 C_gw = 160,000 RPS（安全 80% = 128,000 RPS），下游业务集群上限 C_be = 140,000 RPS（安全 80% = 112,000 RPS），常态单次失败率 0.1%。 潜伏的多跳重试配置：移动端 SDK 设 max_retries = 4（共 5 次尝试）且固定 500 ms 无抖动重传；API 网关内部又配 max_retries",
+      "calc": "calc/02.py drill_4",
+      "chapter": "DRILL-02",
+      "chapterHref": "../02-global-edge-cdn-mobile/",
+      "chapterTitle": "DRILL-02 演练 4",
+      "id": "02-4",
+      "prompt": "拓扑与基线规模：移动 App 晚高峰 200 万活跃终端产生动态 API 常态流量 Q_0 = 100,000 RPS。边缘 API 网关上限 C_gw = 160,000 RPS（安全 80% = 128,000 RPS），下游业务集群上限 C_be = 140,000 RPS（安全 80% = 112,000 RPS），常态单次失败率 0.1%。 潜伏的多跳重试配置：移动端 SDK 设 max_retries = 4（共 5 次尝试）且固定 500 ms 无抖动重传；API 网关内部又配 max_retries",
+      "r2": {
+        "correct": "1. 多跳重试乘积放大（E[A(p, r)] = (1 - p^{r+1}) / (1 - p)，Q_0 = 100,000 RPS，C_be = 140,000 RPS）：",
+        "formula": "q0_rps=100000 · c_gw_rps=160000 · c_gw_safe_rps=128000 · c_be_rps=140000",
+        "label": "calc/02.py drill_4",
+        "value": "100000"
+      },
+      "rubric": {
+        "pass": "识破根因已修但被重试锁死，反对盲目重启后端。；提出关网关重试并在边缘快返 429 压低流量。",
+        "staff": "同步量化 20 万端同步脉冲 400 万 RPS（25x 网关）及 Full Jitter 40 倍削峰。；用令牌桶保弱网单次体验、用 Retry-After/远控治理老端，并引入 QUIC 连接迁移消解切换黑洞。",
+        "strong": "推出几何级数倍率（35% 放大 2.82x、80% 锁死 8.20x）与 86.35% 退坑降载深度。；应用 K=2 端侧自适应限流三档值与单层 10% 重试预算守住 78.57% 水位。"
+      },
+      "stage": 1,
+      "title": "移动端弱网无界重试引发网关雪崩：多跳乘积亚稳态与客户端自适应熔断"
+    },
+    {
+      "antiPattern": "A3（忽略状态粘滞的一键切流）",
+      "antiPatterns": [
+        "A3（忽略状态粘滞的一键切流）"
+      ],
+      "brief": "95 计费约定与基线：全球直播与短视频平台在主 CDN-A 按行业通行 95 计费（95th-Percentile Burstable Billing）结算：30 天内每 5 分钟采样 1 次，共 8,640 窗，剔除最高 5%（432 窗 = 36.0 小时免窗），按第 433 高窗结算全月带宽。日常晚高峰 B_base = 800.0 Gbps（02:00–06:00 低谷 250.0 Gbps），单价 USD 0.45 / Mbps / 月（USD 450 / Gbps / 月），常态月账单 360,000 ",
+      "calc": "calc/02.py drill_5",
+      "chapter": "DRILL-02",
+      "chapterHref": "../02-global-edge-cdn-mobile/",
+      "chapterTitle": "DRILL-02 演练 5",
+      "id": "02-5",
+      "prompt": "95 计费约定与基线：全球直播与短视频平台在主 CDN-A 按行业通行 95 计费（95th-Percentile Burstable Billing）结算：30 天内每 5 分钟采样 1 次，共 8,640 窗，剔除最高 5%（432 窗 = 36.0 小时免窗），按第 433 高窗结算全月带宽。日常晚高峰 B_base = 800.0 Gbps（02:00–06:00 低谷 250.0 Gbps），单价 USD 0.45 / Mbps / 月（USD 450 / Gbps / 月），常态月账单 360,000 ",
+      "r2": {
+        "correct": "1. 95 计费 36 小时悬崖（30 天 × 24h × 12 窗/h）：",
+        "formula": "total_windows=8640 · free_windows=432 · free_hours=36.0 · billing_rank=433",
+        "label": "calc/02.py drill_5",
+        "value": "8640"
+      },
+      "rubric": {
+        "pass": "算出 30 天 5% 免窗 = 36.0h（432 窗），理解跨 1 小时即全月翻倍。；反对对视频分片吐硬 429，主张停后台任务与降清晰度。",
+        "staff": "在 34 小时水线提前设防（留 2h 容错），防止采样时钟对齐误差意外踏入第 433 窗。；结合 HLS/DASH 清单改写与分等级用户保护（VIP 保 1080p），杜绝卡顿重试放大。",
+        "strong": "量化第 37 小时 36 万美元边际惩罚，指出 OTA 错峰凌晨 490 Gbps 属零成本填谷。；精准拆解 OTA 240G + 预加载 160G + ABR 720p 400G = 800G，实现 0% 断流。"
+      },
+      "stage": 1,
+      "title": "95 计费峰值突发与分级限流取舍：36 小时悬崖、平滑削峰与隐性云出口税"
+    },
+    {
+      "antiPattern": "A8（无保护机制全量破坏与二次冲垮）",
+      "antiPatterns": [
+        "A8（无保护机制全量破坏与二次冲垮）"
+      ],
+      "brief": "拓扑与复制基线：核心交易库采用 MySQL 8.4 一主两从架构，跨同城三可用区部署：主库 DB-P（AZ-A），高配从库 DB-S1（AZ-B）与 DB-S2（AZ-C），全集群开启 GTID 与增强半同步复制（rpl_semi_sync_source_wait_point = AFTER_SYNC，等待至少 1 个从库落盘中继日志后提交）。但运维为防跨区抖动阻塞主库提交，将默认的 10,000 ms 超时人为压低至 rpl_semi_sync_source_timeout = 1000 ms 。 写入负载与 S",
+      "calc": "calc/03.py drill_1",
+      "chapter": "DRILL-03",
+      "chapterHref": "../03-database-ha-online-migration/",
+      "chapterTitle": "DRILL-03 演练 1",
+      "id": "03-1",
+      "prompt": "拓扑与复制基线：核心交易库采用 MySQL 8.4 一主两从架构，跨同城三可用区部署：主库 DB-P（AZ-A），高配从库 DB-S1（AZ-B）与 DB-S2（AZ-C），全集群开启 GTID 与增强半同步复制（rpl_semi_sync_source_wait_point = AFTER_SYNC，等待至少 1 个从库落盘中继日志后提交）。但运维为防跨区抖动阻塞主库提交，将默认的 10,000 ms 超时人为压低至 rpl_semi_sync_source_timeout = 1000 ms 。 写入负载与 S",
+      "r2": {
+        "correct": "1. Binlog 生成速率与未发送缺口（硬 RPO 边界）：",
+        "formula": "w_tps=6400 · order_tps=320 · r_gen_mibs=25.0 · gmv_per_min_usd=960000",
+        "label": "calc/03.py drill_1",
+        "value": "6400"
+      },
+      "rubric": {
+        "pass": "识别半同步已退化为异步，明确切主与等待之间的 RPO/RTO 冲突并交业务拍板。；知道旧主复活会造成双写，要求先隔离旧主。",
+        "staff": "5 分钟算出 5.33 倍误删放大、WRITESET 45 s RTO 与 30 min 捞盘 2,880 万美元（100 倍敞口）机会成本，给出量化裁决。；在模板层固化默认 super_read_only=ON、代理撤销旧凭据与支付回调幂等补单完整链路。",
+        "strong": "精准区分 I/O 线程接收缺口（18 s）与 SQL 线程本地积压（78 s），拦住 RESET REPLICA 误操作。；指出游离事务破坏 GTID 集合，提出离线 mysqlbinlog 抽差对账后全量重建旧主。"
+      },
+      "stage": 2,
+      "title": "高复制延迟下强制切主的 RPO vs RTO 抉择：半同步退化与游离事务防线"
+    },
+    {
+      "antiPattern": "A6（物理与批次共因击穿逻辑多活）",
+      "antiPatterns": [
+        "A6（物理与批次共因击穿逻辑多活）"
+      ],
+      "brief": "表规模与并发基线：MySQL 8.4 InnoDB 核心订单表 orders 存量 12 亿行，物理容量 960 GiB（983,040 MiB）。主库总流量 12,000 QPS，其中 80%（9,600 QPS）直接读写 orders 表，凌晨低峰 orders 流量为 2,000 QPS。稳态单查询平均耗时 4 ms；上游 40 个应用实例各配 30 连接，总连接池上限 P_\\max = 1,200。 变更内容与锁机制：需为 orders 改写字段宽度并新增复合索引（无法走 ALGORITHM=INSTANT",
+      "calc": "calc/03.py drill_2",
+      "chapter": "DRILL-03",
+      "chapterHref": "../03-database-ha-online-migration/",
+      "chapterTitle": "DRILL-03 演练 2",
+      "id": "03-2",
+      "prompt": "表规模与并发基线：MySQL 8.4 InnoDB 核心订单表 orders 存量 12 亿行，物理容量 960 GiB（983,040 MiB）。主库总流量 12,000 QPS，其中 80%（9,600 QPS）直接读写 orders 表，凌晨低峰 orders 流量为 2,000 QPS。稳态单查询平均耗时 4 ms；上游 40 个应用实例各配 30 连接，总连接池上限 P_\\max = 1,200。 变更内容与锁机制：需为 orders 改写字段宽度并新增复合索引（无法走 ALGORITHM=INSTANT",
+      "r2": {
+        "correct": "1. 稳态并发与排他 MDL 队列的 125 ms 爆池斜率（Little 定律）：",
+        "formula": "q_total=12000 · q_orders_peak=9600 · q_orders_offpeak=2000 · pool_max=1200",
+        "label": "calc/03.py drill_2",
+        "value": "12000"
+      },
+      "rubric": {
+        "pass": "识破 INPLACE 非全程无锁，凭 SHOW PROCESSLIST 定位 MDL 等待并优先杀 DDL 止血。；提议用 gh-ost 影子表迁移并做限速保护。",
+        "staff": "用 Little 定律对比 48 并发与 125 ms 爆池斜率，指出默认 1 年 lock_wait_timeout 是放大器。；算出 0.52 s/s 墙钟延迟增速（每 10 分钟增 5.20 min 延迟、停迁后需 18.57 min 追平），定速 28 MiB/s（9.75 h）并量化高峰 200% 爆池 vs 低峰 41.67% 切表差异。",
+        "strong": "联合 metadata_locks 与 innodb_trx 揪出队首 BI 长事务，讲清排他 MDL 优先级连带受波及机理。；识别真瓶颈在从库 35 MiB/s 回放余量而非主库 160 MiB/s，驳回 100 MiB/s 方案。"
+      },
+      "stage": 2,
+      "title": "十亿行核心表在线 DDL 触发元数据锁队列雪崩：MDL 阻塞链与从库限速墙"
+    },
+    {
+      "antiPattern": "A3（忽略状态粘滞的一键切流）",
+      "antiPatterns": [
+        "A3（忽略状态粘滞的一键切流）"
+      ],
+      "brief": "迁移规模与约定：核心资金结算库 payment_ledger 物理容量 4.0 TiB（4,194,304 MiB，20 亿行），写速率 W = 8,000 TPS（日写 6.912 × 10^8 次），读流量 32,000 QPS，由 200 台应用 Pod 访问（每 Pod 40 TPS）。现拆分为 8 个物理分片（Shard 0..7），要求可用性 SLO 99.99%、最终切写停写 ≤ 5 s、资金零丢失且任意阶段可秒级无损回切。 初版方案与试跑异常：项目组提交「应用层双写 + 每日 03:00 离线全表对",
+      "calc": "calc/03.py drill_3",
+      "chapter": "DRILL-03",
+      "chapterHref": "../03-database-ha-online-migration/",
+      "chapterTitle": "DRILL-03 演练 3",
+      "id": "03-3",
+      "prompt": "迁移规模与约定：核心资金结算库 payment_ledger 物理容量 4.0 TiB（4,194,304 MiB，20 亿行），写速率 W = 8,000 TPS（日写 6.912 × 10^8 次），读流量 32,000 QPS，由 200 台应用 Pod 访问（每 Pod 40 TPS）。现拆分为 8 个物理分片（Shard 0..7），要求可用性 SLO 99.99%、最终切写停写 ≤ 5 s、资金零丢失且任意阶段可秒级无损回切。 初版方案与试跑异常：项目组提交「应用层双写 + 每日 03:00 离线全表对",
+      "r2": {
+        "correct": "1. 99.995% 双写必然漂移量与 90 s 单分片抖动敞口：",
+        "formula": "w_tps=8000 · writes_per_day=691200000 · p_err=5e-05 · drift_per_day=34560",
+        "label": "calc/03.py drill_3",
+        "value": "8000"
+      },
+      "rubric": {
+        "pass": "指出应用双写无事务原子性，网络超时或进程崩溃必然制造不一致。；知道全表扫描易受并发写入干扰，提出二次复核过滤假阳性。",
+        "staff": "算出 99.995% 双写日漂 34,560 行（14 天 48.38 万行）与 90 s 单分片抖动 9 万行敞口，从数量级终结双写方案。；量化 2.91 h 扫描窗内 8,389 万活水变更与 99.97% 热块误报率，证明无快照盲扫完全失效。",
+        "strong": "拆出漏写、幽灵行与 ABA 乱序覆盖三类根因，明确建议废弃应用双写改走单主 CDC。；提出 GTID/LSN 一致快照位点（VDiff）加流式增量复核，48 h 零差后灰度切读。"
+      },
+      "stage": 2,
+      "title": "双写分片迁移中的静默数据漂移：幂等围栏、快照对账与反向 CDC 回切"
+    },
+    {
+      "antiPattern": "A5（逆向调参制造振荡与活锁）",
+      "antiPatterns": [
+        "A5（逆向调参制造振荡与活锁）",
+        "A6（物理与批次共因击穿逻辑多活）"
+      ],
+      "brief": "共识拓扑与约定：5 节点 etcd / Raft 集群（N1..N5，法定多数派 Q = 3），跨同城三可用区部署（AZ-A N1, N2，AZ-B N3, N4，AZ-C N5），支撑 K8s 控制面与分布式锁服务（写请求 1,500 RPS），可用性 SLO 99.99%（30 天月度错误预算 4.32 min）。 协议与磁盘基线：跨区 RTT 2 ms，健康本地 NVMe 的 WAL fsync P99 为 8 ms（满足 etcd 官方 < 10 ms 推荐 ）。心跳 heartbeat-interval ",
+      "calc": "calc/03.py drill_4",
+      "chapter": "DRILL-03",
+      "chapterHref": "../03-database-ha-online-migration/",
+      "chapterTitle": "DRILL-03 演练 4",
+      "id": "03-4",
+      "prompt": "共识拓扑与约定：5 节点 etcd / Raft 集群（N1..N5，法定多数派 Q = 3），跨同城三可用区部署（AZ-A N1, N2，AZ-B N3, N4，AZ-C N5），支撑 K8s 控制面与分布式锁服务（写请求 1,500 RPS），可用性 SLO 99.99%（30 天月度错误预算 4.32 min）。 协议与磁盘基线：跨区 RTT 2 ms，健康本地 NVMe 的 WAL fsync P99 为 8 ms（满足 etcd 官方 < 10 ms 推荐 ）。心跳 heartbeat-interval ",
+      "r2": {
+        "correct": "1. 未开 Pre-Vote 的写不可用比例与月预算烧穿时长：",
+        "formula": "n_nodes=5 · quorum=3 · heartbeat_ms=100 · election_timeout_ms=1000",
+        "label": "calc/03.py drill_4",
+        "value": "5"
+      },
+      "rubric": {
+        "pass": "凭 wal_fsync 定位 N5 慢盘，知道关闭 Pre-Vote 会触发频繁干扰选主。；反对把选主超时拉到 10 s，主张开启 Pre-Vote。",
+        "staff": "算出每分失稳 21.6 s（36% 不可用）与 12.0 min 烧穿 99.99% 月预算，量化少数派打垮多数派的杠杆效应。；算出 0.007475% 慢尾概率与 20 s 切主代价，同时指出 Leader 自身 2% 慢盘恶化 P99 50 倍的不对称性。",
+        "strong": "讲清高任期 RequestVote 逼退健康 Leader 的协议机理，果断先隔离 N5 止血。；用顺序统计解释 5 节点提交只需最快 2 从，单从慢盘对 P99 几乎无影响。"
+      },
+      "stage": 2,
+      "title": "Raft/Paxos 多数派遭遇单节点慢盘引发选主抖动：Pre-Vote 与磁盘隔离"
+    },
+    {
+      "antiPattern": "A2（名义冗余与假备份）",
+      "antiPatterns": [
+        "A2（名义冗余与假备份）"
+      ],
+      "brief": "数据库与备份现状：核心资产 PostgreSQL 17 主库物理容量 6.0 TiB（6,144 GiB，即 6,291,456 MiB），采用一主两从流复制（AZ-B 同步备库、AZ-C 异步读库），尚未部署延迟从库或存储级块快照。冷备策略为每日 02:00 用 pgBackRest 做物理全备至对象存储（zstd 压缩比 2.5 倍，压缩后 2,457.6 GiB），并持续归档 16 MiB WAL 段 。 写入负载与硬约定：日间平均 WAL 生成速率 R_gen = 60 MiB/s（210.94 GiB/h",
+      "calc": "calc/03.py drill_5",
+      "chapter": "DRILL-03",
+      "chapterHref": "../03-database-ha-online-migration/",
+      "chapterTitle": "DRILL-03 演练 5",
+      "id": "03-5",
+      "prompt": "数据库与备份现状：核心资产 PostgreSQL 17 主库物理容量 6.0 TiB（6,144 GiB，即 6,291,456 MiB），采用一主两从流复制（AZ-B 同步备库、AZ-C 异步读库），尚未部署延迟从库或存储级块快照。冷备策略为每日 02:00 用 pgBackRest 做物理全备至对象存储（zstd 压缩比 2.5 倍，压缩后 2,457.6 GiB），并持续归档 16 MiB WAL 段 。 写入负载与硬约定：日间平均 WAL 生成速率 R_gen = 60 MiB/s（210.94 GiB/h",
+      "r2": {
+        "correct": "1. 14 小时累积 WAL 与单流冷备物理墙：",
+        "formula": "db_gib=6144 · compressed_gib=2457.6 · wal_gen_mibs=60 · wal_14h_gib=2953.125",
+        "label": "calc/03.py drill_5",
+        "value": "6144"
+      },
+      "rubric": {
+        "pass": "知道流复制即时同步误删，先保住活跃本地 WAL 并在新机恢复，绝不原地覆写。；提出增配延迟从库抵御逻辑误删秒级传播。",
+        "staff": "算出单流 22.15 h 与 16 并发仍达 4.91 h，点破单线程 startup 220 MiB/s 上限令堆百 G 网卡无效。；推导 D_\\max = 91.67 min，组合「90 min 延迟从库（29.55 min）+ 小时块快照（23.36 min）+ 不可变 S3（4.91 h）」三层防线。",
+        "strong": "拆出全备下载与 WAL 回放两段耗时，识别单流冷备远超 30 分钟约定。；发现 4 小时延迟从库同样回放超时，引入存储级小时快照缩短追赶窗。"
+      },
+      "stage": 2,
+      "title": "误删生产主库后冷备 + WAL 回放 RTO 压缩：带宽墙、单线程回放与分层回溯"
+    },
+    {
+      "antiPattern": "A4（多层无预算重试与同步惊群）",
+      "antiPatterns": [
+        "A4（多层无预算重试与同步惊群）"
+      ],
+      "brief": "拓扑与容量基线：大促详情服务部署在 M = 120 个无状态 Pod，访问 16 分片 Redis Cluster，底层为一主两从 MySQL。单 Redis 分片（8 KiB 载荷）极限 C_redis = 120,000 QPS（安全线 90,000 QPS）、出口网卡 10 Gbps；MySQL 只读上限 C_db = 8,000 QPS（70% 安全线 5,600 QPS），每 Pod 20 条 DB 连接（总池 2,400），工作线程池 200。 热点与延迟特征：爆款 sku:top1（V = 8 KiB",
+      "calc": "calc/04.py drill_1",
+      "chapter": "DRILL-04",
+      "chapterHref": "../04-cache-mq-streaming-overload/",
+      "chapterTitle": "DRILL-04 演练 1",
+      "id": "04-1",
+      "prompt": "拓扑与容量基线：大促详情服务部署在 M = 120 个无状态 Pod，访问 16 分片 Redis Cluster，底层为一主两从 MySQL。单 Redis 分片（8 KiB 载荷）极限 C_redis = 120,000 QPS（安全线 90,000 QPS）、出口网卡 10 Gbps；MySQL 只读上限 C_db = 8,000 QPS（70% 安全线 5,600 QPS），每 Pod 20 条 DB 连接（总池 2,400），工作线程池 200。 热点与延迟特征：爆款 sku:top1（V = 8 KiB",
+      "r2": {
+        "correct": "1. 缓存未过期前的单分片 CPU 与 10 Gbps 网卡天花板：",
+        "formula": "m_pods=120 · q_hot_qps=150000 · shard_cpu_util_pct=125.0 · hot_egress_gbps=9.8304",
+        "label": "calc/04.py drill_1",
+        "value": "120"
+      },
+      "rubric": {
+        "pass": "指出失效会压垮数据库，知道分布式锁自旋会加重 Redis 负担。；提出用 singleflight 合并回源并给 TTL 加随机抖动。",
+        "staff": "5 分钟内同时量化网卡 9.83 Gbps、9 轮自旋 135 万 QPS 与线程池 112.5% 耗尽三条放大链。；给出 DoChan + Context 超时 + Forget 安全写法，区分弱一致 L1 与强一致多副本键 + Lease 路线。",
+        "strong": "算出缓存未过期前 15 万 QPS 与 8 KiB 已逼近 10 Gbps 网卡上限，定位单分片先崩。；识破 200 键对齐过期跨百 Pod 仍砸出 24,000 并发，并预警领跑协程慢查传染。"
+      },
+      "stage": 2,
+      "title": "大促热 Key 失效击穿与分布式合并锁反噬"
+    },
+    {
+      "antiPattern": "A5（逆向调参制造振荡与活锁）",
+      "antiPatterns": [
+        "A5（逆向调参制造振荡与活锁）"
+      ],
+      "brief": "拓扑与扩容规模：信息流 Redis Cluster 从 N_1 = 8 主分片（2,048 槽/分片、24 GiB/分片，总 192 GiB）在线扩容至 N_2 = 12 主分片（1,365 槽、16 GiB），共迁出 5,461 槽（683 槽、8 GiB/旧分片，总 64 GiB）。 流量与客户端约定：单分片稳态 Q_shard = 60,000 QPS，常规耗时 0.08 ms、机房 RTT 0.4 ms。80 个 Pod 每台共享连接池 P = 64（总池 5,120），超时 50 ms 且默认重试 1 次",
+      "calc": "calc/04.py drill_2",
+      "chapter": "DRILL-04",
+      "chapterHref": "../04-cache-mq-streaming-overload/",
+      "chapterTitle": "DRILL-04 演练 2",
+      "id": "04-2",
+      "prompt": "拓扑与扩容规模：信息流 Redis Cluster 从 N_1 = 8 主分片（2,048 槽/分片、24 GiB/分片，总 192 GiB）在线扩容至 N_2 = 12 主分片（1,365 槽、16 GiB），共迁出 5,461 槽（683 槽、8 GiB/旧分片，总 64 GiB）。 流量与客户端约定：单分片稳态 Q_shard = 60,000 QPS，常规耗时 0.08 ms、机房 RTT 0.4 ms。80 个 Pod 每台共享连接池 P = 64（总池 5,120），超时 50 ms 且默认重试 1 次",
+      "r2": {
+        "correct": "1. 8 扩 12 分片的槽位与数据迁移总量：",
+        "formula": "slots_migrated_total=5461 · slots_export_per_old=683 · total_migrate_gib=64.0 · export_per_old_g",
+        "label": "calc/04.py drill_2",
+        "value": "5461"
+      },
+      "rubric": {
+        "pass": "知道单线程会被大键阻塞，提出先停迁移并排查慢日志。；建议改至凌晨低峰迁移并事前拆分大键。",
+        "staff": "精确算清四段冻结（2,574.85 ms）与 50 ms 超时重试 6,000/5,120（117.19%）全局池击穿算术。；兼顾 -ASK 重定向 3 倍延迟（0.4→1.2 ms）与跨键 -TRYAGAIN 风险，限定单分片并发迁移槽数为 1。",
+        "strong": "拆出 MIGRATE 在源端同步 DUMP 并阻塞等目标 RESTORE 的链路，定位共享连接池连带受波及。；否决「调大超时硬扛」，定量给出 128 KiB 拆键（停顿 2.37 ms）、开 lazyfree 与 20 MiB/s 限速窗口。"
+      },
+      "stage": 2,
+      "title": "Redis 集群扩缩容槽位迁移导致 P99 尾延迟毛刺"
+    },
+    {
+      "antiPattern": "A5（逆向调参制造振荡与活锁）",
+      "antiPatterns": [
+        "A5（逆向调参制造振荡与活锁）"
+      ],
+      "brief": "拓扑与吞吐基线：fulfillment-cg 消费 order.events（P = 96 分区，写入 24,000 msg/s，250 msg/s/分区），部署 N = 48 Pod（2 分区/Pod）。单条正常耗时 1.4 ms，单 Pod 上限 714.29 msg/s、全组 34,285.71 msg/s（水位 70.00%）。 配置与触发：研发设 max.poll.interval.ms = 60 s、max.poll.records = 1,000，沿用 Eager RangeAssignor 且无 g",
+      "calc": "calc/04.py drill_3",
+      "chapter": "DRILL-04",
+      "chapterHref": "../04-cache-mq-streaming-overload/",
+      "chapterTitle": "DRILL-04 演练 3",
+      "id": "04-3",
+      "prompt": "拓扑与吞吐基线：fulfillment-cg 消费 order.events（P = 96 分区，写入 24,000 msg/s，250 msg/s/分区），部署 N = 48 Pod（2 分区/Pod）。单条正常耗时 1.4 ms，单 Pod 上限 714.29 msg/s、全组 34,285.71 msg/s（水位 70.00%）。 配置与触发：研发设 max.poll.interval.ms = 60 s、max.poll.records = 1,000，沿用 Eager RangeAssignor 且无 g",
+      "r2": {
+        "correct": "1. 稳态能力与错误配置批次超时：",
+        "formula": "partitions=96 · n_pods=48 · r_prod_msg_s=24000 · c_pod_norm_msg_s=714.29",
+        "label": "calc/04.py drill_3",
+        "value": "96"
+      },
+      "rubric": {
+        "pass": "识别 max.poll.interval.ms 超时诱发重平衡，提出缩批并停发版。；知道把 RangeAssignor 切到 CooperativeStickyAssignor。",
+        "staff": "量化占空比跌至 28%（9,600 < 24,000）、10 分钟 864 万积压及 14 分钟追平窗口。；算出静态成员把 48 Pod 滚发积压压低 2,073.6 倍至 1 万条，协作协议保住 97.92% 分区。",
+        "strong": "拦住风暴期扩容，阐明「满包超时 → 踢出 → 全局 STW → 重复消费」自持完整链路。；准确区分 KIP-345 静态成员（消滚发重平衡）与 KIP-429/KIP-848（消宕机 STW）的边界。"
+      },
+      "stage": 2,
+      "title": "Kafka 消费组反复 Rebalance 导致全链路消费停摆"
+    },
+    {
+      "antiPattern": "A4（多层无预算重试与同步惊群）",
+      "antiPatterns": [
+        "A4（多层无预算重试与同步惊群）",
+        "A8（无保护机制全量破坏与二次冲垮）"
+      ],
+      "brief": "拓扑与容量红线：支付回调经主队列 pay.callbacks 写核心 MySQL，白天峰值 6,000 TPS（夜间 2,000 TPS）。主库物理上限 10,000 TPS、80% 安全线 8,000 TPS（白天安全余量 2,000 TPS）。正常单写 5 ms，实时回调 SLO P99 ≤ 5 s。 积压与异常配置：此前 30 分钟（1,800 秒）抖动致 25% 回调转入 pay.callbacks.dlq，积压 2,700,000 条，含 2%（54,000 条）异常配置消息——每次均触发 500 ms ",
+      "calc": "calc/04.py drill_4",
+      "chapter": "DRILL-04",
+      "chapterHref": "../04-cache-mq-streaming-overload/",
+      "chapterTitle": "DRILL-04 演练 4",
+      "id": "04-4",
+      "prompt": "拓扑与容量红线：支付回调经主队列 pay.callbacks 写核心 MySQL，白天峰值 6,000 TPS（夜间 2,000 TPS）。主库物理上限 10,000 TPS、80% 安全线 8,000 TPS（白天安全余量 2,000 TPS）。正常单写 5 ms，实时回调 SLO P99 ≤ 5 s。 积压与异常配置：此前 30 分钟（1,800 秒）抖动致 25% 回调转入 pay.callbacks.dlq，积压 2,700,000 条，含 2%（54,000 条）异常配置消息——每次均触发 500 ms ",
+      "r2": {
+        "correct": "1. 积压规模、异常配置重试放大与二次击穿：",
+        "formula": "r_live_peak_tps=6000 · c_db_max_tps=10000 · c_db_safe_tps=8000 · spare_safe_peak_tps=2000",
+        "label": "calc/04.py drill_4",
+        "value": "6000"
+      },
+      "rubric": {
+        "pass": "指出回放叠加实时压垮数据库上限，要求先停回放并限速。；建议低峰期回放并把坏消息记日志跳过。",
+        "staff": "同步算清 14,640 TPS（146.4%）写墙与 2% 异常配置 5 次慢锁霸占 91.07% 线程池两笔硬算术。；设计四级队列拓扑（主/退避重试/独立 Redrive/异常配置检疫库），确定性错误严格 0 重试隔离。",
+        "strong": "识别回灌主 Topic 引发 FIFO 队头阻塞（270 秒击穿 5 秒 SLO），坚持独立通道。；按 80% 安全线减实时加缓冲定出峰 1,500 / 谷 5,500 TPS，算出 30 分钟与 8.18 分钟排空。"
+      },
+      "stage": 2,
+      "title": "死信队列集中回放二次打垮下游核心库"
+    },
+    {
+      "antiPattern": "A5（逆向调参制造振荡与活锁）",
+      "antiPatterns": [
+        "A5（逆向调参制造振荡与活锁）"
+      ],
+      "brief": "拓扑与硬件基线：风控 Flink 作业并行度 P = 64（16 台 TM，每台 4 Slot、16 GiB RAM、本地 NVMe 写上限 500 MiB/s、70% 安全线 350 MiB/s）。稳态输入 320,000 events/s（5,000 events/s/子任务，单条 512 B）。EmbeddedRocksDB 增量 Checkpoint 周期 60 s、超时 120 s、单 TM 对象存储上传 120 MiB/s，默认 Aligned 模式 。 状态膨胀：(device_id, ip) 算子漏",
+      "calc": "calc/04.py drill_5",
+      "chapter": "DRILL-04",
+      "chapterHref": "../04-cache-mq-streaming-overload/",
+      "chapterTitle": "DRILL-04 演练 5",
+      "id": "04-5",
+      "prompt": "拓扑与硬件基线：风控 Flink 作业并行度 P = 64（16 台 TM，每台 4 Slot、16 GiB RAM、本地 NVMe 写上限 500 MiB/s、70% 安全线 350 MiB/s）。稳态输入 320,000 events/s（5,000 events/s/子任务，单条 512 B）。EmbeddedRocksDB 增量 Checkpoint 周期 60 s、超时 120 s、单 TM 对象存储上传 120 MiB/s，默认 Aligned 模式 。 状态膨胀：(device_id, ip) 算子漏",
+      "r2": {
+        "correct": "1. 缺失 TTL 的 14 天状态膨胀：",
+        "formula": "parallelism=64 · n_tm=16 · r_in_total=320000 · daily_state_gib=38.15",
+        "label": "calc/04.py drill_5",
+        "value": "64"
+      },
+      "rubric": {
+        "pass": "知道超时源自反压，反对盲目拉大 checkpoint.timeout。；提出启用 Unaligned Checkpoint 绕过反压先保位点。",
+        "staff": "算清热分区 327.68 秒超时与 3 小时 34.56 亿条重放敞口，联动诊断 RocksDB L0 写停顿。；配合 aligned-checkpoint-timeout 渐进切换，权衡恢复重放延迟、存储 I/O 与扩缩容受限代价。",
+        "strong": "拆解 Alignment Duration 与热键子任务指标，阐明屏障在 19.6 万缓冲后排队机理。；量化 6.0 GiB 在途快照开销（膨胀 2.31 倍至 10.58 GiB），明确仅作应急止血。"
+      },
+      "stage": 2,
+      "title": "有状态流计算 Checkpoint 反压超时与状态膨胀"
+    },
+    {
+      "antiPattern": "A4（多层无预算重试与同步惊群）",
+      "antiPatterns": [
+        "A4（多层无预算重试与同步惊群）"
+      ],
+      "brief": "四层同步调用拓扑：电商核心下单链路包含四级同步 RPC：边缘网关（L_1）-> 订单编排（L_2）-> 库存预占（L_3）-> 计价与核心账务服务（L_4）。晚高峰入口稳态流量 Q_0 = 20,000 RPS。 瓶颈容量与基线：前三级水平冗余充足，瓶颈位于 L_4。经压测确认 L_4 稳态饱和上限 C_4 = 30,000 RPS（日常利用率 ρ_0 = 66.67%），等效基础服务耗时 S_4 = 15 ms，稳态平均响应 W_0 = 45.0 ms，端到端 P99 SLO 要求 ≤ 250 ms。",
+      "calc": "calc/05.py drill_1",
+      "chapter": "DRILL-05",
+      "chapterHref": "../05-metastable-control-loops/",
+      "chapterTitle": "DRILL-05 演练 1",
+      "id": "05-1",
+      "prompt": "四层同步调用拓扑：电商核心下单链路包含四级同步 RPC：边缘网关（L_1）-> 订单编排（L_2）-> 库存预占（L_3）-> 计价与核心账务服务（L_4）。晚高峰入口稳态流量 Q_0 = 20,000 RPS。 瓶颈容量与基线：前三级水平冗余充足，瓶颈位于 L_4。经压测确认 L_4 稳态饱和上限 C_4 = 30,000 RPS（日常利用率 ρ_0 = 66.67%），等效基础服务耗时 S_4 = 15 ms，稳态平均响应 W_0 = 45.0 ms，端到端 P99 SLO 要求 ≤ 250 ms。",
+      "r2": {
+        "correct": "1. 基线稳态与多跳重试上限（Q_0 = 20,000，C_4 = 30,000，S_4 = 15 ms，h = 3，r = 2）：",
+        "formula": "q0_rps=20000 · c4_rps=30000 · rho0=0.6667 · w0_ms=45.0",
+        "label": "calc/05.py drill_1",
+        "value": "20000"
+      },
+      "rubric": {
+        "pass": "意识到触发虽已结束但重试让 L_4 持续满载，否决盲目重启。；提出临时限流并关闭部分重试释放压力。",
+        "staff": "5 分钟内分清触发因素与维持正反馈，算出 4.51× 冲击、3.19× 锁死与 25% 产能退化。；精确算出 71.81% 逃逸降载深度，设计「断重试 + 深弃载 + 阶梯慢放量」逃逸剧本。",
+        "strong": "对比入口与 L_4 入站流量比值，定性指出三跳重试指数级放大。；论证小幅限流 30% 跨不过恢复门槛，主张先断内层重试再边缘深弃载。"
+      },
+      "stage": 3,
+      "title": "多跳重试放大与亚稳态锁死：短时抖动引发的持久拥塞"
+    },
+    {
+      "antiPattern": "A5（逆向调参制造振荡与活锁）",
+      "antiPatterns": [
+        "A5（逆向调参制造振荡与活锁）"
+      ],
+      "brief": "弹性拓扑与基线：移动端商品详情 API 部署于 Kubernetes 集群，采用 HPA v2，目标 targetCPUUtilization = 60%。单 Pod 配 cpu.request = 1.0 core、cpu.limit = 2.0 cores（1:2 突发比）。单 Pod 满载 1.0 核线性上限 C_pod,sat = 200 RPS（60% 水位承压 120 RPS）。日常流量 Q_0 = 12,000 RPS，基线 N_0 = 100 Pod。 四段控制死区：线上实测总死区 T_d = 21",
+      "calc": "calc/05.py drill_2",
+      "chapter": "DRILL-05",
+      "chapterHref": "../05-metastable-control-loops/",
+      "chapterTitle": "DRILL-05 演练 2",
+      "id": "05-2",
+      "prompt": "弹性拓扑与基线：移动端商品详情 API 部署于 Kubernetes 集群，采用 HPA v2，目标 targetCPUUtilization = 60%。单 Pod 配 cpu.request = 1.0 core、cpu.limit = 2.0 cores（1:2 突发比）。单 Pod 满载 1.0 核线性上限 C_pod,sat = 200 RPS（60% 水位承压 120 RPS）。日常流量 Q_0 = 12,000 RPS，基线 N_0 = 100 Pod。 四段控制死区：线上实测总死区 T_d = 21",
+      "r2": {
+        "correct": "1. 基线副本、最优副本与总控制死区：",
+        "formula": "q0_rps=12000 · q1_rps=24000 · n0_pods=100 · n_opt_pods=200",
+        "label": "calc/05.py drill_2",
+        "value": "12000"
+      },
+      "rubric": {
+        "pass": "指出缩容窗 30 秒过短与冷启动滞后是振荡主因，否决调快 sync-period。；建议改用 QPS 指标扩容并拉长缩容窗至 300 秒以上。",
+        "staff": "用时滞环路周期（7–14 min）定量解释正弦锯齿并算出 84 万丢包。；对比 20 Pod 热缓冲（省 80% 算力且零丢包）与 100 Pod 过冲，给出 Td_opt=55s 压缩路径。",
+        "strong": "拆出四段总死区 210 秒，定位 1:2 cpu.limit 造成 300 Pod 过冲。；算出 RPS 指标零过冲命中 200 Pod，用热节点池砍掉 90 秒建机滞后。"
+      },
+      "stage": 3,
+      "title": "指标滞后、冷启动与 HPA 锯齿振荡：延迟反馈下的周期过冲"
+    },
+    {
+      "antiPattern": "A4（多层无预算重试与同步惊群）",
+      "antiPatterns": [
+        "A4（多层无预算重试与同步惊群）"
+      ],
+      "brief": "舰队规模：上游 U = 200 台网关实例，单台稳态 120 RPS（合计 Q_0 = 24,000 RPS），同步调用下游支付风控服务（M = 40 台，热态总容量 C_down,warm = 40,000 RPS，日常利用率 60%）。 本地熔断配置：200 台上游各自运行无中心协调的 Resilience4j / Envoy 风格本地熔断器 ：固定冷却窗 waitDurationInOpenState = 30 s（零抖动），半开探针 permittedNumberOfCallsInHalfOpenState",
+      "calc": "calc/05.py drill_3",
+      "chapter": "DRILL-05",
+      "chapterHref": "../05-metastable-control-loops/",
+      "chapterTitle": "DRILL-05 演练 3",
+      "id": "05-3",
+      "prompt": "舰队规模：上游 U = 200 台网关实例，单台稳态 120 RPS（合计 Q_0 = 24,000 RPS），同步调用下游支付风控服务（M = 40 台，热态总容量 C_down,warm = 40,000 RPS，日常利用率 60%）。 本地熔断配置：200 台上游各自运行无中心协调的 Resilience4j / Envoy 风格本地熔断器 ：固定冷却窗 waitDurationInOpenState = 30 s（零抖动），半开探针 permittedNumberOfCallsInHalfOpenState",
+      "r2": {
+        "correct": "1. 同步半开惊群与无斜坡闭合撞墙：",
+        "formula": "u_upstreams=200 · q0_rps=24000 · c_down_warm_rps=40000 · c_down_cold_rps=8000",
+        "label": "calc/05.py drill_3",
+        "value": "200"
+      },
+      "rubric": {
+        "pass": "定位 30 秒方波源于集体同步半开探测，否决粗暴关闭熔断。；指出 n=10 过小易误跳，并提出剔除 4xx 业务错。",
+        "staff": "同时识破半开惊群与闭合阶跃两重陷阱，现场以阶梯限流加降级安全破局。；按流量动态设时间窗与样本下限，清晰切分错误类型与业务舱壁。",
+        "strong": "算出 10,000 RPS 击穿 8,000 冷启下游及闭合瞬间 300% 过载。；用二项分布算出 n=10 舰队误跳 99.97%，抬升 n=100 清零。"
+      },
+      "stage": 3,
+      "title": "分布式熔断器集体误跳与半开惊群：低样本误报与恢复冲击"
+    },
+    {
+      "antiPattern": "A5（逆向调参制造振荡与活锁）",
+      "antiPatterns": [
+        "A5（逆向调参制造振荡与活锁）"
+      ],
+      "brief": "四级串联与倒挂超时：搜索推荐链路为网关（G）-> 特征聚合（A）-> 召回排序（B）-> 精排与存储核心（C）。客户端与网关硬超时 T_G = 200 ms；各跳静态配置呈倒挂漏斗且无 Deadline 传播：G \\to A = 200 ms、A \\to B = 500 ms、B \\to C = 1,000 ms。正常耗时 L_A = 20 ms、L_B = 30 ms、L_C = 40 ms（共 90 ms）。 容量与双峰退化：入口流量 Q_0 = 10,000 RPS。C 层有 480 个并发槽位，40 ms ",
+      "calc": "calc/05.py drill_4",
+      "chapter": "DRILL-05",
+      "chapterHref": "../05-metastable-control-loops/",
+      "chapterTitle": "DRILL-05 演练 4",
+      "id": "05-4",
+      "prompt": "四级串联与倒挂超时：搜索推荐链路为网关（G）-> 特征聚合（A）-> 召回排序（B）-> 精排与存储核心（C）。客户端与网关硬超时 T_G = 200 ms；各跳静态配置呈倒挂漏斗且无 Deadline 传播：G \\to A = 200 ms、A \\to B = 500 ms、B \\to C = 1,000 ms。正常耗时 L_A = 20 ms、L_B = 30 ms、L_C = 40 ms（共 90 ms）。 容量与双峰退化：入口流量 Q_0 = 10,000 RPS。C 层有 480 个并发槽位，40 ms ",
+      "r2": {
+        "correct": "1. 基线能力与双峰剩余预算：",
+        "formula": "t_gw_ms=200 · l_total_norm_ms=90 · q0_rps=10000 · c_workers=480",
+        "label": "calc/05.py drill_4",
+        "value": "200"
+      },
+      "rubric": {
+        "pass": "指出网关 200 ms 已超时而下游 500/1000 ms 仍在空算。；提出用 gRPC Deadline 传播替代静态每跳超时。",
+        "staff": "用 Little 定律量化 480 槽位退化为 480 RPS 全僵尸，先断重试再短路救出快路径。；用相对时长规避时钟漂移，打通 RST_STREAM、线程上下文与 SQL 超时取消链。",
+        "strong": "用 Trace 时间差与 110.42% 过载说明 65% 僵尸如何饿死 35% 快路径。；否决静态切分总和 200 ms 方案，以 50 ms 短路闸将 C 压回 38.65%。"
+      },
+      "stage": 3,
+      "title": "多层超时未传播与无用功活锁：缺少截止时间透传的算力浪费"
+    },
+    {
+      "antiPattern": "A1（均值与绿灯幻觉）",
+      "antiPatterns": [
+        "A1（均值与绿灯幻觉）",
+        "A10（无互斥多环自动化与语义盲放）"
+      ],
+      "brief": "生产规模与发布校验：核心支付结算服务峰值 Q_prod = 10,000 RPS，部署 100 台 Pod（单机 100 RPS/Pod）。月度 SLO 为 99.85%（总错误预算 0.15%，扣除日常正常 5xx 基线 p_0 = 0.10% 后，30 天剩余变更错误预算为 0.05%，对应 12,960,000 次坏请求）。 现行金丝雀配置：Argo Rollouts 每次起 2 台 Canary Pod 与 2 台 Baseline Pod 做 1:1 对照，切入 1% 流量（Q_c = 100 RPS）观",
+      "calc": "calc/05.py drill_5",
+      "chapter": "DRILL-05",
+      "chapterHref": "../05-metastable-control-loops/",
+      "chapterTitle": "DRILL-05 演练 5",
+      "id": "05-5",
+      "prompt": "生产规模与发布校验：核心支付结算服务峰值 Q_prod = 10,000 RPS，部署 100 台 Pod（单机 100 RPS/Pod）。月度 SLO 为 99.85%（总错误预算 0.15%，扣除日常正常 5xx 基线 p_0 = 0.10% 后，30 天剩余变更错误预算为 0.05%，对应 12,960,000 次坏请求）。 现行金丝雀配置：Argo Rollouts 每次起 2 台 Canary Pod 与 2 台 Baseline Pod 做 1:1 对照，切入 1% 流量（Q_c = 100 RPS）观",
+      "r2": {
+        "correct": "1. 单机负载失真与 5 分钟样本量：",
+        "formula": "q_prod_rps=10000 · rps_per_pod_prod=100 · q_canary_rps=100 · rps_per_pod_canary=50",
+        "label": "calc/05.py drill_5",
+        "value": "10000"
+      },
+      "rubric": {
+        "pass": "发现 1% 分摊给 2 Pod 后单机仅 50 RPS 避开 80 RPS 锁阈值。；指出 3 万样本对 0.05% 退化检出不足，多指标导致误回滚。",
+        "staff": "量化单机 30 秒引爆仅 780 坏请求（爆炸半径缩小 1,538.5 倍），并前置无损影子压测。；识破反复偷看 p 值的 Peeking 陷阱，落地 mSPRT 始终有效检验与正交指标收敛。",
+        "strong": "否决拉长灰度时长，提出单 Pod 灌入 1.3x 负载做压力对等。；算出 1:1 需 78,390 样本（3 万仅 41.03% 功效）与 10 指标 FWER 40.13%。"
+      },
+      "stage": 3,
+      "title": "金丝雀低流量漏检高并发缺陷：统计功效不足与多指标误报"
+    },
+    {
+      "antiPattern": "A5（逆向调参制造振荡与活锁）",
+      "antiPatterns": [
+        "A5（逆向调参制造振荡与活锁）",
+        "A10（无互斥多环自动化与语义盲放）"
+      ],
+      "brief": "拓扑与运行时基线：核心订单定价服务运行 20 个 Java 21 Pod（8 vCPU、内存上限 22 GiB，G1GC -Xms16g -Xmx16g，新生代有效空间 Y = 6,144 MiB）。晚高峰总流量 Q_0 = 24,000 RPS（单 Pod 1,200 RPS），单请求分配 a = 180 KiB（稳态 210.9 MiB/s）。单 Pod 80% 安全线 C_safe = 1,800 RPS，硬饱和上限 C_sat = 2,250 RPS。 L7 健康检查与 SLO：Envoy 主动健康检查配为",
+      "calc": "calc/06.py drill_1",
+      "chapter": "DRILL-06",
+      "chapterHref": "../06-runtime-kernel-colocation/",
+      "chapterTitle": "DRILL-06 演练 1",
+      "id": "06-1",
+      "prompt": "拓扑与运行时基线：核心订单定价服务运行 20 个 Java 21 Pod（8 vCPU、内存上限 22 GiB，G1GC -Xms16g -Xmx16g，新生代有效空间 Y = 6,144 MiB）。晚高峰总流量 Q_0 = 24,000 RPS（单 Pod 1,200 RPS），单请求分配 a = 180 KiB（稳态 210.9 MiB/s）。单 Pod 80% 安全线 C_safe = 1,800 RPS，硬饱和上限 C_sat = 2,250 RPS。 L7 健康检查与 SLO：Envoy 主动健康检查配为",
+      "r2": {
+        "correct": "1. 探针宽容窗口判定：",
+        "formula": "n_pods=20 · q0_rps=24000 · c_safe_rps=1800 · c_sat_rps=2250",
+        "label": "calc/06.py drill_1",
+        "value": "20"
+      },
+      "rubric": {
+        "pass": "核对 GC 日志与 Envoy 日志，定位是 Full GC STW 而非网络故障。；建议放宽探针超时并阻止盲目重启 Pod。",
+        "staff": "手算摘 4/7/10 台对应的分配率与 YGC 收缩，精准钉出 13 台安全线与 10 台 106.7% 死锁点。；反推 55%–70% 区间（取 65%），先靠 Panic 回散稳态，用被动连接错误解决真死机快切。",
+        "strong": "阐明摘除放大剩余节点分配率的正反馈，算出 2.5 s 探针窗短于 3.2 s 停顿。；区分 livenessProbe 与 readinessProbe，提出启用 Envoy Panic Threshold。"
+      },
+      "stage": 3,
+      "title": "JVM/Go GC 停顿与 L7 健康检查连环摘除雪崩：探针越快为何死得越快"
+    },
+    {
+      "antiPattern": "A3（忽略状态粘滞的一键切流）",
+      "antiPatterns": [
+        "A3（忽略状态粘滞的一键切流）"
+      ],
+      "brief": "拓扑与协议基线：Region-A 聚合网关（Go gRPC / HTTP/2 客户端）通过跨城专线调用 Region-B 商品详情集群（L4 VIP 后挂 30 台实例）。单网关实例晚高峰发出 Q_cli = 2,000 RPS，每响应体均值 32 KiB（按 1,460 B MSS 切为 23 个 TCP 分段），跨城 RTT = 20 ms，后端处理时间 S = 15 ms，正常端到端平均延迟 L_0 = 35.0 ms。 连接池与流上限：研发为节省端口与握手开销，对 VIP 仅建 M = 1 条长连接，服务端",
+      "calc": "calc/06.py drill_2",
+      "chapter": "DRILL-06",
+      "chapterHref": "../06-runtime-kernel-colocation/",
+      "chapterTitle": "DRILL-06 演练 2",
+      "id": "06-2",
+      "prompt": "拓扑与协议基线：Region-A 聚合网关（Go gRPC / HTTP/2 客户端）通过跨城专线调用 Region-B 商品详情集群（L4 VIP 后挂 30 台实例）。单网关实例晚高峰发出 Q_cli = 2,000 RPS，每响应体均值 32 KiB（按 1,460 B MSS 切为 23 个 TCP 分段），跨城 RTT = 20 ms，后端处理时间 S = 15 ms，正常端到端平均延迟 L_0 = 35.0 ms。 连接池与流上限：研发为节省端口与握手开销，对 VIP 仅建 M = 1 条长连接，服务端",
+      "r2": {
+        "correct": "1. 稳态并发、带宽与发包率：",
+        "formula": "q_cli_rps=2000 · l0_ms=35.0 · pkts_per_req=23 · n_streams_normal=70.0",
+        "label": "calc/06.py drill_2",
+        "value": "2000"
+      },
+      "rubric": {
+        "pass": "指出单条 HTTP/2 连接在丢包下会产生 TCP HOL，解释上下游监控背离。；拦住调大 MAX_CONCURRENT_STREAMS，提出增加并行连接数。",
+        "staff": "算出 1,610 包下 80.03% 连带受波及率，联立 Mathis 与 Little 定律推导出 130.8 槽击穿与 471/s 积压。；精准权衡私网专线 HTTP/2 分片（38.64 ms）与跨洋弱网 QUIC（35.86 ms、高 CPU/防火墙代价）边界。",
+        "strong": "区分应用层多路复用与传输层单字节流，用 ss -tin 与重传指标定界并指出 L4 粘滞。；定量算清 16 连接分片收益，给出分片 + BBR 十分钟止血方案。"
+      },
+      "stage": 3,
+      "title": "HTTP/2 单连接多路复用队头阻塞与连接池耗尽：70 路并发为何在千分之一丢包下锁死"
+    },
+    {
+      "antiPattern": "A1（均值与绿灯幻觉）",
+      "antiPatterns": [
+        "A1（均值与绿灯幻觉）",
+        "A5（逆向调参制造振荡与活锁）"
+      ],
+      "brief": "拓扑与容器配额：实时风控规则引擎在 64 vCPU 宿主机集群运行 10 个 Pod，配置 requests.cpu = 2、limits.cpu = 2，在 Linux 5.15+ cgroups v2 中映射为 cpu.max = 200000 100000（周期 P = 100 ms、每期配额 Q = 200 ms） 。 负载微突发与线程失配：端到端 P99 SLO 为 ≤ 80 ms。每秒仅约 2 次规则树并行评估微突发（常规累计计算量 300 ms CPU，极端交易 450 ms），1 分钟均值仅 0.6",
+      "calc": "calc/06.py drill_3",
+      "chapter": "DRILL-06",
+      "chapterHref": "../06-runtime-kernel-colocation/",
+      "chapterTitle": "DRILL-06 演练 3",
+      "id": "06-3",
+      "prompt": "拓扑与容器配额：实时风控规则引擎在 64 vCPU 宿主机集群运行 10 个 Pod，配置 requests.cpu = 2、limits.cpu = 2，在 Linux 5.15+ cgroups v2 中映射为 cpu.max = 200000 100000（周期 P = 100 ms、每期配额 Q = 200 ms） 。 负载微突发与线程失配：端到端 P99 SLO 为 ≤ 80 ms。每秒仅约 2 次规则树并行评估微突发（常规累计计算量 300 ms CPU，极端交易 450 ms），1 分钟均值仅 0.6",
+      "r2": {
+        "correct": "1. 多线程烧干与强制冻结：",
+        "formula": "period_ms=100.0 · quota_ms=200.0 · threads=16 · burn_ms=12.5",
+        "label": "calc/06.py drill_3",
+        "value": "100.0"
+      },
+      "rubric": {
+        "pass": "指出 1 分钟均值遮蔽突发节流，查 cpu.stat 节流计数。；知道可放宽或移除 limits.cpu 并顾及多租户边界。",
+        "staff": "手算 16 线程 12.5 ms 烧干、87.5 ms 冻结与 5.67 倍放大的完整时序。；算出 burst=200ms 压回 18.75 ms（-82.35%）兼顾死循环硬顶，并预警去硬限后 64 核线程失控。",
+        "strong": "联立 nr_throttled 与 PSI cpu some 定界并当场否决无效 HPA 扩容。；定量证伪缩 period 至 20 ms 更优（反慢至 141.25 ms），引入 cpu.max.burst。"
+      },
+      "stage": 3,
+      "title": "cgroups v2 CPU 节流与 PSI 飙升：平均利用率 30% 为何频繁冻结 87.5 毫秒"
+    },
+    {
+      "antiPattern": "A2（名义冗余与假备份）",
+      "antiPatterns": [
+        "A2（名义冗余与假备份）"
+      ],
+      "brief": "节点硬件与混部布局：混部宿主机配 64 vCPU、256 GiB 内存与单块 3.84 TB NVMe SSD（持续顺序写上限 B_nvme = 1,200 MiB/s；空载 4 KiB 随机读 0.15 ms，队列被顺序刷盘塞满时飙升 300 倍至 45.0 ms）。 配额与内核默认值：节点部署 4 个 Guaranteed 在线 Pod（每 Pod 内存 requests = limits = 32 GiB，合计上限 128 GiB；日常常驻 96 GiB 匿名堆 + 24 GiB 热文件/代码页 = 120 ",
+      "calc": "calc/06.py drill_4",
+      "chapter": "DRILL-06",
+      "chapterHref": "../06-runtime-kernel-colocation/",
+      "chapterTitle": "DRILL-06 演练 4",
+      "id": "06-4",
+      "prompt": "节点硬件与混部布局：混部宿主机配 64 vCPU、256 GiB 内存与单块 3.84 TB NVMe SSD（持续顺序写上限 B_nvme = 1,200 MiB/s；空载 4 KiB 随机读 0.15 ms，队列被顺序刷盘塞满时飙升 300 倍至 45.0 ms）。 配额与内核默认值：节点部署 4 个 Guaranteed 在线 Pod（每 Pod 内存 requests = limits = 32 GiB，合计上限 128 GiB；日常常驻 96 GiB 匿名堆 + 24 GiB 热文件/代码页 = 120 ",
+      "r2": {
+        "correct": "1. 脏页墙撞击倒计时与刷盘尾债：",
+        "formula": "ram_gib=256.0 · nvme_bw_mib_s=1200.0 · batch_write_mib_s=3200.0 · dirty_bg_gib=25.6",
+        "label": "calc/06.py drill_4",
+        "value": "256.0"
+      },
+      "rubric": {
+        "pass": "打破 Guaranteed QoS 绝对隔离幻觉，指出共享 I/O 与页缓存会跨容器传染。；立即驱逐离线容器阻断继续写入。",
+        "staff": "算出 21.30 s 撞墙、43.69 s 刷盘尾债、257.2 GiB 超卖与 3 次主缺页 +135 ms 惩罚。；用 Dirty、pgscan_direct、workingset_refault_file 与 dmesg 区分全局与容器 OOM。",
+        "strong": "串起「突写 → 脏页墙 → Direct Reclaim 踢热页 → 主缺页堆积 → 在线 cgroup OOM」因果链。；指出杀离线仍留 43.69 s 尾债，要求摘除该节点在线流量并删离线临时文件释脏页。"
+      },
+      "stage": 3,
+      "title": "在离线混部脏页墙与直接内存回收：Guaranteed 在线容器为何惨遭 OOM 驱逐"
+    },
+    {
+      "antiPattern": "A3（忽略状态粘滞的一键切流）",
+      "antiPatterns": [
+        "A3（忽略状态粘滞的一键切流）"
+      ],
+      "brief": "拓扑与滚动发布基线：核心支付网关 API 在 5,000 Pod 集群运行 60 个 Pod，晚高峰流量 Q_0 = 30,000 RPS（单 Pod 500 RPS），经 Envoy Ingress 与 kube-proxy 转发并启 HTTP/1.1 Keep-Alive 与 HTTP/2 长连接。发布设 maxUnavailable = 10%（每波 6 Pod，共 10 波，窗口 10 分钟）。 请求耗时与 SLO：平均耗时 L_avg = 40 ms，P99.9 3.5 s，P100 银行回调长尾上限 L",
+      "calc": "calc/06.py drill_5",
+      "chapter": "DRILL-06",
+      "chapterHref": "../06-runtime-kernel-colocation/",
+      "chapterTitle": "DRILL-06 演练 5",
+      "id": "06-5",
+      "prompt": "拓扑与滚动发布基线：核心支付网关 API 在 5,000 Pod 集群运行 60 个 Pod，晚高峰流量 Q_0 = 30,000 RPS（单 Pod 500 RPS），经 Envoy Ingress 与 kube-proxy 转发并启 HTTP/1.1 Keep-Alive 与 HTTP/2 长连接。发布设 maxUnavailable = 10%（每波 6 Pod，共 10 波，窗口 10 分钟）。 请求耗时与 SLO：平均耗时 L_avg = 40 ms，P99.9 3.5 s，P100 银行回调长尾上限 L",
+      "r2": {
+        "correct": "1. 黑洞窗口、502 总量与在途腰斩：",
+        "formula": "n_pods=60 · q0_rps=30000 · q_pod_rps=500 · wave_size=6",
+        "label": "calc/06.py drill_5",
+        "value": "60"
+      },
+      "rubric": {
+        "pass": "阐明删 Pod 时 EndpointSlice 传播与 SIGTERM 异步并发，禁立刻关端口。；补加 preStop、应用优雅停机与 maxUnavailable: 0。",
+        "staff": "算出 61,500 个 502、34.17x 燃烧率与 1,200 笔腰斩，用 UF/UC 日志 5 分钟证伪。；补齐 /readyz 503 + Connection: close + GOAWAY 排空长连，算出仅增 3.33 min。",
+        "strong": "拆清新连撞 502、在途事务腰斩、长连粘滞三类独立失血点。；点明 preStop 共享 terminationGracePeriodSeconds 计时，推荐 45 s 防 SIGKILL。"
+      },
+      "stage": 3,
+      "title": "K8s 滚动发布优雅下线 502 毛刺：EndpointSlice 异步竞态与排空时间预算"
+    },
+    {
+      "antiPattern": "A8（无保护机制全量破坏与二次冲垮）",
+      "antiPatterns": [
+        "A8（无保护机制全量破坏与二次冲垮）"
+      ],
+      "brief": "拓扑与 State 现状：支付与账务平台跨 3 个云区域（US-East、EU-Central、AP-South）用单一巨石 Terraform State（对象存储 + DynamoDB 锁）管理 R_mono = 4,200 个云资源，包括 VPC、子网、NAT 网关、KMS 密钥、IAM、EKS 集群、12 TiB 核心 RDS 主从库与 2,580 个业务侧资源 。云端有效读刷新速率 r_api = 12 req/s，平均每资源在 Plan 阶段触发 3 次 Read API。每日 4 小时变更高峰涌入 1",
+      "calc": "calc/07.py drill_1",
+      "chapter": "DRILL-07",
+      "chapterHref": "../07-platform-iac-cold-start/",
+      "chapterTitle": "DRILL-07 演练 1",
+      "id": "07-1",
+      "prompt": "拓扑与 State 现状：支付与账务平台跨 3 个云区域（US-East、EU-Central、AP-South）用单一巨石 Terraform State（对象存储 + DynamoDB 锁）管理 R_mono = 4,200 个云资源，包括 VPC、子网、NAT 网关、KMS 密钥、IAM、EKS 集群、12 TiB 核心 RDS 主从库与 2,580 个业务侧资源 。云端有效读刷新速率 r_api = 12 req/s，平均每资源在 Plan 阶段触发 3 次 Read API。每日 4 小时变更高峰涌入 1",
+      "r2": {
+        "correct": "1. 巨石 State 刷新耗时与锁饱和度（R_mono = 4,200，3 API/资源，r_api = 12 req/s，λ = 4.5 次/h）：",
+        "formula": "r_mono=4200 · mono_api_calls=12600 · t_refresh_mono_sec=1050.0 · t_refresh_mono_min=17.5",
+        "label": "calc/07.py drill_1",
+        "value": "4200"
+      },
+      "rubric": {
+        "pass": "喊停 Apply，不贸然覆盖控制台热修，知道用 state mv 避开重建。；定性指出大 State 慢、千行 Plan 容易看漏。",
+        "staff": "禁用 -target 防畸形图，联动核查 replace_paths 阻断隐性参数组重启。；算出锁利用率 ρ=1.3125 揭示「锁慢→手改→漂移」因果环，用 94.64% 漏网率证伪人审。",
+        "strong": "5 分钟内用 show -json 抽出 18 处 delete，区分 import {} 吸收热修与 moved {} 承接改名。；算出 17.5 分钟刷新、95.71% 半径降幅及 12 TiB 13.98 小时恢复墙。"
+      },
+      "stage": 4,
+      "title": "Terraform State 漂移与批量重建误删核心资源的防线设计"
+    },
+    {
+      "antiPattern": "A7（救火通道与受灾业务同域自锁）",
+      "antiPatterns": [
+        "A7（救火通道与受灾业务同域自锁）",
+        "A10（无互斥多环自动化与语义盲放）"
+      ],
+      "brief": "SLO 与交付链基线：核心电商结算服务 checkout-api 部署在单区 600 台 K8s 节点，30 天可用性 SLO 为 99.95%（全月错误预算 21.6 min），单次发布事故红线不超过月度预算 20%。所有发布与回滚均强制走 6 跳串行链路：企业 SSO（OIDC）→ 内部 Git → CI Runner（重编与扫描）→ 中心 OCI 制品库 → ArgoCD（开启 Auto-Sync 与 Self-Heal）→ 生产 K8s API 。健康态下完整 Git Revert 耗时：PR 3 min ",
+      "calc": "calc/07.py drill_2",
+      "chapter": "DRILL-07",
+      "chapterHref": "../07-platform-iac-cold-start/",
+      "chapterTitle": "DRILL-07 演练 2",
+      "id": "07-2",
+      "prompt": "SLO 与交付链基线：核心电商结算服务 checkout-api 部署在单区 600 台 K8s 节点，30 天可用性 SLO 为 99.95%（全月错误预算 21.6 min），单次发布事故红线不超过月度预算 20%。所有发布与回滚均强制走 6 跳串行链路：企业 SSO（OIDC）→ 内部 Git → CI Runner（重编与扫描）→ 中心 OCI 制品库 → ArgoCD（开启 Auto-Sync 与 Self-Heal）→ 生产 K8s API 。健康态下完整 Git Revert 耗时：PR 3 min ",
+      "r2": {
+        "correct": "1. 错误预算燃烧率与倒计时（30 天 SLO 99.95%，B_month = 21.6 min，e = 40%）：",
+        "formula": "monthly_budget_min=21.6 · burn_rate=800 · time_to_exhaust_month_min=54.0 · time_to_20pct_guardra",
+        "label": "calc/07.py drill_2",
+        "value": "21.6"
+      },
+      "rubric": {
+        "pass": "放弃修 CI，直接操作 K8s 回退旧版。；指出重编译太慢，主张复用旧镜像。",
+        "staff": "立刻算出 800 倍燃烧率与 10.8 分钟红线，走独立身份 Break-Glass 并限速滚动防拉取风暴。；推导出 6 跳 26.21% 可用性与 3,019.90 Gbit（5.03 min vs P2P 37.75 s），用 3.6% 盘钉留 90 秒止血（2.78% 预算）。",
+        "strong": "识破 ArgoCD selfHeal 反覆写，明确先关自动同步再按 Digest 回退。；算出健康 CI 26 分钟耗 48.15% 预算，指出 600 节点冷拉会压垮 10 Gbps 制品库。"
+      },
+      "stage": 4,
+      "title": "事故回滚卡死在已宕机的 CI/GitOps 控制平面"
+    },
+    {
+      "antiPattern": "A6（物理与批次共因击穿逻辑多活）",
+      "antiPatterns": [
+        "A6（物理与批次共因击穿逻辑多活）"
+      ],
+      "brief": "舰队规模与截止期：平台跨 3 个区域运维 N = 240 个 K8s 集群（每集群均值 125 节点，全舰队 30,000 节点），需在 60 自然日（40 个工作日）安全支持 EOL 前将全舰队从 1.28 升至 1.29（遵循版本偏差策略，禁跨次版本直跳 1.30 ）。 单集群耗时与事故触发：控制面升级需 30 min；工作节点原地 5% 排空（并发 6 台、12 min/批）需 21 批共 252.0 min（整集群 4.70 h）。为赶进度，项目组首批同时升级 40 个集群。45 分钟后双雷齐爆：18 个集",
+      "calc": "calc/07.py drill_3",
+      "chapter": "DRILL-07",
+      "chapterHref": "../07-platform-iac-cold-start/",
+      "chapterTitle": "DRILL-07 演练 3",
+      "id": "07-3",
+      "prompt": "舰队规模与截止期：平台跨 3 个区域运维 N = 240 个 K8s 集群（每集群均值 125 节点，全舰队 30,000 节点），需在 60 自然日（40 个工作日）安全支持 EOL 前将全舰队从 1.28 升至 1.29（遵循版本偏差策略，禁跨次版本直跳 1.30 ）。 单集群耗时与事故触发：控制面升级需 30 min；工作节点原地 5% 排空（并发 6 台、12 min/批）需 21 批共 252.0 min（整集群 4.70 h）。为赶进度，项目组首批同时升级 40 个集群。45 分钟后双雷齐爆：18 个集",
+      "r2": {
+        "correct": "1. 40 集群粗放并发踩雷概率与系统性爆炸半径（p = 0.06，30% 配置画像）：",
+        "formula": "n_clusters=240 · nodes_per_cluster=125 · total_nodes=30000 · naive_batch=40",
+        "label": "calc/07.py drill_3",
+        "value": "240"
+      },
+      "rubric": {
+        "pass": "立即停掉后续批次，不全局强删 PDB 阻塞节点。；主张先升测试再分批升生产。",
+        "staff": "分流处置误配 PDB 与真实单副本，零数据损毁止血。；推导出 5 环 23 天排期（留 17 天缓冲）、Ring 0–2 99.45% 捕获率与单区 96 节点配额。",
+        "strong": "拒绝原地降级防损坏 etcd，前向热修 CNI/Ingress 并多集群切流隔离。；算出 40 并发 91.58% 出错率，用蓝绿节点池把节点耗时从 252 分钟压至 40 分钟。"
+      },
+      "stage": 4,
+      "title": "数百 K8s 集群舰队批量升级控制面踩雷止血"
+    },
+    {
+      "antiPattern": "A2（名义冗余与假备份）",
+      "antiPatterns": [
+        "A2（名义冗余与假备份）"
+      ],
+      "brief": "算力与成本基线：主力云区域运行 N_total = 2,000 台 32 vCPU 节点（在用 64,000 vCPU），大促晚高峰目标利用率 u_0 = 70%（安全线 80%）。流量中 50% 为零容错 P0 核心交易，50% 为可降级 P1/P2 推荐重排。团队为追求 55% 降本 KPI，将 80% 算力（1,600 台）集中押注单一低价 Spot 族 c7.8xlarge（0.41 美元/h，按需 1.36 美元/h，1 年期 Savings Plan 0.92 美元/h），仅留 20%（400 台）按需",
+      "calc": "calc/07.py drill_4",
+      "chapter": "DRILL-07",
+      "chapterHref": "../07-platform-iac-cold-start/",
+      "chapterTitle": "DRILL-07 演练 4",
+      "id": "07-4",
+      "prompt": "算力与成本基线：主力云区域运行 N_total = 2,000 台 32 vCPU 节点（在用 64,000 vCPU），大促晚高峰目标利用率 u_0 = 70%（安全线 80%）。流量中 50% 为零容错 P0 核心交易，50% 为可降级 P1/P2 推荐重排。团队为追求 55% 降本 KPI，将 80% 算力（1,600 台）集中押注单一低价 Spot 族 c7.8xlarge（0.41 美元/h，按需 1.36 美元/h，1 年期 Savings Plan 0.92 美元/h），仅留 20%（400 台）按需",
+      "r2": {
+        "correct": "1. 脆弱单族 80% Spot 成本与 65% 回收硬缺口（2,000 台 32 核 = 64,000 vCPU，u_0 = 0.70）：",
+        "formula": "total_vcpu_active=64000 · cost_100od_h=2720.0 · cost_fragile_h=1200.0 · saving_fragile_pct=55.88",
+        "label": "calc/07.py drill_4",
+        "value": "64000"
+      },
+      "rubric": {
+        "pass": "立刻降级非核心，换其他机型补算力。；提高按需比例、分散多个 Spot 机型。",
+        "staff": "现场算出 31.43% 硬缺口与 24 分钟补机墙，精准砍 35% P2 锁死 P0 不崩。；用 SP -49.63%（仅贵 14.17%）与 4h ODCR 2,440 美元保险费打通财务与技术双签。",
+        "strong": "识破同族 ICE 与排空占配额死锁，切多族矩阵并加速释放旧机配额。；算出 50% 保底 + 6 池 Spot 把损失压至 9.6%、利用率 77.43% 安全过关。"
+      },
+      "stage": 4,
+      "title": "大促期间云厂商 Spot 集体回收与区域配额枯竭"
+    },
+    {
+      "antiPattern": "A7（救火通道与受灾业务同域自锁）",
+      "antiPatterns": [
+        "A7（救火通道与受灾业务同域自锁）",
+        "A8（无保护机制全量破坏与二次冲垮）"
+      ],
+      "brief": "灾难与 RTO 约定：Region-A（3 AZ，2,400 台计算节点、8 TiB 核心交易库及完整平台控制面）因区域电网与环网双重中断彻底归零。电力恢复后必须在 90 分钟 RTO 内从冷金属完成核心链路自举恢复服务。 隐蔽四角循环死锁：系统热态运行 3 年正常，断电冷启时暴露出四个入度全大于零的死环：K8s 控制面 依赖 内部 DNS 解析 etcd/KMS；内部 DNS 跑在 K8s 上并读 配置中心；配置中心 与 中心制品库 强校验 Vault/PKI 证书与 IAM/OIDC 令牌；Vault / IA",
+      "calc": "calc/07.py drill_5",
+      "chapter": "DRILL-07",
+      "chapterHref": "../07-platform-iac-cold-start/",
+      "chapterTitle": "DRILL-07 演练 5",
+      "id": "07-5",
+      "prompt": "灾难与 RTO 约定：Region-A（3 AZ，2,400 台计算节点、8 TiB 核心交易库及完整平台控制面）因区域电网与环网双重中断彻底归零。电力恢复后必须在 90 分钟 RTO 内从冷金属完成核心链路自举恢复服务。 隐蔽四角循环死锁：系统热态运行 3 年正常，断电冷启时暴露出四个入度全大于零的死环：K8s 控制面 依赖 内部 DNS 解析 etcd/KMS；内部 DNS 跑在 K8s 上并读 配置中心；配置中心 与 中心制品库 强校验 Vault/PKI 证书与 IAM/OIDC 令牌；Vault / IA",
+      "r2": {
+        "correct": "1. Tier 0 与 Tier 1 关键路径：",
+        "formula": "rto_target_min=90.0 · t0_total_min=17.0 · t1_total_min=18.0 · t2_serial_copy_min=349.53",
+        "label": "calc/07.py drill_5",
+        "value": "90.0"
+      },
+      "rubric": {
+        "pass": "识出四角死锁，提出把核心基础设施搬出 K8s 独立启动。；指出 8 TiB 恢复太慢且 2,400 节点齐启压垮 API。",
+        "staff": "画出严格四层 DAG 并以安全组/网络策略在运行期物理封死 Tier 0 访问高层的反向端口。；算清 36,000 LIST 90 倍过载与 6 波 P2P 7.30 分钟入群，收口 79.14 分钟关键路径（12.06% 裕度）。",
+        "strong": "给出静态 IP + 离线 HSM/根 CA + 预烘焙镜像的 Tier 0 底座，先锁节点再逐层起。；算出单流 354.53 分钟击穿 RTO，用 16 分片并行压至 26.85 分钟并识别并行非关键路径。"
+      },
+      "stage": 4,
+      "title": "区域全灭后的零依赖冷启动编排"
+    },
+    {
+      "antiPattern": "A4（多层无预算重试与同步惊群）",
+      "antiPatterns": [
+        "A4（多层无预算重试与同步惊群）",
+        "A8（无保护机制全量破坏与二次冲垮）"
+      ],
+      "brief": "拓扑与身份基线：全球微服务网格跨 3 个地域运行 N_wl = 120,000 个工作负载 Pod（Envoy Sidecar 配合 SPIRE Agent / cert-manager 签发短周期 X.509-SVID），承载 400,000 RPS 与 M_conn = 2,400,000 条活跃 mTLS 长连接 。叶证书有效期 T_leaf = 24 h，续期水线为剩余 50% TTL（第 12 h 自动续签）。 长尾同步与物理硬约束：旧根证书 Root-V1 将在 14 天后过期，需切换至 Root-V2",
+      "calc": "calc/08.py drill_1",
+      "chapter": "DRILL-08",
+      "chapterHref": "../08-security-lockout-obs-blind/",
+      "chapterTitle": "DRILL-08 演练 1",
+      "id": "08-1",
+      "prompt": "拓扑与身份基线：全球微服务网格跨 3 个地域运行 N_wl = 120,000 个工作负载 Pod（Envoy Sidecar 配合 SPIRE Agent / cert-manager 签发短周期 X.509-SVID），承载 400,000 RPS 与 M_conn = 2,400,000 条活跃 mTLS 长连接 。叶证书有效期 T_leaf = 24 h，续期水线为剩余 50% TTL（第 12 h 自动续签）。 长尾同步与物理硬约束：旧根证书 Root-V1 将在 14 天后过期，需切换至 Root-V2",
+      "r2": {
+        "correct": "1. 双信任根重叠窗物理下限（T_leaf = 24 h，T_sync,max = 6 h，Δ_clk = 5 min = 0.0833 h）：",
+        "formula": "n_workloads=120000 · leaf_ttl_h=24.0 · max_sync_h=6.0 · w_dist_min_h=6.17",
+        "label": "calc/08.py drill_1",
+        "value": "120000"
+      },
+      "rubric": {
+        "pass": "知道必须先下发新根再切签发，禁止单步覆盖旧根。；意识到同时续签会打满 CA，主张错峰与限流。",
+        "staff": "导出 36.33 h 物理下限与 72 h 安全窗，用平方律量化 4 跳链跌至 0.24% 的雪崩机理。；联动算清 240 万连接 10 s 重建烧 672 vCPU 的算力墙，设计 4 h 抖动续期与 180 s 分批重连。",
+        "strong": "明确「加新根 → 签叶证 → 删旧根」三阶段，考虑 24 h 叶证 TTL 与 6 h 同步长尾。；算出无抖动 30 s 叠重试冲至 12,000 CSR/s（8 倍上限），给出 200 s 安全重签窗。"
+      },
+      "stage": 4,
+      "title": "短周期 mTLS 与内部根证书轮换防全网握手失败死锁"
+    },
+    {
+      "antiPattern": "A7（救火通道与受灾业务同域自锁）",
+      "antiPatterns": [
+        "A7（救火通道与受灾业务同域自锁）"
+      ],
+      "brief": "集群与控制面基线：核心生产 Kubernetes 集群托管 350 节点、14,000 业务 Pod（每节点 40 Pod），控制面为 3 副本 kube-apiserver。单副本 --max-mutating-requests-inflight=200，全集群变更类请求并发上限 C_mut = 600 席位（APF 常规业务与控制器优先级占 75%，即 C_apf = 450 席位）。稳态变更速率 λ_norm = 45 req/s、处理耗时 15 ms，在途并发仅 0.675 席位。 准入控制器配置：安全团队",
+      "calc": "calc/08.py drill_2",
+      "chapter": "DRILL-08",
+      "chapterHref": "../08-security-lockout-obs-blind/",
+      "chapterTitle": "DRILL-08 演练 2",
+      "id": "08-2",
+      "prompt": "集群与控制面基线：核心生产 Kubernetes 集群托管 350 节点、14,000 业务 Pod（每节点 40 Pod），控制面为 3 副本 kube-apiserver。单副本 --max-mutating-requests-inflight=200，全集群变更类请求并发上限 C_mut = 600 席位（APF 常规业务与控制器优先级占 75%，即 C_apf = 450 席位）。稳态变更速率 λ_norm = 45 req/s、处理耗时 15 ms，在途并发仅 0.675 席位。 准入控制器配置：安全团队",
+      "r2": {
+        "correct": "1. Little 定律变更席位饱和与 5 秒击穿（C_mut = 600，C_apf = 450）：",
+        "formula": "nodes=350 · pods=14000 · total_mut_seats=600 · apf_workload_seats=450",
+        "label": "calc/08.py drill_2",
+        "value": "350"
+      },
+      "rubric": {
+        "pass": "识别 Webhook 拦住自身重建，提出删除或切 Ignore 破局。；反对全量改 Ignore，也反对继续用 10 s 超时。",
+        "staff": "用 Little 定律算出 1,200 席位、5.0 s 饱和与 340 s 节点驱逐红线，优先保护 Lease 心跳。；将 90% 规则迁入原生 CEL（降 20,000 倍席位），验签改为本地公钥缓存零外网依赖。",
+        "strong": "区分快速报错与 10 s 挂起耗尽并发池，用高优管理凭据摘除配置。；算出 2.50 s 超时上限，豁免系统命名空间并区分 CREATE 与 UPDATE。"
+      },
+      "stage": 4,
+      "title": "K8s 准入 Webhook 超时阻断集群自愈与扩缩容"
+    },
+    {
+      "antiPattern": "A2（名义冗余与假备份）",
+      "antiPatterns": [
+        "A2（名义冗余与假备份）",
+        "A8（无保护机制全量破坏与二次冲垮）"
+      ],
+      "brief": "事故态势与保险库基线：核心金融 SaaS 因 CI/CD 供应链泄露，攻击者窃得主云组织 OrganizationAdmin 与 KMS Admin 权限。监控在 T_0 拦截批量加密删除指令，溯源首批异常 API 在 T_0 - 6 h，潜伏期上限评估达 T_0 - 72 h 。主账号内在线快照与跨区复制已被毁，但建在独立云账号、逻辑气隙单向拉取、开启 S3 Object Lock Compliance 模式（WORM）且托管独立离线根密钥的不可变保险库完整存活 。 数据规模与物理吞吐墙：",
+      "calc": "calc/08.py drill_3",
+      "chapter": "DRILL-08",
+      "chapterHref": "../08-security-lockout-obs-blind/",
+      "chapterTitle": "DRILL-08 演练 3",
+      "id": "08-3",
+      "prompt": "事故态势与保险库基线：核心金融 SaaS 因 CI/CD 供应链泄露，攻击者窃得主云组织 OrganizationAdmin 与 KMS Admin 权限。监控在 T_0 拦截批量加密删除指令，溯源首批异常 API 在 T_0 - 6 h，潜伏期上限评估达 T_0 - 72 h 。主账号内在线快照与跨区复制已被毁，但建在独立云账号、逻辑气隙单向拉取、开启 S3 Object Lock Compliance 模式（WORM）且托管独立离线根密钥的不可变保险库完整存活 。 数据规模与物理吞吐墙：",
+      "r2": {
+        "correct": "1. 不可变保险库传输耗时（24 TiB = 24,576 GiB，有效吞吐 30 Gbps）：",
+        "formula": "rto_sla_h=12.0 · comp_gib=24576 · uncomp_gib=49152 · eff_gbps=30.0",
+        "label": "calc/08.py drill_3",
+        "value": "12.0"
+      },
+      "rubric": {
+        "pass": "拒绝原账号就地恢复，先断网隔离取证并在新环境重建。；意识到数十 TiB 传输与扫描是主要恢复瓶颈。",
+        "staff": "彻底解耦计算与数据面：净源重编译计算/IAM，审计清洗 WAL 挽救交易 RPO，兼得洁净度与低丢失。；精确算清 3.4925 GiB/s 传输、2.53 h 流水线、0.58 h WAL 回放与 6.11 h RTO，并用二分将 72 h 压至 7 轮。",
+        "strong": "明确先建 Tier-0 独立身份/KMS 再拉数据，警惕恢复近期快照复毒。；算出单扫描 9.10 h 致总 RTO 14.64 h 违约，提出四集群并行流水线。"
+      },
+      "stage": 4,
+      "title": "遭遇勒索或凭证泄露后的不可变保险库洁净室恢复"
+    },
+    {
+      "antiPattern": "A7（救火通道与受灾业务同域自锁）",
+      "antiPatterns": [
+        "A7（救火通道与受灾业务同域自锁）"
+      ],
+      "brief": "观测底座与内存基线：多租户 Prometheus / Mimir 监控集群稳态承接 S_0 = 8,000,000 条活跃逻辑时序，副本因子 RF = 3（共 2,400 万副本序列），分散在 8 个 Ingester 分片上（单片 300 万条）。每片内存 64 GiB，安全红线 80%（51.20 GiB）。计入 Head 块、倒排索引（Postings）、符号表与 Go GC 余量，单条活跃序列耗内存 m_s = 10 KiB 。稳态单片仅占 28.61 GiB（44.70%），全站 P0 SLO 告警均跑在",
+      "calc": "calc/08.py drill_4",
+      "chapter": "DRILL-08",
+      "chapterHref": "../08-security-lockout-obs-blind/",
+      "chapterTitle": "DRILL-08 演练 4",
+      "id": "08-4",
+      "prompt": "观测底座与内存基线：多租户 Prometheus / Mimir 监控集群稳态承接 S_0 = 8,000,000 条活跃逻辑时序，副本因子 RF = 3（共 2,400 万副本序列），分散在 8 个 Ingester 分片上（单片 300 万条）。每片内存 64 GiB，安全红线 80%（51.20 GiB）。计入 Head 块、倒排索引（Postings）、符号表与 Go GC 余量，单条活跃序列耗内存 m_s = 10 KiB 。稳态单片仅占 28.61 GiB（44.70%），全站 P0 SLO 告警均跑在",
+      "r2": {
+        "correct": "1. 稳态分片内存（S_0 = 8,000,000，RF = 3，8 分片，10 KiB/条）：",
+        "formula": "baseline_logical_series=8000000 · baseline_per_shard=3000000 · baseline_ram_gib=28.61 · baseline",
+        "label": "calc/08.py drill_4",
+        "value": "8000000"
+      },
+      "rubric": {
+        "pass": "识别 order_id 乘直方图桶撑爆内存，提议回滚并加内存。；禁止把 order_id 放进指标标签，建议查日志。",
+        "staff": "算出 1.0729 GiB/min、32.99 min OOM 与 89.60 GiB WAL 峰值，给出「采集剥离 + 临扩/截断热 WAL」解套。；给出低基数直方图 + Exemplar 一跳联查 Trace/Log + Native Histogram，兼顾排障与稳态。",
+        "strong": "指出需在采集端 Relabel 清积压，理解重启卡死与 WAL 有关。；驳回翻倍内存方案，指出 2 h 3,600 万序列会击穿任何扩容。"
+      },
+      "stage": 4,
+      "title": "高基数标签发布撑爆 TSDB 导致全站监控失明"
+    },
+    {
+      "antiPattern": "A1（均值与绿灯幻觉）",
+      "antiPatterns": [
+        "A1（均值与绿灯幻觉）",
+        "A7（救火通道与受灾业务同域自锁）"
+      ],
+      "brief": "共因耦合现状：企业将统一监控平台（TSDB + Alertmanager + Grafana + 自建值班网关）全量部署在主业务所在 Region-A，工程师登录统一依赖同区的企业 SSO/OIDC IdP，告警经同区出口 NAT 发往内部聊天软件。单区域年均不可用概率按 99.9% 折算为 p_A = p_B = 10^{-3}（年均 8.76 h）；即便跨云部署，若共享同一全球配置流水线仍存在约 \\beta = 5% 的共因失效因子。 沉默的 22 分钟：某工作日下午 Region-A 发生底层网络与认证中断（",
+      "calc": "calc/08.py drill_5",
+      "chapter": "DRILL-08",
+      "chapterHref": "../08-security-lockout-obs-blind/",
+      "chapterTitle": "DRILL-08 演练 5",
+      "id": "08-5",
+      "prompt": "共因耦合现状：企业将统一监控平台（TSDB + Alertmanager + Grafana + 自建值班网关）全量部署在主业务所在 Region-A，工程师登录统一依赖同区的企业 SSO/OIDC IdP，告警经同区出口 NAT 发往内部聊天软件。单区域年均不可用概率按 99.9% 折算为 p_A = p_B = 10^{-3}（年均 8.76 h）；即便跨云部署，若共享同一全球配置流水线仍存在约 \\beta = 5% 的共因失效因子。 沉默的 22 分钟：某工作日下午 Region-A 发生底层网络与认证中断（",
+      "r2": {
+        "correct": "1. 共因耦合 vs 独立故障域同盲风险（p_A = p_B = 10^{-3}，全年 8,760 h）：",
+        "formula": "blind_coupled_h_yr=8.76 · p_blind_indep=1e-06 · blind_indep_s_yr=31.54 · risk_reduction_indep_x=",
+        "label": "calc/08.py drill_5",
+        "value": "8.76"
+      },
+      "rubric": {
+        "pass": "借助外部拨测与 CDN 日志定界，先切流止损再查根因。；理解全量跨云太贵应只送核心告警，心跳阈值不可过短。",
+        "staff": "组合外部多数派拨测、硬件 MFA Break-Glass 与独立蜂窝通信，5 分钟内安全拍板切流。；算清 k=1（28.8 次/天）至 k=3（1.05 次/年）压降及 20 min = 4.63 倍月错误预算 ROI。",
+        "strong": "识别主 SSO 在 Region-A 是第二道锁门，提出独立应急登录通道。；量化 34.99 万 vs 145.80 美元/月（省 99.96%）鸿沟，落地 120 s Watchdog。"
+      },
+      "stage": 4,
+      "title": "监控告警系统与业务共享同一区域/认证故障域"
+    },
+    {
+      "antiPattern": "A2（名义冗余与假备份）",
+      "antiPatterns": [
+        "A2（名义冗余与假备份）",
+        "A9（拿慢速编排或人工守物理红线）"
+      ],
+      "brief": "机厅供电基线：核心机厅部署 40 个混部机柜，名义 2N 双路配电（A/B 路独立变压器、UPS 与列头柜） 。每柜 A/B 智能 PDU 断路器额定 20.0 kW；按 NEC 80% 连续负载规约，单路安全上限 16.0 kW（全厅 640.0 kW），对应 2N 静态稳定单路红线仅 8.0 kW（40.0%）。 混部负载与绿灯盲区：每柜 16 台 1+1 双电源服务器，稳态总交流功耗 22.00 kW（每路 11.00 kW、55.0%，全厅 880.0 kW），因告警设在 75% 日常全绿：Tier-0 有",
+      "calc": "calc/09.py drill_1",
+      "chapter": "DRILL-09",
+      "chapterHref": "../09-facility-power-thermal-faults/",
+      "chapterTitle": "DRILL-09 演练 1",
+      "id": "09-1",
+      "prompt": "机厅供电基线：核心机厅部署 40 个混部机柜，名义 2N 双路配电（A/B 路独立变压器、UPS 与列头柜） 。每柜 A/B 智能 PDU 断路器额定 20.0 kW；按 NEC 80% 连续负载规约，单路安全上限 16.0 kW（全厅 640.0 kW），对应 2N 静态稳定单路红线仅 8.0 kW（40.0%）。 混部负载与绿灯盲区：每柜 16 台 1+1 双电源服务器，稳态总交流功耗 22.00 kW（每路 11.00 kW、55.0%，全厅 880.0 kW），因告警设在 75% 日常全绿：Tier-0 有",
+      "r2": {
+        "correct": "1. 2N 红线与单路 PSU 效率放大（P_breaker = 20.0 kW，NEC 0.80，\\eta: 0.94 \\to 0.91）：",
+        "formula": "n_racks=40 · p_breaker_kw=20.0 · p_cont_kw=16.0 · safe_2n_per_feed_kw=8.0",
+        "label": "calc/09.py drill_1",
+        "value": "40"
+      },
+      "rubric": {
+        "pass": "识别双路各 55% 失单路会超 100% 跳闸，主张降载。；先停离线批处理，保护核心有状态存储。",
+        "staff": "算出 PSU 1.0330 系数、22.73 kW（113.63%）及 6.87 m / 2.43 m 脱扣线。；识破仅砍 Tier-2 仍超 80%，叠 20% RAPL 压至 14.56 kW（72.82%）留 1.44 kW。",
+        "strong": "明确 NEC 80% 上限与 40% 静态红线，指出单路效率下滑。；弃慢排空用 Redfish 秒级下电 Tier-2，但止步 16.11 kW。"
+      },
+      "stage": 5,
+      "title": "2N 配电单路失电、超额订阅与分级功率封顶"
+    },
+    {
+      "antiPattern": "A6（物理与批次共因击穿逻辑多活）",
+      "antiPatterns": [
+        "A6（物理与批次共因击穿逻辑多活）",
+        "A7（救火通道与受灾业务同域自锁）",
+        "A9（拿慢速编排或人工守物理红线）"
+      ],
+      "brief": "站点备电基线：区域核心机房配双路市电、铭牌 1,000 kW 在线双变换 UPS 及 3 台 N+1 柴发（单台 700 kW，满载需 2 台并机）。VRLA 铅酸蓄电池额定满载续航 15.0 min。 三项隐蔽物理折损：扩容致实载爬升至 1,150 kW（115%），逆变器效率 95% \\to 94%，直流放电倍率 r_I = 1.1622；VRLA 遵循 Peukert 定律 t \\propto (1/r_I)^k（k = 1.25）；3.5 年电池健康度 SOH = 80%，末端 LVD 硬断开前须留 10%",
+      "calc": "calc/09.py drill_2",
+      "chapter": "DRILL-09",
+      "chapterHref": "../09-facility-power-thermal-faults/",
+      "chapterTitle": "DRILL-09 演练 2",
+      "id": "09-2",
+      "prompt": "站点备电基线：区域核心机房配双路市电、铭牌 1,000 kW 在线双变换 UPS 及 3 台 N+1 柴发（单台 700 kW，满载需 2 台并机）。VRLA 铅酸蓄电池额定满载续航 15.0 min。 三项隐蔽物理折损：扩容致实载爬升至 1,150 kW（115%），逆变器效率 95% \\to 94%，直流放电倍率 r_I = 1.1622；VRLA 遵循 Peukert 定律 t \\propto (1/r_I)^k（k = 1.25）；3.5 年电池健康度 SOH = 80%，末端 LVD 硬断开前须留 10%",
+      "r2": {
+        "correct": "1. 满载 Peukert + SOH 续航与不归点（k = 1.25，SOH = 0.80）：",
+        "formula": "p_rated_kw=1000.0 · p_actual_kw=1150.0 · i_ratio=1.1622 · t_linear_new_min=12.91",
+        "label": "calc/09.py drill_2",
+        "value": "1000.0"
+      },
+      "rubric": {
+        "pass": "知道超载和老化会缩减 15 min 铭牌，反对空等 5 min。；先切非核心负荷并按序执行优雅关机。",
+        "staff": "叠 Peukert k=1.25 与逆变效率，算清 9.94 m / 8.95 m 及 t=3 m 余 27.0 s。；量化 t=2 m 砍 45% 借 2.14x 逆转延至 19.0 m、PONR 11.37 m 且适配单台 700 kW 柴发。",
+        "strong": "扣 80% SOH 与 115% 超载，确认安全窗不足 10 min。；固化切流→刷盘→停计算→停存储四段序防倒挂。"
+      },
+      "stage": 5,
+      "title": "市电断电叠加柴发并机失败的 UPS 倒计时与有序关机"
+    },
+    {
+      "antiPattern": "A6（物理与批次共因击穿逻辑多活）",
+      "antiPatterns": [
+        "A6（物理与批次共因击穿逻辑多活）",
+        "A9（拿慢速编排或人工守物理红线）"
+      ],
+      "brief": "双区混合热力学基线 ： Zone A（传统风冷区）：100 柜 × 12 kW = 1,200 kW。空气 3,000 m^3（ρ=1.18、c_p=1.005），冷冻水加蓄冷 25.0 m^3（ρ=997、c_p=4.184）。稳态进风 22.0 ^\\circC，ASHRAE A1/A2 线 27 / 32 ^\\circC，急停线 38.0 ^\\circC，水泵与 CRAH 已接 UPS。",
+      "calc": "calc/09.py drill_3",
+      "chapter": "DRILL-09",
+      "chapterHref": "../09-facility-power-thermal-faults/",
+      "chapterTitle": "DRILL-09 演练 3",
+      "id": "09-3",
+      "prompt": "双区混合热力学基线 ： Zone A（传统风冷区）：100 柜 × 12 kW = 1,200 kW。空气 3,000 m^3（ρ=1.18、c_p=1.005），冷冻水加蓄冷 25.0 m^3（ρ=997、c_p=4.184）。稳态进风 22.0 ^\\circC，ASHRAE A1/A2 线 27 / 32 ^\\circC，急停线 38.0 ^\\circC，水泵与 CRAH 已接 UPS。",
+      "r2": {
+        "correct": "1. Zone A 风冷区（1,200 kW）：",
+        "formula": "c_air_kj_k=3557.7 · c_water_a_kj_k=104286.2 · c_total_a_kj_k=107843.9 · slope_a_pump_c_min=0.668",
+        "label": "calc/09.py drill_3",
+        "value": "3557.7"
+      },
+      "rubric": {
+        "pass": "指出液冷高密机柜升温远快于风冷，禁靠人工。；失冷后立刻暂停训练或对 GPU 降频降温。",
+        "staff": "算清 Zone A（0.668 °C/m，23.97 m）、Zone B（24.13 °C/m，32.3 s/49.7 s）及停泵 3.7 s。；设计 BMS 干接点直连 DCGM 两级完整链路并量化 P\\propto f^{2.4} 下 74.92% 算力拐点。",
+        "strong": "点明 25 m³ 蓄冷与 600 L 二次侧的悬殊热容差。；区分 50% 封顶（99.4 s 不够 4 m）与 15 s 停训（5.07 m）。"
+      },
+      "stage": 5,
+      "title": "制冷中断后的风冷与液冷 GPU 热失控、降频与蓄冷规划"
+    },
+    {
+      "antiPattern": "A6（物理与批次共因击穿逻辑多活）",
+      "antiPatterns": [
+        "A6（物理与批次共因击穿逻辑多活）"
+      ],
+      "brief": "申报的「七个九」蓝图：支付平台全年 SLO 99.995%（预算 26.28 min/yr）。核心库双活部署在两家托管商的 Tier-III 机房 DC-East / DC-West（单区 99.982%，q_dc=1.8× 10^{-4}，年停 94.61 min），间连运营商 A（19 km）与 B（26 km）两条裸纤（单路 99.900%，q_link=1.0× 10^{-3}，年停 525.60 min），无第三仲裁区。提案按独立平方律宣称双毁仅 1.02 s/yr、双纤全断 0.526 min/yr。 ",
+      "calc": "calc/09.py drill_4",
+      "chapter": "DRILL-09",
+      "chapterHref": "../09-facility-power-thermal-faults/",
+      "chapterTitle": "DRILL-09 演练 4",
+      "id": "09-4",
+      "prompt": "申报的「七个九」蓝图：支付平台全年 SLO 99.995%（预算 26.28 min/yr）。核心库双活部署在两家托管商的 Tier-III 机房 DC-East / DC-West（单区 99.982%，q_dc=1.8× 10^{-4}，年停 94.61 min），间连运营商 A（19 km）与 B（26 km）两条裸纤（单路 99.900%，q_link=1.0× 10^{-3}，年停 525.60 min），无第三仲裁区。提案按独立平方律宣称双毁仅 1.02 s/yr、双纤全断 0.526 min/yr。 ",
+      "r2": {
+        "correct": "1. SLO 预算与独立假设 vs Beta 共因坍缩（B_SLO = 26.28 min/yr）：",
+        "formula": "slo_budget_min=26.28 · single_dc_down_min=94.61 · single_link_down_min=525.6 · u_dc_indep=3.24e-",
+        "label": "calc/09.py drill_4",
+        "value": "26.28"
+      },
+      "rubric": {
+        "pass": "反对用独立平方律宣称七个九。；要求运营商和托管商书面承诺隔离。",
+        "staff": "用 Beta 公式算出双毁 667.4x、双纤 350.4x、总停 195.55 m/yr（超 7.44x）与整改后 3.64 m/yr。；建立 KMZ 坐标、双 MMR、双向 OTDR 曲线与电网一次图四件套验收及漂移监测。",
+        "strong": "纳入变电站和过江暗管共因证明击穿 SLO。；拆穿「RTT 不同即独立」，要求查路由与电网图。"
+      },
+      "stage": 5,
+      "title": "同城双活物理共因失守与物理多样性审计"
+    },
+    {
+      "antiPattern": "A6（物理与批次共因击穿逻辑多活）",
+      "antiPatterns": [
+        "A6（物理与批次共因击穿逻辑多活）"
+      ],
+      "brief": "存储集群基线：三副本块/对象集群（类 Ceph）含 120 节点、跨 10 个机柜（每柜 12 节点），共 16,384 个 PG，机柜级三副本隔离。每节点 12 块 7.68 TB 企业级 SSD，全群 1,440 盘、65% 满载（单盘 4.992 TB，三副本原始 7,188.48 TB、唯一数据 2,396.16 TB）。 同步固件悬崖与重建墙：三年前为压单价同批单一厂商采购并在 72 h 内集中上架。厂商今晨发紧急通告（类比 HPE SAS SSD 32,768 h 缺陷通告 ）：固件 16 位有符号通电",
+      "calc": "calc/09.py drill_5",
+      "chapter": "DRILL-09",
+      "chapterHref": "../09-facility-power-thermal-faults/",
+      "chapterTitle": "DRILL-09 演练 5",
+      "id": "09-5",
+      "prompt": "存储集群基线：三副本块/对象集群（类 Ceph）含 120 节点、跨 10 个机柜（每柜 12 节点），共 16,384 个 PG，机柜级三副本隔离。每节点 12 块 7.68 TB 企业级 SSD，全群 1,440 盘、65% 满载（单盘 4.992 TB，三副本原始 7,188.48 TB、唯一数据 2,396.16 TB）。 同步固件悬崖与重建墙：三年前为压单价同批单一厂商采购并在 72 h 内集中上架。厂商今晨发紧急通告（类比 HPE SAS SSD 32,768 h 缺陷通告 ）：固件 16 位有符号通电",
+      "r2": {
+        "correct": "1. 悬崖到达率 vs 安全重建墙（1,440 盘 × 4.992 TB = 7,188.48 TB 原始 / 2,396.16 TB 唯一）：",
+        "formula": "n_nodes=120 · n_drives=1440 · data_per_drive_tb=4.992 · total_raw_data_tb=7188.48",
+        "label": "calc/09.py drill_5",
+        "value": "120"
+      },
+      "rubric": {
+        "pass": "指出 72 h 齐坏压垮重建，反对等自愈。；提出 248 h 内灰度浸泡后分批刷固件。",
+        "staff": "完整推导 4 h（45.39%）、12 h（16.33 PG）与 24 h（130.65 PG）毁灭曲线。；编排 56.0 h（余 192.0 h）滚刷方案并备好 2.68 GB/s（9.66 TB/h）迁出备用保护。",
+        "strong": "算出 20 盘/h 远超 8.01 盘/h，12 h 积压百余盘。；强调按机柜串行推进并打 noout 抑迁移风暴。"
+      },
+      "stage": 5,
+      "title": "单批次 SSD 32,768 小时固件悬崖与三副本重建饱和"
+    },
+    {
+      "antiPattern": "A5（逆向调参制造振荡与活锁）",
+      "antiPatterns": [
+        "A5（逆向调参制造振荡与活锁）"
+      ],
+      "brief": "训练拓扑与故障基线：平台在 16,384 张 80 GiB H100（2,048 台 8 卡机，机内 NVLink、机间 8×400 Gbps RDMA）上预训练 405B 稠密 LLM，采用强同步 3D 并行（TP=8、PP=16、DP=128），单步基线 t_step = 4.0 s。参照公开万卡中断密度（Meta Llama 3 在 16,384 卡上 54 天 419 次非预期中断，均值 3.09 h ），设定作业级 MTBF M = 3.0 h = 180.0 min 。 Checkpoint 与重启约束",
+      "calc": "calc/10.py drill_1",
+      "chapter": "DRILL-10",
+      "chapterHref": "../10-ai-training-inference-agents/",
+      "chapterTitle": "DRILL-10 演练 1",
+      "id": "10-1",
+      "prompt": "训练拓扑与故障基线：平台在 16,384 张 80 GiB H100（2,048 台 8 卡机，机内 NVLink、机间 8×400 Gbps RDMA）上预训练 405B 稠密 LLM，采用强同步 3D 并行（TP=8、PP=16、DP=128），单步基线 t_step = 4.0 s。参照公开万卡中断密度（Meta Llama 3 在 16,384 卡上 54 天 419 次非预期中断，均值 3.09 h ），设定作业级 MTBF M = 3.0 h = 180.0 min 。 Checkpoint 与重启约束",
+      "r2": {
+        "correct": "1. ETTR 续期模型与 Young-Daly 最优周期（M = 180.0 min，\\delta_sync = 6,480 / 36 / 60 = 3.0 min，R_cold = 15.0 min）：",
+        "formula": "n_gpus=16384 · n_nodes=2048 · mtbf_min=180.0 · ckpt_gib=6480.0",
+        "label": "calc/10.py drill_1",
+        "value": "16384"
+      },
+      "rubric": {
+        "pass": "否决 5 分钟同步写，用 Young 公式估算约 30 分钟同步周期。；定性说明预留备机可缩短等待调度时间、加快故障恢复。",
+        "staff": "拆清停顿与重启双约束，证明无热备仅 89.26%，给出异步加 2% 热备的 94.08% 完整链路解。；量化 328 备卡换回 3,531.3 有效卡（10.77x ROI），预判 65K 卡 PFS 读风暴并设计对等内存恢复。",
+        "strong": "算出同步最优仅 76.22% 无法达标，提出主机内存异步快照方案。；对比 41 台备机 2% 占比与训练提速收益，支持热备池立项。"
+      },
+      "stage": 5,
+      "title": "万卡分布式训练慢卡与 Checkpoint 频率 ETTR 权衡：为何调优同步周期仍救不了算力浪费"
+    },
+    {
+      "antiPattern": "A1（均值与绿灯幻觉）",
+      "antiPatterns": [
+        "A1（均值与绿灯幻觉）",
+        "A9（拿慢速编排或人工守物理红线）"
+      ],
+      "brief": "无损以太网拓扑：4,096 卡集群（512 台 8 卡机，每台 8×400 Gbps RoCEv2）采用轨道优化 Clos ，64 台 128 口 Leaf（64 下行 + 64 上行）与 64 台 64 口 Spine 1:1 全互联。单口 C = 400 Gbps = 50 GB/s，载荷 4 KiB，最大帧 MTU = 4,200 B。AllReduce 与 MoE All-to-All 共用 Queue 3。 变更与异常：网络侧为追求「零丢包」将 PFC XOFF 压低至 T_xoff = 1.5 MiB，",
+      "calc": "calc/10.py drill_2",
+      "chapter": "DRILL-10",
+      "chapterHref": "../10-ai-training-inference-agents/",
+      "chapterTitle": "DRILL-10 演练 2",
+      "id": "10-2",
+      "prompt": "无损以太网拓扑：4,096 卡集群（512 台 8 卡机，每台 8×400 Gbps RoCEv2）采用轨道优化 Clos ，64 台 128 口 Leaf（64 下行 + 64 上行）与 64 台 64 口 Spine 1:1 全互联。单口 C = 400 Gbps = 50 GB/s，载荷 4 KiB，最大帧 MTU = 4,200 B。AllReduce 与 MoE All-to-All 共用 Queue 3。 变更与异常：网络侧为追求「零丢包」将 PFC XOFF 压低至 T_xoff = 1.5 MiB，",
+      "r2": {
+        "correct": "1. 400G 端口最小无损 Headroom（C = 50 GB/s，t_react = 6.0\\ μs，MTU = 4,200 B）：",
+        "formula": "link_gbps=400.0 · link_gb_s=50.0 · t_react_us=6.0 · headroom_min_kb=304.2",
+        "label": "calc/10.py drill_2",
+        "value": "400.0"
+      },
+      "rubric": {
+        "pass": "识别零丢包卡死源于 PFC 反压，查 PAUSE 计数并重开 Watchdog。；知道 RoCEv2 畏惧丢包，排查光功率与 CRC 错包定位脏光纤。",
+        "staff": "手算 2.10 μs 击穿 XOFF（远快于 12 μs RTT）、94.37 μs 三跳传播与 640 KiB Headroom 下限。；推导 4,096 包块 33.61% 损块率与 5.88 倍降速，设计基于 Pre-FEC BER 的自动 BGP 引流完整链路。",
+        "strong": "定位 XOFF < K_min 导致 ECN/CNP 为零、架空 DCQCN，重建正确阈值阶梯。；解释 Go-Back-N 重传对微小丢包的高敏性，主张立即摘除万分之一丢包链路。"
+      },
+      "stage": 5,
+      "title": "无损以太网 RoCEv2 PFC 死锁与单链路劣化拖垮全通信组：微秒反压与重传陷阱"
+    },
+    {
+      "antiPattern": "A10（无互斥多环自动化与语义盲放）",
+      "antiPatterns": [
+        "A10（无互斥多环自动化与语义盲放）"
+      ],
+      "brief": "模型与规格：70B 稠密模型（L = 80、GQA n_kv = 8、d_head = 128、BF16 b = 2 B），单实例 4×80 GiB H100（TP=4，320 GiB HBM），权重与运行时占 160 GiB，净 KV 池 M_kv = 160.0 GiB。有效算力 2,000 TFLOPS，Decode（Batch=64）单步 30 ms。 流量与 SLO：32 实例（128 卡），TTFT P99 ≤ 1,500 ms、TPOT P99 ≤ 50 ms。日常 90% 2K 短对话 + 10% ",
+      "calc": "calc/10.py drill_3",
+      "chapter": "DRILL-10",
+      "chapterHref": "../10-ai-training-inference-agents/",
+      "chapterTitle": "DRILL-10 演练 3",
+      "id": "10-3",
+      "prompt": "模型与规格：70B 稠密模型（L = 80、GQA n_kv = 8、d_head = 128、BF16 b = 2 B），单实例 4×80 GiB H100（TP=4，320 GiB HBM），权重与运行时占 160 GiB，净 KV 池 M_kv = 160.0 GiB。有效算力 2,000 TFLOPS，Decode（Batch=64）单步 30 ms。 流量与 SLO：32 实例（128 卡），TTFT P99 ≤ 1,500 ms、TPOT P99 ≤ 50 ms。日常 90% 2K 短对话 + 10% ",
+      "r2": {
+        "correct": "1. 单 Token KV、池容量与并发对比：",
+        "formula": "kv_kib_per_tok=320.0 · kv_pool_gib=160.0 · kv_pool_tokens=524288 · avg_tok_base=5120.0",
+        "label": "calc/10.py drill_3",
+        "value": "320.0"
+      },
+      "rubric": {
+        "pass": "提出用 PagedAttention 替代连续预留，定性解释碎片浪费。；识别 2 秒停顿源于长 Prompt 占满算力，主张分池或限流。",
+        "staff": "推导 25% 长请求浪涌引发 118.75% 溢出与抢占重算亚稳态，落地 85% 水位准入与 Token/KV 双桶限流。；量化 32K Prefill 2,293.8 ms（45.88x TPOT），权衡 Chunk 粒度在 MFU 与尾延迟间的拐点。",
+        "strong": "算出 320 KiB/Token、524k Token 池与 16 vs 102（6.38 倍）并发差。；开启 Chunked Prefill 切分 32K Prompt 并隔离超长文实例子池。"
+      },
+      "stage": 5,
+      "title": "大模型推理 KV Cache 显存碎片、长短上下文混布与 PD 分离过载：计算与访存的双墙博弈"
+    },
+    {
+      "antiPattern": "A1（均值与绿灯幻觉）",
+      "antiPatterns": [
+        "A1（均值与绿灯幻觉）",
+        "A5（逆向调参制造振荡与活锁）",
+        "A10（无互斥多环自动化与语义盲放）"
+      ],
+      "brief": "冷启动瓶颈：70B BF16 权重加镜像 W = 140.0 GiB（存量 20 台），突发需扩 M = 40 台（共 5,600 GiB）。当前直连中心对象存储拉取，共享出口 B_reg = 40 Gbps，落盘后初始化 t_init = 45.0 s。 量化与静默退化：拟切 FP8（70 GiB）并升内核，TTFT 降至 520 ms、5xx 仅 0.02%，跑 100 条烟测即申全量。对照 2025 年 Anthropic 三起绕过 5xx 的静默事故 ，本场景 FP8 截断令代码/JSON 通过率从 p_0",
+      "calc": "calc/10.py drill_4",
+      "chapter": "DRILL-10",
+      "chapterHref": "../10-ai-training-inference-agents/",
+      "chapterTitle": "DRILL-10 演练 4",
+      "id": "10-4",
+      "prompt": "冷启动瓶颈：70B BF16 权重加镜像 W = 140.0 GiB（存量 20 台），突发需扩 M = 40 台（共 5,600 GiB）。当前直连中心对象存储拉取，共享出口 B_reg = 40 Gbps，落盘后初始化 t_init = 45.0 s。 量化与静默退化：拟切 FP8（70 GiB）并升内核，TTFT 降至 520 ms、5xx 仅 0.02%，跑 100 条烟测即申全量。对照 2025 年 Anthropic 三起绕过 5xx 的静默事故 ，本场景 FP8 截断令代码/JSON 通过率从 p_0",
+      "r2": {
+        "correct": "1. 40 × 140 GiB（5,600 GiB）冷启动耗时（1 GiB = 8.5899 Gb）：",
+        "formula": "weight_gib=140.0 · n_scale_out=40 · total_pull_gib=5600.0 · reg_egress_gbps=40.0",
+        "label": "calc/10.py drill_4",
+        "value": "140.0"
+      },
+      "rubric": {
+        "pass": "识别 40 台回源撑爆 40G 出口，提出缓存或 P2P。；明白量化可绕过 5xx，反对仅靠 100 条烟测放量。",
+        "staff": "组合 P2P 做种（17.5 s）+ 内存直载（32.5 s，38.39x）+ 缓存感知调度与 SHA-256 校验。；手算 3,839/组门槛（63.98 min）与 93.42% 漏报率，用 50 题 Logprob KL 探针 + mSPRT 根治偷看（45.96% 上界）。",
+        "strong": "算出 20.79 分钟拉取墙与 HPA 惊群，切 P2P 并锁单波扩容步长。；指出百条样本噪音大，拉长灰度并接入自动化代码/JSON 在线评测。"
+      },
+      "stage": 5,
+      "title": "百 GB 权重冷启动扩容与量化/路由变更静默精度退化校验：速度墙与统计盲区"
+    },
+    {
+      "antiPattern": "A9（拿慢速编排或人工守物理红线）",
+      "antiPatterns": [
+        "A9（拿慢速编排或人工守物理红线）",
+        "A10（无互斥多环自动化与语义盲放）"
+      ],
+      "brief": "集群与既有控制环：核心服务 N = 200 Pod（20 节点），高峰基线利用率 ρ_0 = 65.0%，安全线 ρ_safe = 80.0%，单 Pod 重启恢复窗 T_rec = 90 s；集群已跑 HPA（15 s 采样）、Cluster Autoscaler 与 Rollout 控制器 。 Ops Agent 方案与故障：新 Agent 获授命名空间 kubectl 写/删权限，仅靠 Prompt 约束「谨慎操作」，每 T_poll = 30 s 见延迟 > 300 ms 即重启 15%（30 个）Pod。",
+      "calc": "calc/10.py drill_5",
+      "chapter": "DRILL-10",
+      "chapterHref": "../10-ai-training-inference-agents/",
+      "chapterTitle": "DRILL-10 演练 5",
+      "id": "10-5",
+      "prompt": "集群与既有控制环：核心服务 N = 200 Pod（20 节点），高峰基线利用率 ρ_0 = 65.0%，安全线 ρ_safe = 80.0%，单 Pod 重启恢复窗 T_rec = 90 s；集群已跑 HPA（15 s 采样）、Cluster Autoscaler 与 Rollout 控制器 。 Ops Agent 方案与故障：新 Agent 获授命名空间 kubectl 写/删权限，仅靠 Prompt 约束「谨慎操作」，每 T_poll = 30 s 见延迟 > 300 ms 即重启 15%（30 个）Pod。",
+      "r2": {
+        "correct": "1. 无界 Agent 在途失能堆积（Little 定律）：",
+        "formula": "n_pods=200 · rho_base_pct=65.0 · rho_safe_pct=80.0 · inflight_down_unchecked=90",
+        "label": "calc/10.py drill_5",
+        "value": "200"
+      },
+      "rubric": {
+        "pass": "查审计日志抓出 Agent 删 Pod 与 HPA 冲突，立即吊销凭证接管。；警惕模型幻觉，反对无审批直接开放生产写权限。",
+        "staff": "用 Little 定律算出 90/200（45%）下线与 118.18% 过载，并预警控制面 API Server 自锁风险。；量化 99.5% 准确率在月 600 次操作下仍 95.06% 月度出事，证明安全须建在硬配额而非 Prompt。",
+        "strong": "指出 30 s 轮询撞 90 s 恢复造成波次叠加，且上游慢不能重启解决。；用二项分布反驳 95% 准确率够用，要求分级审批与冷却验效。"
+      },
+      "stage": 5,
+      "title": "生产 Ops Agent 自动修复与业务控制器共振的权限熔断：多环失稳与爆炸半径封顶"
+    }
+  ],
+  "schema_version": "1.0"
+}
