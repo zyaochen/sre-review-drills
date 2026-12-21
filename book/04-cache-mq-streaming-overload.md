@@ -44,21 +44,21 @@
 - **常见卡点**：把击穿等同于 DB 打死，忽略了两道并行天花板：失效前 15 万 QPS 乘 8 KiB 已压垮单分片 CPU（125%）与 10 Gbps 网卡（98.3%）；失效后自旋把 15 万请求锁死在应用线程池与单分片 Redis 轮询回路中。
 - **观测信号与第一动作**：
   1. 锁定三组信号：分片级 CPU、出口带宽与热点采样；应用线程池活跃数与 `lock:*` 命令占比；MySQL 活跃连接与慢查耗时。
-  2. 第一刀直切热键：立即开应急 L1 本地内存备用保护（TTL 3–5 秒加抖动），关停 `sleep(20ms)` 同步自旋——未抢锁直接返回旧值或静态降级壳 [[1]](https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf) [[15]](https://sre.google/sre-book/handling-overload/)，3 秒内将 Shard-07 流量压缩 3,750 倍。
+  2. 第一刀直切热键：立即开应急 L1 本地内存备用保护（TTL 3–5 秒加抖动），关停 `sleep(20ms)` 同步自旋——未抢锁直接返回旧值或静态降级壳 [[1]](https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf) [[2]](https://sre.google/sre-book/handling-overload/)，3 秒内将 Shard-07 流量压缩 3,750 倍。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「研发负责人提议放弃分布式锁，改回方案 A（进程内 `singleflight`）且不加本地缓存，因为运营担心 3 秒内看到旧价。请现场算出两个最易漏算的极限风险：200 个整点上架的热 Key 同步过期会向 MySQL 砸入多少并发？若 `sku:top1` 领跑查询卡死 2 秒会怎样？兼顾改价时效的折中约定怎么定？」
 - **方案对照**：
   - 裸 `singleflight` 路线：单机合并拦不住跨 120 Pod 的 200 键对齐过期，瞬时涌入 MySQL 达 24,000 并发（容量 3.0 倍、连接池 10.0 倍）。更致命的是队头传染：裸调阻塞的 `singleflight.Do()` 而无 `DoChan + Context 超时 + Forget` 保护机制 [[3]](https://pkg.go.dev/golang.org/x/sync/singleflight)，领跑协程卡死 2 秒将锁死全集群 300,000 个协程并集体超时。
-  - L1 本地缓存 + 逻辑过期 + XFetch 路线：详情与展示价容忍 1–3 秒弱一致（扣库存走强一致路径），每 Pod 启用 Top 5,000 热键 TinyLFU 本地缓存（仅占 39.06 MiB，TTL 3 秒 ±20% 抖动）叠加 Pub/Sub 改价主动失效（改价可见延迟压至 200 ms 内）；Redis 层改用逻辑过期配 XFetch 概率提前刷新 [[2]](https://www.vldb.org/pvldb/vol8/p886-vattani.pdf)，后台异步续期彻底解耦读延迟与回源。
+  - L1 本地缓存 + 逻辑过期 + XFetch 路线：详情与展示价容忍 1–3 秒弱一致（扣库存走强一致路径），每 Pod 启用 Top 5,000 热键 TinyLFU 本地缓存（仅占 39.06 MiB，TTL 3 秒 ±20% 抖动）叠加 Pub/Sub 改价主动失效（改价可见延迟压至 200 ms 内）；Redis 层改用逻辑过期配 XFetch 概率提前刷新 [[4]](https://www.vldb.org/pvldb/vol8/p886-vattani.pdf)，后台异步续期彻底解耦读延迟与回源。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「日常直播带货常突发未申报热 Key，且实时配额等强一致读不能用 3 秒本地缓存。平台层如何消除人工申报并根治单分片网卡墙？」
 - **根治架构**：
   - 流式热点自动探测：用 Count-Min Sketch 或 HeavyKeeper 秒级识别超阈值热键并动态推送 SDK——弱一致类自动升入 L1，强一致读类自动复制为 `sku:top1#0` .. `sku:top1#7` 散列至 8 分片，单分片出口从 9.83 Gbps 均摊至 1.23 Gbps。
-  - 统一 SDK 约定：强制所有写入加 ±15% 随机 TTL 抖动；回源层内置 Facebook Memcache Leases 语义 [[1]](https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf) 防惊群与旧写覆盖；禁止裸调 `singleflight.Do()`，统一封装带独立超时与 50 ms `Forget()` 的安全合并原语 [[16]](https://sre.google/sre-book/addressing-cascading-failures/)。
+  - 统一 SDK 约定：强制所有写入加 ±15% 随机 TTL 抖动；回源层内置 Facebook Memcache Leases 语义 [[1]](https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf) 防惊群与旧写覆盖；禁止裸调 `singleflight.Do()`，统一封装带独立超时与 50 ms `Forget()` 的安全合并原语 [[5]](https://sre.google/sre-book/addressing-cascading-failures/)。
 
 ### 快速量级估算
 
@@ -100,7 +100,7 @@ $$Q_{\text{redis,L1}} = \frac{120}{3.0} = 40.0\text{ QPS}\;(\text{压缩 } 3{,}7
 
 - **反模式 1：用 Redis `SET NX` 分布式锁配应用层 `sleep` 自旋防击穿**。慢查 180 ms 触发 9 轮轮询，瞬间把单分片打至 11.25 倍过载并抽干业务线程池，连带受波及同分片非热点业务；若锁持有人 GC 停顿超过 500 ms 锁提前过期，还会引发第二波并发重建。
 - **反模式 2：直接调用无超时的 `singleflight.Do()` 且不设 L1 本地缓存**。单次领跑慢查卡住 2 秒会连带受波及拖死全集群 30 万协程；且面对整点对齐过期的 200 个热键，跨 120 Pod 的「每机 1 次」汇总仍会 10 倍打爆数据库连接池 [[3]](https://pkg.go.dev/golang.org/x/sync/singleflight)。
-- **反模式 3：所有缓存统一设整数 TTL 且无异步续期**。统一 60 秒 TTL 在大促整点预热下等于人为制造定时共振雪崩；必须叠加随机 TTL 抖动并对核心爆款实施逻辑过期与 XFetch 提前刷新 [[2]](https://www.vldb.org/pvldb/vol8/p886-vattani.pdf)。
+- **反模式 3：所有缓存统一设整数 TTL 且无异步续期**。统一 60 秒 TTL 在大促整点预热下等于人为制造定时共振雪崩；必须叠加随机 TTL 抖动并对核心爆款实施逻辑过期与 XFetch 提前刷新 [[4]](https://www.vldb.org/pvldb/vol8/p886-vattani.pdf)。
 
 ### 回归 SRE 正传
 
@@ -127,24 +127,24 @@ $$Q_{\text{redis,L1}} = \frac{120}{3.0} = 40.0\text{ QPS}\;(\text{压缩 } 3{,}7
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「`reshard` 启动 2 分钟，Shard-03 无响应 2.6 秒，80 个 Pod 瞬间报 `PoolExhaustedException` 并连带受波及健康分片。为何在线扩容打挂全集群？前 5 分钟怎么定界，第一动作是什么？」
-- **常见卡点**：误以为槽迁移异步执行；实则 Redis `MIGRATE` 在源端主线程严格同步阻塞 [[4]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/) [[5]](https://redis.io/docs/latest/commands/migrate/)，单键冻结超 2.5 秒叠 50 ms 超时重试瞬间抽干上游共享连接池。
+- **常见卡点**：误以为槽迁移异步执行；实则 Redis `MIGRATE` 在源端主线程严格同步阻塞 [[6]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/) [[7]](https://redis.io/docs/latest/commands/migrate/)，单键冻结超 2.5 秒叠 50 ms 超时重试瞬间抽干上游共享连接池。
 - **观测信号与第一动作**：
-  1. 锁定三组证据：`LATENCY LATEST` / `SLOWLOG GET` 查超 2,500 ms 的 `MIGRATE` [[6]](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/)；`CLUSTER SLOTS` 与 `-ASK` 计数；业务连接池活跃数与分片超时分布。
+  1. 锁定三组证据：`LATENCY LATEST` / `SLOWLOG GET` 查超 2,500 ms 的 `MIGRATE` [[8]](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/)；`CLUSTER SLOTS` 与 `-ASK` 计数；业务连接池活跃数与分片超时分布。
   2. 第一动作止血：中止 `reshard` 并以 `CLUSTER SETSLOT <slot> STABLE` 清理悬空槽位；客户端重试归零切断 2 倍池抽干，跳过大键槽位。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「业务拒绝停服且本周须完成 8 扩 12，大键仍在写入。若运维提议『改凌晨 03:00 跑并把超时调大到 5 秒扛过去』，你同意吗？请算出 128 MiB 大键冻结多久、积压多少命令；改安全路线须拆到多大、限速多少、总耗时多久？」
 - **方案对照**：
-  - 凌晨硬扛 + 调大超时（否决）：即便低峰流量跌至 20%（12,000 QPS），128 MiB 大键同步 `MIGRATE` 仍冻结主线程 2,574.85 ms（DUMP 640 + 传输 1,073.74 + 目标 RESTORE 711.11 + 同步 DEL 150 ms）[[5]](https://redis.io/docs/latest/commands/migrate/)；拉大超时至 5 秒后 2.57 秒冻结仍锁死约 30,900 条请求，照样击穿 5,120 连接池，甚至触发 `cluster-node-timeout` 误切主。
-  - 拆键 + 异步释放 + 限速搬迁（通过）：从节点拉取离线 RDB 定位所有超 512 KiB 或 5,000 元素的大键 [[7]](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/memory-optimization/)；将 `feed:timeline:vip` 拆为 1,024 个 128 KiB 子键并用 `UNLINK` 清理旧键，开启 `lazyfree-lazy-server-del yes`。单子键停顿骤降 1,087.3 倍至 2.37 ms（稳守 5 ms SLO）。单源限速 20 MiB/s（单源并发 1 槽、`--cluster-pipeline 10`），8 旧分片并行迁出 8 GiB 仅需 6.83 分钟（两波串行 13.65 分钟）。
+  - 凌晨硬扛 + 调大超时（否决）：即便低峰流量跌至 20%（12,000 QPS），128 MiB 大键同步 `MIGRATE` 仍冻结主线程 2,574.85 ms（DUMP 640 + 传输 1,073.74 + 目标 RESTORE 711.11 + 同步 DEL 150 ms）[[7]](https://redis.io/docs/latest/commands/migrate/)；拉大超时至 5 秒后 2.57 秒冻结仍锁死约 30,900 条请求，照样击穿 5,120 连接池，甚至触发 `cluster-node-timeout` 误切主。
+  - 拆键 + 异步释放 + 限速搬迁（通过）：从节点拉取离线 RDB 定位所有超 512 KiB 或 5,000 元素的大键 [[9]](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/memory-optimization/)；将 `feed:timeline:vip` 拆为 1,024 个 128 KiB 子键并用 `UNLINK` 清理旧键，开启 `lazyfree-lazy-server-del yes`。单子键停顿骤降 1,087.3 倍至 2.37 ms（稳守 5 ms SLO）。单源限速 20 MiB/s（单源并发 1 槽、`--cluster-pipeline 10`），8 旧分片并行迁出 8 GiB 仅需 6.83 分钟（两波串行 13.65 分钟）。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「Redis Cluster 的 `MIGRATE` 天然怕大键与跨槽操作，平台层如何保证百个集群扩缩容再不踩毛刺雷？」
 - **根治架构**：
   - 事前大键硬校验机制：每日离线分析从节点 RDB 画像，扩容编排器在发现未拆大键或关闭 `lazyfree` 时直接拦截任务。
-  - 客户端舱壁与主从分裂扩容：连接池按分片独立隔离防单点抽干全池；百 GiB 级扩容优先采用「倍增分片（8→16）+ 挂全量从库同步后截断槽位、异步 `UNLINK` 裁剪多余数据」替代逐键 `MIGRATE`，彻底绕开 `-ASK` 重定向升至 3 倍延迟（0.4→1.2 ms，未管道化时额外 2 次 RTT）与主线程序列化毛刺 [[4]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。
+  - 客户端舱壁与主从分裂扩容：连接池按分片独立隔离防单点抽干全池；百 GiB 级扩容优先采用「倍增分片（8→16）+ 挂全量从库同步后截断槽位、异步 `UNLINK` 裁剪多余数据」替代逐键 `MIGRATE`，彻底绕开 `-ASK` 重定向升至 3 倍延迟（0.4→1.2 ms，未管道化时额外 2 次 RTT）与主线程序列化毛刺 [[6]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。
 
 ### 快速量级估算
 
@@ -181,8 +181,8 @@ $$T_{\text{parallel}} = \frac{8{,}192\text{ MiB}}{20\text{ MiB/s}} = 409.6\text{
 ### 致命反模式
 
 - **反模式 1：将客户端超时调大至 3–5 秒试图扛过槽迁移毛刺**。面对主线程硬冻结，拉大超时不能加速 `MIGRATE`，反会按利特尔定律成倍拉长连接持有时间，在几百毫秒内锁死全集群共享连接池，把局部毛刺放大成全局 502。
-- **反模式 2：扩容期间单源并发迁移多槽并开无节制管道批量**。既挤爆源端网卡与主线程，又让海量请求反复遭遇 `-ASK` 重定向（增 1 RTT 与 `ASKING` 指令）或因多键跨槽触发 `-TRYAGAIN` 重试风暴 [[4]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。
-- **反模式 3：在线主节点直接执行 `--bigkeys` 或同步 `DEL` 删百兆大键**。高频全库扫描挤占主线程 CPU，同步 `DEL` 40 万字段会原地制造百毫秒级冻结；清理大键必须走 `UNLINK` 并开启 `lazyfree` 异步回收 [[7]](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/memory-optimization/)。
+- **反模式 2：扩容期间单源并发迁移多槽并开无节制管道批量**。既挤爆源端网卡与主线程，又让海量请求反复遭遇 `-ASK` 重定向（增 1 RTT 与 `ASKING` 指令）或因多键跨槽触发 `-TRYAGAIN` 重试风暴 [[6]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。
+- **反模式 3：在线主节点直接执行 `--bigkeys` 或同步 `DEL` 删百兆大键**。高频全库扫描挤占主线程 CPU，同步 `DEL` 40 万字段会原地制造百毫秒级冻结；清理大键必须走 `UNLINK` 并开启 `lazyfree` 异步回收 [[9]](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/memory-optimization/)。
 
 ### 回归 SRE 正传
 
@@ -209,7 +209,7 @@ $$T_{\text{parallel}} = \frac{8{,}192\text{ MiB}}{20\text{ MiB/s}} = 409.6\text{
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「14:18 数据库已恢复 1.4 ms，但积压反以每秒 1.4 万条飙升，满屏 `CommitFailedException`。值班同学要紧急扩到 96 Pod 追积压，你拦不拦？前 5 分钟看哪三组信号，第一刀怎么切？」
-- **常见卡点**：见积压暴涨就扩容或调大 `max.poll.records`，在 Eager 重平衡风暴里纯属火上浇油——增减副本追加全局 STW，拉大批次则让满包更易超出 `max.poll.interval.ms`，锁死在亚稳态循环中 [[8]](https://kafka.apache.org/documentation/)。
+- **常见卡点**：见积压暴涨就扩容或调大 `max.poll.records`，在 Eager 重平衡风暴里纯属火上浇油——增减副本追加全局 STW，拉大批次则让满包更易超出 `max.poll.interval.ms`，锁死在亚稳态循环中 [[10]](https://kafka.apache.org/documentation/)。
 - **观测信号与第一动作**：
   1. 锁定三组信号：GroupCoordinator 重平衡频率与踢出原因（心跳 vs poll 超时）；单次 `poll()` 实际条数与批耗时；`CommitFailedException` 与下游重复写告警。
   2. 第一刀破环：立即叫停滚发并严禁风暴期扩容；下调 `max.poll.records` 至 50、恢复 `max.poll.interval.ms` 至 300 秒切断超时完整链路；核验下游写接口幂等键已开启。
@@ -219,7 +219,7 @@ $$T_{\text{parallel}} = \frac{8{,}192\text{ MiB}}{20\text{ MiB/s}} = 409.6\text{
 - **主持人加压**：「请定量算清两组最关键的数字：10 分钟重平衡风暴里有效吞吐跌到了多少、累积了多少积压、恢复后需几分钟追平？每周三次 48 Pod 滚动发版，只升 `CooperativeStickyAssignor`（KIP-429）而不开静态成员（KIP-345），滚发还会抖吗？」
 - **方案对照**：
   - 占空比崩塌测算：1,000 条批次撞 75 ms 慢下游需 75.0 秒超 60 秒上限。每 25 秒一轮 18 秒全局 STW 把占空比压至 28.0%，有效吞吐跌成 9,600 msg/s，净积压 +14,400 msg/s，10 分钟囤积 864 万条；恢复稳态（净追赶 10,285.71 msg/s）需 14.0 分钟追平。
-  - 静态成员（KIP-345）与协作重平衡（KIP-429 / KIP-848）正交分工：传统 Eager 动态成员滚发 48 Pod 累计停摆 14.4 分钟（864 秒），堆出 2,073.6 万条积压。开静态成员（固定 `group.instance.id` 且 `session.timeout.ms = 45 s > 20 s` 重启耗时）[[9]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-345%3A+Introduce+static+membership+protocol+to+reduce+consumer+rebalances) 使滚发重平衡归零，单次仅重启 Pod 的 2 分区停 20 秒（单轮峰值积压 10,000 条，较 Eager 滚发累计降 2,073.6 倍；48 轮累计暂停量也仅 48 万条，降 43.2 倍）。真宕机或扩缩容仍须靠 `CooperativeStickyAssignor`（KIP-429）[[10]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-429%3A+Kafka+Consumer+Incremental+Rebalance+Protocol) 或 KIP-848 [[11]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-848%3A+The+Next+Generation+of+the+Consumer+Rebalance+Protocol) 增量迁移 2 分区，护住其余 94 分区（97.92%）零中断。
+  - 静态成员（KIP-345）与协作重平衡（KIP-429 / KIP-848）正交分工：传统 Eager 动态成员滚发 48 Pod 累计停摆 14.4 分钟（864 秒），堆出 2,073.6 万条积压。开静态成员（固定 `group.instance.id` 且 `session.timeout.ms = 45 s > 20 s` 重启耗时）[[11]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-345%3A+Introduce+static+membership+protocol+to+reduce+consumer+rebalances) 使滚发重平衡归零，单次仅重启 Pod 的 2 分区停 20 秒（单轮峰值积压 10,000 条，较 Eager 滚发累计降 2,073.6 倍；48 轮累计暂停量也仅 48 万条，降 43.2 倍）。真宕机或扩缩容仍须靠 `CooperativeStickyAssignor`（KIP-429）[[12]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-429%3A+Kafka+Consumer+Incremental+Rebalance+Protocol) 或 KIP-848 [[13]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-848%3A+The+Next+Generation+of+the+Consumer+Rebalance+Protocol) 增量迁移 2 分区，护住其余 94 分区（97.92%）零中断。
 
 #### 第三轮（长期 · 架构根治）
 
@@ -262,8 +262,8 @@ $$T_{\text{batch,good}} = 50 \times 0.075 = 3.75\text{ s}, \qquad \text{Margin} 
 
 ### 致命反模式
 
-- **反模式 1：积压告警一响就盲目扩容 Pod 或调大 `max.poll.records`**。Eager 风暴中每次增减副本都追加一轮 18 秒全局停顿；调大单批拉取量只会让积压满包更容易超出 `max.poll.interval.ms` [[8]](https://kafka.apache.org/documentation/)；且消费者数超过分区数（$`N > P`$）后新增副本完全闲置。
-- **反模式 2：在无状态 Deployment 上配静态 `group.instance.id` 或把 `session.timeout.ms` 设得短于重启耗时**。滚动升级新旧 Pod 重叠启动会触发同 ID 互踢；会话超时短于 20 秒重启时间则静态成员形同虚设 [[9]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-345%3A+Introduce+static+membership+protocol+to+reduce+consumer+rebalances)。
+- **反模式 1：积压告警一响就盲目扩容 Pod 或调大 `max.poll.records`**。Eager 风暴中每次增减副本都追加一轮 18 秒全局停顿；调大单批拉取量只会让积压满包更容易超出 `max.poll.interval.ms` [[10]](https://kafka.apache.org/documentation/)；且消费者数超过分区数（$`N > P`$）后新增副本完全闲置。
+- **反模式 2：在无状态 Deployment 上配静态 `group.instance.id` 或把 `session.timeout.ms` 设得短于重启耗时**。滚动升级新旧 Pod 重叠启动会触发同 ID 互踢；会话超时短于 20 秒重启时间则静态成员形同虚设 [[11]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-345%3A+Introduce+static+membership+protocol+to+reduce+consumer+rebalances)。
 - **反模式 3：把消息丢进无界异步线程池后立即自动提交位移**。Pod 一旦 OOM 崩溃，已提前提交但尚未落库的数万条订单将永久丢失；参考 [PM-07](https://zyaochen.github.io/outage-anatomy/07-aws-kinesis-2020-threads/) 的教训，无界线程与连接膨胀本身也会反噬协调面。
 
 ### 回归 SRE 正传
@@ -291,24 +291,24 @@ $$T_{\text{batch,good}} = 50 \times 0.075 = 3.75\text{ s}, \qquad \text{Margin} 
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「回灌启动 20 秒核心库再次飙红、主从延迟破 60 秒，实时支付回调延迟冲破 1 分钟。为何主库修好后回放反而酿成更严重的二次雪崩？前 5 分钟哪两个错误必须同步叫停？」
-- **常见卡点**：只见回放压垮主库而忽略混回主 Topic 制造的 FIFO 队头阻塞——270 万旧消息横亘队首，即便主库满载 10,000 TPS，实时新支付也被迫苦等 270 秒 [[12]](https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/)。
+- **常见卡点**：只见回放压垮主库而忽略混回主 Topic 制造的 FIFO 队头阻塞——270 万旧消息横亘队首，即便主库满载 10,000 TPS，实时新支付也被迫苦等 270 秒 [[14]](https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/)。
 - **观测信号与第一动作**：
   1. 锁定三组信号：MySQL 总写 TPS 与行锁等待队列；主队列 `pay.callbacks` 消息生产年龄分布；死信消费错误码与单条耗时直方图（揪出 500 ms 异常配置）。
-  2. 第一动作双轨急停：立停回灌脚本与 20 个回放进程；在实时消费端打开旁路开关，将已混入主队列带 `replayed=true` 标记的消息零写库转发至独立主题 `pay.callbacks.replay`，10 秒内恢复实时支付 SLO [[13]](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)。
+  2. 第一动作双轨急停：立停回灌脚本与 20 个回放进程；在实时消费端打开旁路开关，将已混入主队列带 `replayed=true` 标记的消息零写库转发至独立主题 `pay.callbacks.replay`，10 秒内恢复实时支付 SLO [[15]](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「把 270 万死信挪到独立低优 Topic 并限速 2,000 TPS 后，110 个回放线程刚跑 1 分钟吞吐就跌破 200 TPS。请算出 2% 异常配置如何吃干线程池？剥离异常配置后，峰谷期各配多大速率桶、多久排空？」
 - **方案对照**：
   - 忽略异常配置的静态限速（失效）：2,000 TPS 下 2% 异常配置重试 5 次即每秒 200 次 500 ms 慢锁，按利特尔定律独自占掉 100.0 个线程，而 98% 健康消息仅需 9.8 线程——2% 异常配置霸占 91.07% 线程池并持续制造行锁冲突。
-  - 零重试隔离 + 独立速率桶（通过）：Schema 错、外键缺失等确定性错 0 重试直进 `pay.callbacks.quarantine` [[14]](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html)；按 $`R_{\text{bucket}} \le C_{\text{db,safe}} - R_{\text{live}} - 500`$ 锁死主库水位 75%，高峰限 1,500 TPS（30.0 分钟平稳排空），低谷上浮至 5,500 TPS（8.18 分钟清空）。
+  - 零重试隔离 + 独立速率桶（通过）：Schema 错、外键缺失等确定性错 0 重试直进 `pay.callbacks.quarantine` [[16]](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html)；按 $`R_{\text{bucket}} \le C_{\text{db,safe}} - R_{\text{live}} - 500`$ 锁死主库水位 75%，高峰限 1,500 TPS（30.0 分钟平稳排空），低谷上浮至 5,500 TPS（8.18 分钟清空）。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「如何把死信回放做成免人工调速、永不拖垮主库且严格防重的平台能力？」
 - **根治架构**：
-  - 完整链路 AIMD 回放控制器：每 5 秒订阅主库 CPU、写 P99 与主从延迟 [[15]](https://sre.google/sre-book/handling-overload/)，越线即令牌桶减半、空闲则加性递增；数据库侧为回放配独立低优连接池舱壁（占比 ≤15%）物理隔离实时交易。
-  - 按天分区幂等表与四级队列：面向 7 天 18.14 亿回调键（约 54.07 GiB）建时间分区幂等表，结合业务单号唯一索引原子防重、过期 `DROP PARTITION`；固化「主队列 → 指数退避重试 → 独立限速 Redrive → 异常配置检疫库」四级拓扑，禁止向主队列逆向回灌 [[14]](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html)。
+  - 完整链路 AIMD 回放控制器：每 5 秒订阅主库 CPU、写 P99 与主从延迟 [[2]](https://sre.google/sre-book/handling-overload/)，越线即令牌桶减半、空闲则加性递增；数据库侧为回放配独立低优连接池舱壁（占比 ≤15%）物理隔离实时交易。
+  - 按天分区幂等表与四级队列：面向 7 天 18.14 亿回调键（约 54.07 GiB）建时间分区幂等表，结合业务单号唯一索引原子防重、过期 `DROP PARTITION`；固化「主队列 → 指数退避重试 → 独立限速 Redrive → 异常配置检疫库」四级拓扑，禁止向主队列逆向回灌 [[16]](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html)。
 
 ### 快速量级估算
 
@@ -344,9 +344,9 @@ $$N_{\text{keys,7d}} = 3{,}000 \times 86{,}400 \times 7 = 1.814 \times 10^9, \qq
 
 ### 致命反模式
 
-- **反模式 1：将死信直接回灌到实时主 Topic 复用消费者**。FIFO 分区不区分优先级，数百万历史积压直接堵死新支付订单，把 5 秒 SLO 拖成 270 秒全局超时，异常配置更会让主业务线程原地空转 [[12]](https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/)。
-- **反模式 2：拿数据库 100% 物理上限减当前实时 TPS 设定回放速度**。利用率越过 80% 尾延迟即非线性发散，10% 的实时流量波峰即可把核心库推过 100% 崩溃壁垒并诱发重试雪崩 [[16]](https://sre.google/sre-book/addressing-cascading-failures/)。
-- **反模式 3：不区分瞬态与确定性错误，放任异常配置无限重试循环**。缺少最大投递次数封顶与零重试分流，2% 异常配置足以吞掉 91% 并发并持续制造数据库锁冲突与日志风暴 [[14]](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html)。
+- **反模式 1：将死信直接回灌到实时主 Topic 复用消费者**。FIFO 分区不区分优先级，数百万历史积压直接堵死新支付订单，把 5 秒 SLO 拖成 270 秒全局超时，异常配置更会让主业务线程原地空转 [[14]](https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/)。
+- **反模式 2：拿数据库 100% 物理上限减当前实时 TPS 设定回放速度**。利用率越过 80% 尾延迟即非线性发散，10% 的实时流量波峰即可把核心库推过 100% 崩溃壁垒并诱发重试雪崩 [[5]](https://sre.google/sre-book/addressing-cascading-failures/)。
+- **反模式 3：不区分瞬态与确定性错误，放任异常配置无限重试循环**。缺少最大投递次数封顶与零重试分流，2% 异常配置足以吞掉 91% 并发并持续制造数据库锁冲突与日志风暴 [[16]](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html)。
 
 ### 回归 SRE 正传
 
@@ -362,7 +362,7 @@ $$N_{\text{keys,7d}} = 3{,}000 \times 86{,}400 \times 7 = 1.814 \times 10^9, \qq
 
 以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/04.py` 复算）：
 
-- **拓扑与硬件基线**：风控 Flink 作业并行度 $`P = 64`$（16 台 TM，每台 4 Slot、16 GiB RAM、本地 NVMe 写上限 $`500\text{ MiB/s}`$、70% 安全线 $`350\text{ MiB/s}`$）。稳态输入 $`320{,}000\text{ events/s}`$（$`5{,}000\text{ events/s}`$/子任务，单条 $`512\text{ B}`$）。EmbeddedRocksDB 增量 Checkpoint 周期 60 s、超时 120 s、单 TM 对象存储上传 $`120\text{ MiB/s}`$，默认 Aligned 模式 [[19]](https://arxiv.org/abs/1506.08603)。
+- **拓扑与硬件基线**：风控 Flink 作业并行度 $`P = 64`$（16 台 TM，每台 4 Slot、16 GiB RAM、本地 NVMe 写上限 $`500\text{ MiB/s}`$、70% 安全线 $`350\text{ MiB/s}`$）。稳态输入 $`320{,}000\text{ events/s}`$（$`5{,}000\text{ events/s}`$/子任务，单条 $`512\text{ B}`$）。EmbeddedRocksDB 增量 Checkpoint 周期 60 s、超时 120 s、单 TM 对象存储上传 $`120\text{ MiB/s}`$，默认 Aligned 模式 [[17]](https://arxiv.org/abs/1506.08603)。
 - **状态膨胀**：`(device_id, ip)` 算子漏配 `StateTtlConfig`，日增 4,000 万键（$`1\text{ KiB}`$/键）即 $`38.15\text{ GiB/天}`$，14 天达 $`534.06\text{ GiB}`$（$`33.38\text{ GiB/TM}`$），RocksDB 深至 4 层、$`WA = 16`$。
 - **反压触发**：下游 Sink 跌至 $`200{,}000\text{ events/s}`$（均摊 $`3{,}125\text{ events/s}`$），单个黑产热键子任务跌至 $`600\text{ events/s}`$，3 级 Shuffle 积压 $`96\text{ MiB}`$/子任务（$`196{,}608`$ 条）。连续 3 小时 Checkpoint 失败，重启将重放 $`34.56\text{ 亿}`$ 条。
 
@@ -373,23 +373,23 @@ $$N_{\text{keys,7d}} = 3{,}000 \times 86{,}400 \times 7 = 1.814 \times 10^9, \qq
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「Flink UI 全红反压、Checkpoint 连败 180 次，TM CPU 却仅 45%。值班同学要将 `checkpoint.timeout` 拉到 600 秒并翻倍 RocksDB 线程。为何必须立刻拦住？前 5 分钟怎么定界并保住 3 小时位点？」
-- **常见卡点**：误以为超时因上传慢或阈值紧，忽略了反压下 Chandy-Lamport 对齐屏障必须排在 19.6 万缓冲数据后寸步难行，CPU 空闲正是在等下游网络 Credit 或磁盘写停顿 [[17]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)。
+- **常见卡点**：误以为超时因上传慢或阈值紧，忽略了反压下 Chandy-Lamport 对齐屏障必须排在 19.6 万缓冲数据后寸步难行，CPU 空闲正是在等下游网络 Credit 或磁盘写停顿 [[18]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)。
 - **观测信号与第一动作**：
-  1. 锁定三组信号：Checkpoint `Alignment Duration` vs `Async Duration`；子任务 `inPoolUsage` 与 `numRecordsInPerSecond`（揪出 600 events/s 热键）；RocksDB `actual-delayed-write-rate`、`num-files-at-level0` 与 NVMe `await` [[20]](https://github.com/facebook/rocksdb/wiki/Write-Stalls)。
-  2. 第一动作保位点：启用 Unaligned Checkpoint（配 `aligned-checkpoint-timeout = 30s`）[[17]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)，让屏障越队在 5.64 秒上传内先落盘位点消除 34.56 亿条重放风险；同步为 Sink 开异步批量或降级非核心特征疏通反压。
+  1. 锁定三组信号：Checkpoint `Alignment Duration` vs `Async Duration`；子任务 `inPoolUsage` 与 `numRecordsInPerSecond`（揪出 600 events/s 热键）；RocksDB `actual-delayed-write-rate`、`num-files-at-level0` 与 NVMe `await` [[19]](https://github.com/facebook/rocksdb/wiki/Write-Stalls)。
+  2. 第一动作保位点：启用 Unaligned Checkpoint（配 `aligned-checkpoint-timeout = 30s`）[[18]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)，让屏障越队在 5.64 秒上传内先落盘位点消除 34.56 亿条重放风险；同步为 Sink 开异步批量或降级非核心特征疏通反压。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「开启 Unaligned 后检查点立刻绿了，研发提议永久默认开 Unaligned。请用硬数字反驳：对齐失败卡点多久？Unaligned 付出了多大快照代价？为什么修好 Sink 进入 3 倍追赶后仍会被 RocksDB 写放大瞬间卡死？」
 - **方案对照**：
-  - 永久依赖 Unaligned（否决）：普通子任务对齐耗时 62.91 秒尚在 120 秒内，致命堵点是热键子任务（327.68 秒 > 120 秒）。Unaligned 虽将对齐压至 1 秒内，但被迫把 6.00 GiB 在途缓冲塞进快照，叠 4.58 GiB SST 后膨胀 2.31 倍至 10.58 GiB（677.0 MiB/TM），推高恢复重放延迟并制约扩缩容，仅作应急止痛药 [[17]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)。
-  - 治本：State TTL + 压降 RocksDB 写放大（必选）：缺 TTL 致 14 天膨胀 534.06 GiB、WA=16。3 倍追赶时单 TM 逻辑写 58.59 MiB/s 经放大达 937.50 MiB/s（500 MiB/s NVMe 的 187.50%），瞬间触发 `L0_SLOWDOWN_WRITES`/`STOP_WRITES` 写停顿 [[20]](https://github.com/facebook/rocksdb/wiki/Write-Stalls)。补齐 7 天 `StateTtlConfig` 加 `cleanupInRocksdbCompactFilter` [[18]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/state_backends/) 缩至 3 层（WA=7），稳态物理写降至 136.72 MiB/s、2 倍追赶仅 273.44 MiB/s（54.69% NVMe），反压消退后切回 Aligned。
+  - 永久依赖 Unaligned（否决）：普通子任务对齐耗时 62.91 秒尚在 120 秒内，致命堵点是热键子任务（327.68 秒 > 120 秒）。Unaligned 虽将对齐压至 1 秒内，但被迫把 6.00 GiB 在途缓冲塞进快照，叠 4.58 GiB SST 后膨胀 2.31 倍至 10.58 GiB（677.0 MiB/TM），推高恢复重放延迟并制约扩缩容，仅作应急止痛药 [[18]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)。
+  - 治本：State TTL + 压降 RocksDB 写放大（必选）：缺 TTL 致 14 天膨胀 534.06 GiB、WA=16。3 倍追赶时单 TM 逻辑写 58.59 MiB/s 经放大达 937.50 MiB/s（500 MiB/s NVMe 的 187.50%），瞬间触发 `L0_SLOWDOWN_WRITES`/`STOP_WRITES` 写停顿 [[19]](https://github.com/facebook/rocksdb/wiki/Write-Stalls)。补齐 7 天 `StateTtlConfig` 加 `cleanupInRocksdbCompactFilter` [[20]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/state_backends/) 缩至 3 层（WA=7），稳态物理写降至 136.72 MiB/s、2 倍追赶仅 273.44 MiB/s（54.69% NVMe），反压消退后切回 Aligned。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「平台如何提前拦截漏配 TTL、黑产打热单键与追赶触发磁盘写停顿三类高发故障？」
 - **根治架构**：
-  - 状态预算与 TTL 校验机制：提交平台静态拦截未配 `StateTtlConfig` 及 Compaction Filter 的非有限 `KeyedState` 算子，上线前强制核算「日增 Key × 字节 × 天数 × WA」低于本地 NVMe 70% 红线 [[18]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/state_backends/)。
+  - 状态预算与 TTL 校验机制：提交平台静态拦截未配 `StateTtlConfig` 及 Compaction Filter 的非有限 `KeyedState` 算子，上线前强制核算「日增 Key × 字节 × 天数 × WA」低于本地 NVMe 70% 红线 [[20]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/state_backends/)。
   - 两阶段打散热键与追赶限速：对 `(device_id, ip)` 算子强制「加盐局部预聚合 → 去盐全局汇总」拆散单子任务 600 events/s 堵点；Source 端加追赶限速器，约束单 TM 逻辑写不超过 $`B_{\text{nvme,safe}} / WA`$ 杜绝磁盘写停顿循环。
 
 ### 快速量级估算
@@ -427,8 +427,8 @@ $$W_{\text{phys,tuned,steady}} = 19.53 \times 7 = 136.72\text{ MiB/s}, \qquad W_
 ### 致命反模式
 
 - **反模式 1：反压下盲目拉大 `checkpoint.timeout` 并增加并发检查点数**。面对 327 秒级屏障堵塞，放宽超时并允许并发检查点会让多轮屏障滞留缓冲与状态后端，加剧内存与存储写放大并拉长恢复时间。
-- **反模式 2：把 Unaligned Checkpoint 当成永久默认开关而放弃治理反压**。Unaligned 仅把在途数据压力转嫁给对象存储与重启恢复 [[17]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)；不消除 Sink 瓶颈、热键倾斜与状态膨胀，最终仍会演变为数小时延迟或磁盘耗尽崩溃（类似 [PM-14](https://zyaochen.github.io/outage-anatomy/14-roblox-2021-consul-73h/) 中底层存储文件持续膨胀拖垮集群的教训）。
-- **反模式 3：配置 State TTL 却未开启 RocksDB Compaction Filter 后台清理**。默认读时过期对只写不读的僵尸黑产键毫无清理作用，过期数据永久滞留底层 SST，继续维持 16 倍写放大直到把本地 NVMe 写停顿 [[18]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/state_backends/) [[20]](https://github.com/facebook/rocksdb/wiki/Write-Stalls)。
+- **反模式 2：把 Unaligned Checkpoint 当成永久默认开关而放弃治理反压**。Unaligned 仅把在途数据压力转嫁给对象存储与重启恢复 [[18]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)；不消除 Sink 瓶颈、热键倾斜与状态膨胀，最终仍会演变为数小时延迟或磁盘耗尽崩溃（类似 [PM-14](https://zyaochen.github.io/outage-anatomy/14-roblox-2021-consul-73h/) 中底层存储文件持续膨胀拖垮集群的教训）。
+- **反模式 3：配置 State TTL 却未开启 RocksDB Compaction Filter 后台清理**。默认读时过期对只写不读的僵尸黑产键毫无清理作用，过期数据永久滞留底层 SST，继续维持 16 倍写放大直到把本地 NVMe 写停顿 [[20]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/state_backends/) [[19]](https://github.com/facebook/rocksdb/wiki/Write-Stalls)。
 
 ### 回归 SRE 正传
 
@@ -440,26 +440,45 @@ $$W_{\text{phys,tuned,steady}} = 19.53 \times 7 = 136.72\text{ MiB/s}, \qquad W_
 
 ## 参考文献
 
-[1] Rajesh Nishtala et al. *Scaling Memcache at Facebook* (USENIX NSDI 2013). (https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf)
-[2] Andrea Vattani, Flavio Chierichetti, Keegan Lowenstein. *Optimal Probabilistic Cache Stampede Prevention* (PVLDB 2015, Vol. 8, No. 8). (https://www.vldb.org/pvldb/vol8/p886-vattani.pdf)
-[3] Go Standard Extended Library. *Package singleflight Documentation*. (https://pkg.go.dev/golang.org/x/sync/singleflight)
-[4] Redis Official Documentation. *Redis Cluster Specification*. (https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
-[5] Redis Official Documentation. *MIGRATE Command Reference*. (https://redis.io/docs/latest/commands/migrate/)
-[6] Redis Official Documentation. *Latency Diagnostics and Troubleshooting*. (https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/)
-[7] Redis Official Documentation. *Memory Optimization*. (https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/memory-optimization/)
-[8] Apache Kafka Official Documentation. *Consumer Configuration and Group Management*. (https://kafka.apache.org/documentation/)
-[9] Apache Kafka Improvement Proposals. *KIP-345: Introduce static membership protocol to reduce consumer rebalances*. (https://cwiki.apache.org/confluence/display/KAFKA/KIP-345%3A+Introduce+static+membership+protocol+to+reduce+consumer+rebalances)
-[10] Apache Kafka Improvement Proposals. *KIP-429: Kafka Consumer Incremental Rebalance Protocol*. (https://cwiki.apache.org/confluence/display/KAFKA/KIP-429%3A+Kafka+Consumer+Incremental+Rebalance+Protocol)
-[11] Apache Kafka Improvement Proposals. *KIP-848: The Next Generation of the Consumer Rebalance Protocol*. (https://cwiki.apache.org/confluence/display/KAFKA/KIP-848%3A+The+Next+Generation+of+the+Consumer+Rebalance+Protocol)
-[12] David Yanacek, Amazon Builders' Library. *Avoiding insurmountable queue backlogs*. (https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/)
-[13] David Yanacek, Amazon Builders' Library. *Using load shedding to avoid overload*. (https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)
-[14] AWS Documentation. *Using Amazon SQS dead-letter queues*. (https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html)
-[15] Alejandro Forero Cuervo, Google SRE Book. *Chapter 21: Handling Overload*. (https://sre.google/sre-book/handling-overload/)
-[16] Mike Ulrich, Google SRE Book. *Chapter 22: Addressing Cascading Failures*. (https://sre.google/sre-book/addressing-cascading-failures/)
-[17] Apache Flink Official Documentation. *Checkpointing under backpressure (Aligned vs Unaligned Checkpoints)*. (https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)
-[18] Apache Flink Official Documentation. *State Backends and EmbeddedRocksDB Configuration*. (https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/state_backends/)
-[19] Paris Carbone et al. *Lightweight Asynchronous Snapshots for Distributed Dataflows* (arXiv:1506.08603, 2015). (https://arxiv.org/abs/1506.08603)
-[20] Facebook RocksDB Wiki. *Write Stalls*. (https://github.com/facebook/rocksdb/wiki/Write-Stalls)
+[1] Rajesh Nishtala et al. *Scaling Memcache at Facebook* (USENIX NSDI 2013). [https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf](https://www.usenix.org/system/files/conference/nsdi13/nsdi13-final170_update.pdf)
+
+[2] Alejandro Forero Cuervo, Google SRE Book. *Chapter 21: Handling Overload*. [https://sre.google/sre-book/handling-overload/](https://sre.google/sre-book/handling-overload/)
+
+[3] Go Standard Extended Library. *Package singleflight Documentation*. [https://pkg.go.dev/golang.org/x/sync/singleflight](https://pkg.go.dev/golang.org/x/sync/singleflight)
+
+[4] Andrea Vattani, Flavio Chierichetti, Keegan Lowenstein. *Optimal Probabilistic Cache Stampede Prevention* (PVLDB 2015, Vol. 8, No. 8). [https://www.vldb.org/pvldb/vol8/p886-vattani.pdf](https://www.vldb.org/pvldb/vol8/p886-vattani.pdf)
+
+[5] Mike Ulrich, Google SRE Book. *Chapter 22: Addressing Cascading Failures*. [https://sre.google/sre-book/addressing-cascading-failures/](https://sre.google/sre-book/addressing-cascading-failures/)
+
+[6] Redis Official Documentation. *Redis Cluster Specification*. [https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
+
+[7] Redis Official Documentation. *MIGRATE Command Reference*. [https://redis.io/docs/latest/commands/migrate/](https://redis.io/docs/latest/commands/migrate/)
+
+[8] Redis Official Documentation. *Latency Diagnostics and Troubleshooting*. [https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/latency/)
+
+[9] Redis Official Documentation. *Memory Optimization*. [https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/memory-optimization/](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/memory-optimization/)
+
+[10] Apache Kafka Official Documentation. *Consumer Configuration and Group Management*. [https://kafka.apache.org/documentation/](https://kafka.apache.org/documentation/)
+
+[11] Apache Kafka Improvement Proposals. *KIP-345: Introduce static membership protocol to reduce consumer rebalances*. [https://cwiki.apache.org/confluence/display/KAFKA/KIP-345%3A+Introduce+static+membership+protocol+to+reduce+consumer+rebalances](https://cwiki.apache.org/confluence/display/KAFKA/KIP-345%3A+Introduce+static+membership+protocol+to+reduce+consumer+rebalances)
+
+[12] Apache Kafka Improvement Proposals. *KIP-429: Kafka Consumer Incremental Rebalance Protocol*. [https://cwiki.apache.org/confluence/display/KAFKA/KIP-429%3A+Kafka+Consumer+Incremental+Rebalance+Protocol](https://cwiki.apache.org/confluence/display/KAFKA/KIP-429%3A+Kafka+Consumer+Incremental+Rebalance+Protocol)
+
+[13] Apache Kafka Improvement Proposals. *KIP-848: The Next Generation of the Consumer Rebalance Protocol*. [https://cwiki.apache.org/confluence/display/KAFKA/KIP-848%3A+The+Next+Generation+of+the+Consumer+Rebalance+Protocol](https://cwiki.apache.org/confluence/display/KAFKA/KIP-848%3A+The+Next+Generation+of+the+Consumer+Rebalance+Protocol)
+
+[14] David Yanacek, Amazon Builders' Library. *Avoiding insurmountable queue backlogs*. [https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/](https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs/)
+
+[15] David Yanacek, Amazon Builders' Library. *Using load shedding to avoid overload*. [https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)
+
+[16] AWS Documentation. *Using Amazon SQS dead-letter queues*. [https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html)
+
+[17] Paris Carbone et al. *Lightweight Asynchronous Snapshots for Distributed Dataflows* (arXiv:1506.08603, 2015). [https://arxiv.org/abs/1506.08603](https://arxiv.org/abs/1506.08603)
+
+[18] Apache Flink Official Documentation. *Checkpointing under backpressure (Aligned vs Unaligned Checkpoints)*. [https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)
+
+[19] Facebook RocksDB Wiki. *Write Stalls*. [https://github.com/facebook/rocksdb/wiki/Write-Stalls](https://github.com/facebook/rocksdb/wiki/Write-Stalls)
+
+[20] Apache Flink Official Documentation. *State Backends and EmbeddedRocksDB Configuration*. [https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/state_backends/](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/state_backends/)
 
 ---
 

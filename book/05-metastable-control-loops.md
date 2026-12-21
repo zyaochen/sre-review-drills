@@ -45,7 +45,7 @@
 - **常见卡点**：初阶工程师看到 $`L_4`$ CPU 100% 易误判为进程死锁或存储未复原，贸然滚动重启会削减存量槽位并加深塌缩；另一类误区是在边缘只限流 20%，忽视了亚稳态的迟滞恢复深度 [[1]](https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf)。
 - **观测信号与第一动作**：
   1. 锁定三组铁证：对比边缘 $`L_1`$ 外部入口 RPS 与瓶颈 $`L_4`$ 入站 RPS 之比（确认放大系数超 3 倍）；核验 $`L_4`$ 有效吞吐（Goodput）与锁/GC 开销，确认过载抖动已将有效产能从 30,000 拖垮至 22,500 RPS；检查各跳 `retry_attempt > 0` 占比与服务端队列等待时长 [[2]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
-  2. 坚决否决滚动重启，立即执行两步止血：第一时间通过动态开关切断 $`L_2 \to L_3`$ 与 $`L_3 \to L_4`$ 内层重试；若控制面拥塞无法 30 秒内下发开关，则在最外层边缘 $`L_1`$ 执行深度分级弃载（Deep Load Shedding），砍掉至少 72% 非核心流量（入口压至 5,600 RPS 以下），待 $`L_4`$ 队列彻底清空、延迟回落至 45 ms 后再阶梯放量 [[4]](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)。
+  2. 坚决否决滚动重启，立即执行两步止血：第一时间通过动态开关切断 $`L_2 \to L_3`$ 与 $`L_3 \to L_4`$ 内层重试；若控制面拥塞无法 30 秒内下发开关，则在最外层边缘 $`L_1`$ 执行深度分级弃载（Deep Load Shedding），砍掉至少 72% 非核心流量（入口压至 5,600 RPS 以下），待 $`L_4`$ 队列彻底清空、延迟回落至 45 ms 后再阶梯放量 [[3]](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)。
 
 #### 第二轮（5–20 min · 定量取舍）
 
@@ -53,15 +53,15 @@
 - **方案对照**：
   - 路线 A（小幅限流 30% 至 14,000 RPS）：亚稳态维持期内哪怕超时率回落至 35%，三跳乘积仍达 3.1928 倍，到达 $`L_4`$ 的流量仍有 44,699 RPS，远超 22,500 过载产能，白白损失 30% 用户却无法让队列斜率转负。
   - 路线 B（单纯翻倍扩容至 60,000 RPS）：三跳理论上限高达 27 倍（540,000 RPS），$`p = 0.45`$ 时实测洪峰已达 90,251.5 RPS，翻倍硬件只能小幅右移触发阈值，无法消灭亚稳态 [[1]](https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf)。
-  - 路线 C（边缘单层重试 + 10% 预算 + SRE 自适应限流）：废除 $`L_2, L_3`$ 自动重试，仅在 $`L_1`$ 保留单跳重试且硬限 10% 令牌桶预算 [[5]](https://sre.google/sre-book/handling-overload/)。哪怕下游 100% 失败，最坏到达率也被钉死在 $`22{,}000\text{ RPS}`$（利用率 73.33%），永不击穿 30,000 容量墙；叠加 Google SRE 客户端自适应限流（$`K = 2`$），下游一旦部分降级即由客户端自动本地拒载。
+  - 路线 C（边缘单层重试 + 10% 预算 + SRE 自适应限流）：废除 $`L_2, L_3`$ 自动重试，仅在 $`L_1`$ 保留单跳重试且硬限 10% 令牌桶预算 [[4]](https://sre.google/sre-book/handling-overload/)。哪怕下游 100% 失败，最坏到达率也被钉死在 $`22{,}000\text{ RPS}`$（利用率 73.33%），永不击穿 30,000 容量墙；叠加 Google SRE 客户端自适应限流（$`K = 2`$），下游一旦部分降级即由客户端自动本地拒载。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「如何防止明年新接入的第 5 层微服务或新版 App 再次偷偷加上无界重试，把亚稳态重新带回线上？」
 - **根治架构**：
-  - 协议头透传禁多跳：在 RPC 框架强制携带 `retry-attempt` 标记，任何中间服务收到 `retry-attempt >= 1` 的请求直接禁止二次重试 [[3]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)。
-  - 过载显式语义与 Full Jitter 退避：严格区分可重试的网络重置与禁止重试的过载信号（HTTP 429/503 + `Retry-After`、gRPC `RESOURCE_EXHAUSTED`）；允许重试的错误强制使用 Full Jitter 指数退避消除波峰对齐 [[3]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)。
-  - CoDel 队列与季度亚稳态演练：$`L_4`$ 入口用基于排队驻留时间的 CoDel 队列替代无界 FIFO（驻留超 30 ms 直接丢弃防过载退化）[[16]](https://datatracker.ietf.org/doc/html/rfc8289)；每季度注入 20 秒 3 倍慢延迟，验证触发撤除后 60 秒内能否零人工介入自动退回健康稳态 [[2]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
+  - 协议头透传禁多跳：在 RPC 框架强制携带 `retry-attempt` 标记，任何中间服务收到 `retry-attempt >= 1` 的请求直接禁止二次重试 [[5]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)。
+  - 过载显式语义与 Full Jitter 退避：严格区分可重试的网络重置与禁止重试的过载信号（HTTP 429/503 + `Retry-After`、gRPC `RESOURCE_EXHAUSTED`）；允许重试的错误强制使用 Full Jitter 指数退避消除波峰对齐 [[5]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)。
+  - CoDel 队列与季度亚稳态演练：$`L_4`$ 入口用基于排队驻留时间的 CoDel 队列替代无界 FIFO（驻留超 30 ms 直接丢弃防过载退化）[[6]](https://datatracker.ietf.org/doc/html/rfc8289)；每季度注入 20 秒 3 倍慢延迟，验证触发撤除后 60 秒内能否零人工介入自动退回健康稳态 [[2]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
 
 ### 快速量级估算
 
@@ -99,7 +99,7 @@ $$Q_{\text{in,max}} = \frac{18{,}000}{3.1928} = 5{,}637.8\text{ RPS}, \qquad \te
 
 $$Q_{\text{eff,budget}} = 20{,}000 \times 1.10 = 22{,}000\text{ RPS}\;(\rho_{\text{budget}} = 73.33\%)$$
 
-在 $`\text{requests} = 20{,}000`$、$`\text{accepts} = 8{,}000`$、$`K = 2`$ 时 [[5]](https://sre.google/sre-book/handling-overload/)：
+在 $`\text{requests} = 20{,}000`$、$`\text{accepts} = 8{,}000`$、$`K = 2`$ 时 [[4]](https://sre.google/sre-book/handling-overload/)：
 
 $$P_{\text{reject}} = \max\!\left(0, \frac{20{,}000 - 2 \times 8{,}000}{20{,}001}\right) = 20.00\%, \qquad Q_{\text{fwd}} = 16{,}000.2\text{ RPS}$$
 
@@ -113,9 +113,9 @@ $$P_{\text{reject}} = \max\!\left(0, \frac{20{,}000 - 2 \times 8{,}000}{20{,}001
 
 ### 致命反模式
 
-- **反模式 1：每层各自配置「看似保守」的 2 次重试**。3 跳串联即是 27 倍放大器，4 跳便是 81 倍；调用深度每加一跳，亚稳态引爆门槛指数塌陷 [[3]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)。
+- **反模式 1：每层各自配置「看似保守」的 2 次重试**。3 跳串联即是 27 倍放大器，4 跳便是 81 倍；调用深度每加一跳，亚稳态引爆门槛指数塌陷 [[5]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)。
 - **反模式 2：亚稳态锁死期采取小步温柔限流或滚动重启下游**。不跨过迟滞下沿（71.81%）的温柔限流无法让积压斜率转负；滚动重启则会削减有效产能，直接把半死系统推入全黑洞 [[1]](https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf)。
-- **反模式 3：对 429 / 503 过载响应继续自动重试**。服务端返回过载码是在发出背压信号，继续重试等于把上游舰队组织成同步内部 DDoS [[6]](https://sre.google/sre-book/addressing-cascading-failures/)。
+- **反模式 3：对 429 / 503 过载响应继续自动重试**。服务端返回过载码是在发出背压信号，继续重试等于把上游舰队组织成同步内部 DDoS [[7]](https://sre.google/sre-book/addressing-cascading-failures/)。
 
 ### 回归 SRE 正传
 
@@ -133,7 +133,7 @@ $$P_{\text{reject}} = \max\!\left(0, \frac{20{,}000 - 2 \times 8{,}000}{20{,}001
 
 - **弹性拓扑与基线**：移动端商品详情 API 部署于 Kubernetes 集群，采用 HPA v2，目标 `targetCPUUtilization = 60%`。单 Pod 配 `cpu.request = 1.0 core`、`cpu.limit = 2.0 cores`（1:2 突发比）。单 Pod 满载 1.0 核线性上限 $`C_{\text{pod,sat}} = 200\text{ RPS}`$（60% 水位承压 $`120\text{ RPS}`$）。日常流量 $`Q_0 = 12{,}000\text{ RPS}`$，基线 $`N_0 = 100`$ Pod。
 - **四段控制死区**：线上实测总死区 $`T_d = 210\text{ s}`$（3.50 分钟）：cAdvisor 与 metrics-server 采集聚合 $`\tau_{\text{scrape}} = 30\text{ s}`$；HPA 同步与窗口平均滞后 $`\tau_{\text{sync}} = 30\text{ s}`$；Cluster Autoscaler / Karpenter 拉云主机加拉取 2.4 GB 镜像 $`\tau_{\text{node}} = 90\text{ s}`$；JVM JIT 与本地缓存预热至 Ready $`\tau_{\text{warm}} = 60\text{ s}`$。
-- **脉冲与振荡**：整点秒杀制造持续 8 分钟的 2 倍流量脉冲（$`Q_1 = 24{,}000\text{ RPS}`$），随后回落至 $`12{,}000\text{ RPS}`$。FinOps 为省费将 `scaleDown.stabilizationWindowSeconds` 从默认 300 秒砍到 30 秒 [[7]](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)。演练期间前 3.5 分钟疯狂 503，随后直接拉出 300 个 Pod，紧接着剧烈缩容，在连续营销波中呈 7–14 分钟锯齿振荡。
+- **脉冲与振荡**：整点秒杀制造持续 8 分钟的 2 倍流量脉冲（$`Q_1 = 24{,}000\text{ RPS}`$），随后回落至 $`12{,}000\text{ RPS}`$。FinOps 为省费将 `scaleDown.stabilizationWindowSeconds` 从默认 300 秒砍到 30 秒 [[8]](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)。演练期间前 3.5 分钟疯狂 503，随后直接拉出 300 个 Pod，紧接着剧烈缩容，在连续营销波中呈 7–14 分钟锯齿振荡。
 
 ![采集与冷启动总滞后超过半个控制周期必然驱动 HPA 锯齿振荡](assets/05-metastable-control-loops/fig-03.svg)
 
@@ -145,22 +145,22 @@ $$P_{\text{reject}} = \max\!\left(0, \frac{20{,}000 - 2 \times 8{,}000}{20{,}001
 - **常见卡点**：误以为振荡源于控制器太慢而盲目提高采样频率与增益。纯滞后环节 $`e^{-s T_d}`$ 带来相移 $`-\omega T_d`$，在物理执行死区 210 秒纹丝不动时强行拉高高频增益，只会把相位裕度压垮为负，加剧发散。
 - **观测信号与第一动作**：
   1. 对齐四个时间戳（`Ingress RPS`、`HPA Desired`、`Pod Pending`、`Pod Ready`），量化 210 秒死区中 150 秒卡在建机与预热，证伪「调快 `sync-period` 能救场」。
-  2. 止血三步：在活动窗内临时锁定 `minReplicas = 180–200` 冻结缩容、立刻终止振荡；将 `scaleDown.stabilizationWindowSeconds` 恢复至 300 秒以上并限速每分钟最多缩 10% [[7]](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)；网关开启突发削峰保住 20,000 RPS 存量墙。
+  2. 止血三步：在活动窗内临时锁定 `minReplicas = 180–200` 冻结缩容、立刻终止振荡；将 `scaleDown.stabilizationWindowSeconds` 恢复至 300 秒以上并限速每分钟最多缩 10% [[8]](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)；网关开启突发削峰保住 20,000 RPS 存量墙。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「流量只涨 2 倍（最优 200 Pod），为何 HPA 扩出 300 Pod（多买 50%）？财务拒绝常备 200 Pod，要求死区砍掉七成以上且以最低冗余消除过冲。请给定量对照。」
 - **方案对照**：
-  - 过冲根因：K8s HPA 算利用率的基准分母是 `cpu.request`（1.0 核）而非 `cpu.limit`（2.0 核）[[7]](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)。脉冲叠加重试把容器压到 1.80 核（180%），公式 `ceil(100 * 180% / 60%)` 直接算出 300 Pod，过冲 100 Pod（+50.00%）。
-  - 优化路线（热节点池 + 预热瘦身 + RPS 信号）：部署低优先级 Pause 占位 Pod 预留 20 个热缓冲槽位，消除 90 秒建机滞后；结合镜像按需拉取与 CDS/AOT 把启动压到 25 秒、流式采集压到 30 秒，总死区从 210 秒降至 55 秒（缩减 73.81%）。20 个热缓冲 Pod 把 100 Pod 饱和上限抬升至 24,000 RPS 实现零丢包，且峰值冗余成本比 100 个过冲 Pod 省 80.00%。同时将伸缩指标从 CPU 切为单 Pod RPS（目标 120 RPS/Pod）或 KEDA 队列深度 [[8]](https://keda.sh/docs/latest/concepts/scaling-deployments/)，24,000 RPS 精准算出 200 Pod，过冲归零。
+  - 过冲根因：K8s HPA 算利用率的基准分母是 `cpu.request`（1.0 核）而非 `cpu.limit`（2.0 核）[[8]](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)。脉冲叠加重试把容器压到 1.80 核（180%），公式 `ceil(100 * 180% / 60%)` 直接算出 300 Pod，过冲 100 Pod（+50.00%）。
+  - 优化路线（热节点池 + 预热瘦身 + RPS 信号）：部署低优先级 Pause 占位 Pod 预留 20 个热缓冲槽位，消除 90 秒建机滞后；结合镜像按需拉取与 CDS/AOT 把启动压到 25 秒、流式采集压到 30 秒，总死区从 210 秒降至 55 秒（缩减 73.81%）。20 个热缓冲 Pod 把 100 Pod 饱和上限抬升至 24,000 RPS 实现零丢包，且峰值冗余成本比 100 个过冲 Pod 省 80.00%。同时将伸缩指标从 CPU 切为单 Pod RPS（目标 120 RPS/Pod）或 KEDA 队列深度 [[9]](https://keda.sh/docs/latest/concepts/scaling-deployments/)，24,000 RPS 精准算出 200 Pod，过冲归零。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「若双十一脉冲升级为 10 秒内 5 倍突发（60,000 RPS），哪怕 55 秒死区也来不及反应，控制环路如何分层协同？」
 - **根治架构**：
-  - 前馈预测 + 反应式残差解耦：有排期与昼夜规律的抬升交由前馈控制器提前 $`\Delta t_{\text{lead}} \ge T_d + 90\text{ s}`$ 预扩；反应式 HPA 仅吸收 $`\pm 20\%`$ 预测残差 [[20]](https://sre.google/workbook/managing-load/)。
+  - 前馈预测 + 反应式残差解耦：有排期与昼夜规律的抬升交由前馈控制器提前 $`\Delta t_{\text{lead}} \ge T_d + 90\text{ s}`$ 预扩；反应式 HPA 仅吸收 $`\pm 20\%`$ 预测残差 [[10]](https://sre.google/workbook/managing-load/)。
   - 快扩慢缩非对称阻尼与准入联动：`scaleUp` 激进快速，`scaleDown` 设 `stabilizationWindowSeconds >= 315 s` 且限速每分钟 10%（30 Pod）；超出热池的极端黑天鹅突发交由入口自适应并发限流瞬时削峰。
-  - 防多控制器互扰与反向缩容：禁止同一工作负载混挂 HPA 与 VPA Auto，并对低流量缩容叠加入口错误率守卫，防止网络丢包致流量虚低时误砍健康实例（如 2021 年 Slack 复工事故 [PM-13](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/) [[9]](https://slack.engineering/slacks-outage-on-january-4th-2021/)）。
+  - 防多控制器互扰与反向缩容：禁止同一工作负载混挂 HPA 与 VPA Auto，并对低流量缩容叠加入口错误率守卫，防止网络丢包致流量虚低时误砍健康实例（如 2021 年 Slack 复工事故 [PM-13](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/) [[11]](https://slack.engineering/slacks-outage-on-january-4th-2021/)）。
 
 ### 快速量级估算
 
@@ -200,9 +200,9 @@ $$T_{d,\text{opt}} = 15 + 15 + 0 + 25 = 55\text{ s}\;(\text{死区缩减 } 73.81
 
 ### 致命反模式
 
-- **反模式 1：振荡时缩短 HPA `sync-period` 与采集周期**。建机与预热占 210 秒中的 150 秒，加快传感器与控制器频率只会把高频噪声注入环路并放大振幅 [[7]](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)。
+- **反模式 1：振荡时缩短 HPA `sync-period` 与采集周期**。建机与预热占 210 秒中的 150 秒，加快传感器与控制器频率只会把高频噪声注入环路并放大振幅 [[8]](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)。
 - **反模式 2：在 CPU HPA 中配 2–4 倍 `cpu.limit / cpu.request` 突发比**。过载期抢占突发核让利用率虚高至 180%–300%，诱骗 HPA 大幅过冲后再把利用率砸穿触发猛缩。
-- **反模式 3：无错误率守卫的纯流量/CPU 缩容**。上游网络丢包致到达流量虚低时，自动缩容会砍掉健康副本，网络恢复后瞬间压垮残存实例（[PM-13](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/) 与 [PM-08](https://zyaochen.github.io/outage-anatomy/08-aws-useast1-2021-network-auto/) [[9]](https://slack.engineering/slacks-outage-on-january-4th-2021/)）。
+- **反模式 3：无错误率守卫的纯流量/CPU 缩容**。上游网络丢包致到达流量虚低时，自动缩容会砍掉健康副本，网络恢复后瞬间压垮残存实例（[PM-13](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/) 与 [PM-08](https://zyaochen.github.io/outage-anatomy/08-aws-useast1-2021-network-auto/) [[11]](https://slack.engineering/slacks-outage-on-january-4th-2021/)）。
 
 ### 回归 SRE 正传
 
@@ -219,7 +219,7 @@ $$T_{d,\text{opt}} = 15 + 15 + 0 + 25 = 55\text{ s}\;(\text{死区缩减 } 73.81
 以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/05.py` 复算）：
 
 - **舰队规模**：上游 $`U = 200`$ 台网关实例，单台稳态 $`120\text{ RPS}`$（合计 $`Q_0 = 24{,}000\text{ RPS}`$），同步调用下游支付风控服务（$`M = 40`$ 台，热态总容量 $`C_{\text{down,warm}} = 40{,}000\text{ RPS}`$，日常利用率 60%）。
-- **本地熔断配置**：200 台上游各自运行无中心协调的 Resilience4j / Envoy 风格本地熔断器 [[10]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[13]](https://resilience4j.readme.io/docs/circuitbreaker)：固定冷却窗 `waitDurationInOpenState = 30 s`（零抖动），半开探针 `permittedNumberOfCallsInHalfOpenState = 50`，通过后瞬间切回 `CLOSED` 放行 100% 流量；此外在低峰或低流量场景下，200 台实例将 `minimumNumberOfCalls` 设为 `10`、`slowCallRateThreshold = 30%`（健康请求本就有 $`p_{\text{slow}} = 8\%`$ 超过 200 ms）。
+- **本地熔断配置**：200 台上游各自运行无中心协调的 Resilience4j / Envoy 风格本地熔断器 [[12]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[13]](https://resilience4j.readme.io/docs/circuitbreaker)：固定冷却窗 `waitDurationInOpenState = 30 s`（零抖动），半开探针 `permittedNumberOfCallsInHalfOpenState = 50`，通过后瞬间切回 `CLOSED` 放行 100% 流量；此外在低峰或低流量场景下，200 台实例将 `minimumNumberOfCalls` 设为 `10`、`slowCallRateThreshold = 30%`（健康请求本就有 $`p_{\text{slow}} = 8\%`$ 超过 200 ms）。
 - **故障现象**：风控缓存发生 4 秒主从切换，200 台网关在 1 秒内集体开路。风控随即恢复上线，但全冷缓存与未预热 JIT 使其冷启承载上限仅剩热态的 20%（$`C_{\text{down,cold}} = 8{,}000\text{ RPS}`$）。此后每隔精确 30 秒，风控集群就瞬间被一波尖峰流量压垮并触发重启，死循环持续 18 分钟。
 
 ![分布式熔断防集体误跳与半开惊群须校准口径并限流探测](assets/05-metastable-control-loops/fig-04.svg)
@@ -232,21 +232,21 @@ $$T_{d,\text{opt}} = 15 + 15 + 0 + 25 = 55\text{ s}\;(\text{死区缩减 } 73.81
 - **常见卡点**：排障者常在下游苦查 30 秒定时任务；若粗暴关闭上游熔断器强行闭合，24,000 RPS 满载流量会按 300% 瞬间冲垮 8,000 RPS 冷启下游。
 - **观测信号与第一动作**：
   1. 在上游按秒统计 `circuit_breaker_state` 实例计数，确认 200 台的 `OPEN -> HALF_OPEN` 跃迁完全锁相在 1 秒窗内；对照下游入站尖峰逼近 $`200 \times 50 = 10{,}000\text{ RPS}`$，直接击穿 8,000 冷启天花板。
-  2. 严禁一键关熔断，立即在路由层挂载阶梯限流保护机制（先钉死全局入站 4,000 RPS 即冷启产能 50%，其余走预置降级备用保护规则），待探针连续通过且风控缓存命中率爬升后，每 60 秒按 4,000 -> 10,000 -> 18,000 -> 24,000 RPS 阶梯放量 [[12]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start)。
+  2. 严禁一键关熔断，立即在路由层挂载阶梯限流保护机制（先钉死全局入站 4,000 RPS 即冷启产能 50%，其余走预置降级备用保护规则），待探针连续通过且风控缓存命中率爬升后，每 60 秒按 4,000 -> 10,000 -> 18,000 -> 24,000 RPS 阶梯放量 [[14]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start)。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「低流量子区域在下游完全健康时也频繁误跳，研发怀疑是网络抖动。请用概率算术证伪，并给出将半开探针压低两个数量级、同时堵死『闭合瞬间 300% 撞墙』的量化方案。」
 - **方案对照**：
   - 小样本二项分布误跳：健康慢调用率 $`p = 8\%`$ 下，`n = 10` 且阈值 30%（命中 $`\ge 3`$ 次）的单机随机误跳概率高达 4.01%，200 台舰队单轮平均误跳 8.02 台、至少 1 台误跳概率高达 99.97%——纯属统计噪声 [[13]](https://resilience4j.readme.io/docs/circuitbreaker)。把 `minimumNumberOfCalls` 提至 `100` 后，单机误跳率骤降至 $`1.32 \times 10^{-10}`$，舰队误跳压至 $`2.63 \times 10^{-8}`$。
-  - 两段恢复保护机制：第一段将 `waitDurationInOpenState` 改为 $`[20\text{ s}, 40\text{ s}]`$ 均匀抖动（跨度 20 秒）并把单机半开探针从 50 减到 5，全网探测速率从 $`10{,}000\text{ RPS}`$ 暴跌至 $`50.0\text{ RPS}`$（直降 200 倍，仅占冷启产能 0.625%）；第二段在进入 `CLOSED` 后强制走 60 秒线性 Slow Start 爬坡（从 10% 即 2,400 RPS 起步，占冷启产能 30%），彻底消除 300% 阶跃撞墙 [[12]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start)。
+  - 两段恢复保护机制：第一段将 `waitDurationInOpenState` 改为 $`[20\text{ s}, 40\text{ s}]`$ 均匀抖动（跨度 20 秒）并把单机半开探针从 50 减到 5，全网探测速率从 $`10{,}000\text{ RPS}`$ 暴跌至 $`50.0\text{ RPS}`$（直降 200 倍，仅占冷启产能 0.625%）；第二段在进入 `CLOSED` 后强制走 60 秒线性 Slow Start 爬坡（从 10% 即 2,400 RPS 起步，占冷启产能 30%），彻底消除 300% 阶跃撞墙 [[14]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start)。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「当上游扩至 2,000 台（10 倍规模）且业务错误码混杂时，本地静态探测与二值熔断如何升级？」
 - **根治架构**：
   - 错误口径清洗与舱壁切分：剔除客户端 4xx 与合法业务拒绝，仅计入超时、5xx 与异常慢调用；按接口与核心等级拆分独立熔断舱壁。
-  - 从二值开关演进为连续自适应控制：超千台舰队改由分片集中探活广播渐变权重，或在数据面采用自适应并发限制加被动异常摘除（配 `max_ejection_percent` 防全灭保护机制）[[11]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)，消灭 0% 与 100% 剧烈阶跃。
+  - 从二值开关演进为连续自适应控制：超千台舰队改由分片集中探活广播渐变权重，或在数据面采用自适应并发限制加被动异常摘除（配 `max_ejection_percent` 防全灭保护机制）[[15]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)，消灭 0% 与 100% 剧烈阶跃。
   - 降级约定产品化：每个熔断器必须绑定明确的开路备用保护行为（缓存快照、白名单直通、异步队列），拒绝把 504 换成 500 直接甩给用户。
 
 ### 快速量级估算
@@ -284,7 +284,7 @@ $$Q_{\text{ramp,0}} = 24{,}000 \times 10\% = 2{,}400\text{ RPS}\;(\text{占冷�
 ### 致命反模式
 
 - **反模式 1：全舰队写死固定冷却窗且零抖动**。一次下游瞬断成为全局发令枪，将 200 台上游彻底锁相，每隔 30 秒齐步撞墙。
-- **反模式 2：把半开当成「一探即满血」的二值闸门**。冷启动下游往往仅剩 20% 有效产能，0% 瞬间切回 100% 必然触发二次雪崩 [[12]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start)。
+- **反模式 2：把半开当成「一探即满血」的二值闸门**。冷启动下游往往仅剩 20% 有效产能，0% 瞬间切回 100% 必然触发二次雪崩 [[14]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start)。
 - **反模式 3：把 4xx 与合法慢调用混进小样本熔断窗口**。在 `n=10` 窗口下，正常尾部波动即可让舰队误跳率逼近 100%，把无故障系统自锁成全站中断 [[13]](https://resilience4j.readme.io/docs/circuitbreaker)。
 
 ### 回归 SRE 正传
@@ -312,7 +312,7 @@ $$Q_{\text{ramp,0}} = 24{,}000 \times 10\% = 2{,}400\text{ RPS}\;(\text{占冷�
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「$`C`$ 层没发版也没硬件坏盘，为什么 $`A`$ 层只慢了 65% 流量却把 $`C`$ 层打满 100%、连 35% 健康快路径一起拖死？前 5 分钟拿什么证据确认僵尸活锁，第一步怎么救出健康流量？」
-- **常见卡点**：看到 $`C`$ 层 CPU 100% 极易误诊为底层慢 SQL 或热点 Key，盲目查库或扩容；忽视了 $`C`$ 层正在拼命计算的结果早已被 200 ms 外的网关抛弃 [[6]](https://sre.google/sre-book/addressing-cascading-failures/)。
+- **常见卡点**：看到 $`C`$ 层 CPU 100% 极易误诊为底层慢 SQL 或热点 Key，盲目查库或扩容；忽视了 $`C`$ 层正在拼命计算的结果早已被 200 ms 外的网关抛弃 [[7]](https://sre.google/sre-book/addressing-cascading-failures/)。
 - **观测信号与第一动作**：
   1. 三组定界证据：在 Trace 中对比 $`C`$ 层 Span 启动时间与根 Span 时间差，确认大批请求进 $`C`$ 时已超 200 ms 死线；对比 $`C`$ 层完成 QPS 与网关 200 OK 有效吞吐（前者满载、后者归零）；确认 $`B \to C`$ 耗时紧贴 1,000 ms 静态上限。
   2. 第一刀止血：立即关闭网关超时重试（把入流从 13,250 压回 10,000 RPS），并在 $`A`$ 层短路降级 65% 慢特征路径（或临时收紧 $`B \to C`$ 超时至 100 ms 并拒绝耗尽预算请求），30 秒内释放 $`C`$ 层 480 槽位救活全部 3,500 RPS 快路径。
@@ -321,16 +321,16 @@ $$Q_{\text{ramp,0}} = 24{,}000 \times 10\% = 2{,}400\text{ RPS}\;(\text{占冷�
 
 - **主持人加压**：「把 $`A \to B`$ 改 100 ms、$`B \to C`$ 改 80 ms 静态配死不行吗？为什么非要做端到端 Deadline 传播？若 $`B`$ 调用 $`C`$ 是 20 路并行扇出，哪怕单分片 P99 达标仍频繁撞 200 ms 死线，这笔尾延迟代价怎么破？」
 - **方案对照**：
-  - 静态配死 vs 动态 Deadline 传播：静态切片（如 60/60/80 ms）既会误杀前跳很快、后跳偶发慢 90 ms 的健康请求，又拦不住前跳已耗 180 ms 的必死僵尸。采用 `grpc-timeout` 相对剩余时长透传 [[14]](https://grpc.io/blog/deadlines/) 并设 50 ms 最低可执行预算短路闸后，65% 慢请求在 $`A`$ 层原地短路，$`C`$ 层到达率从 13,250 骤降至 4,637.5 RPS（利用率 38.65%，等效总响应耗时含排队 65.2 ms），快路径端到端仅 125.2 ms 全部存活；停重试后利用率更降至 29.17%。
-  - 20 路并行扇出与 Hedged Requests：据 Dean 与 Barroso《The Tail at Scale》[[15]](https://research.google/pubs/the-tail-at-scale/)，单分片 1% 慢概率在 20 路扇出下放大为 $`1 - 0.99^{20} = 18.21\%`$（50 路达 39.50%）。引入 P95 触发的 Hedged Requests（对冲请求）仅增加 5% 额外负载，在长尾分布（$`L_{95} \ll L_{99}`$）下可将单分片独立撞尾概率近似从 $`p`$ 压至 $`p^2`$，使 20 路尾延迟命中率跌至 0.200%（改善 91.1 倍），但必须绑定全局对冲预算防共因过载反噬。
+  - 静态配死 vs 动态 Deadline 传播：静态切片（如 60/60/80 ms）既会误杀前跳很快、后跳偶发慢 90 ms 的健康请求，又拦不住前跳已耗 180 ms 的必死僵尸。采用 `grpc-timeout` 相对剩余时长透传 [[16]](https://grpc.io/blog/deadlines/) 并设 50 ms 最低可执行预算短路闸后，65% 慢请求在 $`A`$ 层原地短路，$`C`$ 层到达率从 13,250 骤降至 4,637.5 RPS（利用率 38.65%，等效总响应耗时含排队 65.2 ms），快路径端到端仅 125.2 ms 全部存活；停重试后利用率更降至 29.17%。
+  - 20 路并行扇出与 Hedged Requests：据 Dean 与 Barroso《The Tail at Scale》[[17]](https://research.google/pubs/the-tail-at-scale/)，单分片 1% 慢概率在 20 路扇出下放大为 $`1 - 0.99^{20} = 18.21\%`$（50 路达 39.50%）。引入 P95 触发的 Hedged Requests（对冲请求）仅增加 5% 额外负载，在长尾分布（$`L_{95} \ll L_{99}`$）下可将单分片独立撞尾概率近似从 $`p`$ 压至 $`p^2`$，使 20 路尾延迟命中率跌至 0.200%（改善 91.1 倍），但必须绑定全局对冲预算防共因过载反噬。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「跨多语言、线程池与数据库驱动时，取消信号常在中途断链，上游断了下游 SQL 还在跑 30 秒。如何把 Deadline 与取消链贯通到底层？」
 - **根治架构**：
-  - 相对时长取代绝对墙钟：严禁跨主机传绝对 Unix 时间戳（NTP 数十毫秒漂移即制造大规模误杀），统一透传相对剩余预算并扣减单跳 RTT 估计 [[14]](https://grpc.io/blog/deadlines/)。
+  - 相对时长取代绝对墙钟：严禁跨主机传绝对 Unix 时间戳（NTP 数十毫秒漂移即制造大规模误杀），统一透传相对剩余预算并扣减单跳 RTT 估计 [[16]](https://grpc.io/blog/deadlines/)。
   - 贯通线程与存储驱动：Go 禁用 `context.Background()` 截断请求上下文；Java/Python 将剩余毫秒注入 JDBC `setQueryTimeout` 或 MySQL `MAX_EXECUTION_TIME`；HTTP/2 `RST_STREAM` 取消帧逐跳下传直至底层数据库取消查询。
-  - 队列出队前寿命核验：入口队列采用 CoDel 与剩余预算校验，出队瞬间若 `remaining_deadline < min_service_time` 直接丢弃不占线程 [[16]](https://datatracker.ietf.org/doc/html/rfc8289)。
+  - 队列出队前寿命核验：入口队列采用 CoDel 与剩余预算校验，出队瞬间若 `remaining_deadline < min_service_time` 直接丢弃不占线程 [[6]](https://datatracker.ietf.org/doc/html/rfc8289)。
 
 ### 快速量级估算
 
@@ -372,9 +372,9 @@ $$P_{\text{hedged}}(20) = 1 - (1 - 0.0001)^{20} = 0.200\%\;(\text{改善 } 91.1\
 
 ### 致命反模式
 
-- **反模式 1：上游短、下游长的倒挂超时配置**。200/500/1000 ms 在局部变慢时立刻把深层服务变成空烧 100% 算力的僵尸工厂 [[6]](https://sre.google/sre-book/addressing-cascading-failures/)。
-- **反模式 2：跨主机传递绝对墙钟时间戳作截止期**。数据中心服务器即便部署 NTP，几十毫秒的时钟偏置仍足以在 200 ms 链路里批量误杀健康请求 [[14]](https://grpc.io/blog/deadlines/)。
-- **反模式 3：无预算约束开启全量 Hedged Requests**。面对单机毛刺是利器，面对全集群共因过载则是瞬间翻倍流量的雪崩加速器 [[15]](https://research.google/pubs/the-tail-at-scale/)。
+- **反模式 1：上游短、下游长的倒挂超时配置**。200/500/1000 ms 在局部变慢时立刻把深层服务变成空烧 100% 算力的僵尸工厂 [[7]](https://sre.google/sre-book/addressing-cascading-failures/)。
+- **反模式 2：跨主机传递绝对墙钟时间戳作截止期**。数据中心服务器即便部署 NTP，几十毫秒的时钟偏置仍足以在 200 ms 链路里批量误杀健康请求 [[16]](https://grpc.io/blog/deadlines/)。
+- **反模式 3：无预算约束开启全量 Hedged Requests**。面对单机毛刺是利器，面对全集群共因过载则是瞬间翻倍流量的雪崩加速器 [[17]](https://research.google/pubs/the-tail-at-scale/)。
 
 ### 回归 SRE 正传
 
@@ -402,7 +402,7 @@ $$P_{\text{hedged}}(20) = 1 - (1 - 0.0001)^{20} = 0.200\%\;(\text{改善 } 91.1\
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「金丝雀跑满 5 分钟收了 3 万真实请求且全绿，为何一推全量就炸 20% 5xx？研发提议把金丝雀从 5 分钟拉长到 30 分钟，能拦住缺陷 B 吗？漏网的物理根因是什么？」
-- **常见卡点**：把「全局流量比例」等同于「单机压力水位」。1% 流量（100 RPS）分摊到 2 台金丝雀 Pod，单机仅承压 50 RPS（生产一半），哪怕跑满 30 天也永远碰不到 80 RPS 锁死阈值 [[17]](https://sre.google/workbook/canarying-releases/)。
+- **常见卡点**：把「全局流量比例」等同于「单机压力水位」。1% 流量（100 RPS）分摊到 2 台金丝雀 Pod，单机仅承压 50 RPS（生产一半），哪怕跑满 30 天也永远碰不到 80 RPS 锁死阈值 [[19]](https://sre.google/workbook/canarying-releases/)。
 - **观测信号与第一动作**：
   1. 立刻走静态版本回滚把旧镜像切回 100%；随即对比 Canary 与全量崩溃期的单 Pod RPS（50 vs 100）、Mutex 阻塞耗时与连接池等待队列，直接戳穿单机负载失真。
   2. 否决「维持 1% 双 Pod 仅拉长时长」，将验证拆为两条独立防线：缺陷 B 靠单机负载对等甚至过载压测引爆，缺陷 A 靠足额样本与严谨序贯检验捕获。
@@ -412,7 +412,7 @@ $$P_{\text{hedged}}(20) = 1 - (1 - 0.0001)^{20} = 0.200\%\;(\text{改善 } 91.1\
 - **主持人加压**：「现场算出三个数：现有 3 万样本 1:1 对照漏放缺陷 A 的概率是多少、80% 功效要多少样本？平时频繁误回滚的统计学根因是什么？怎么在不放大全局爆炸半径下 30 秒引爆缺陷 B？」
 - **方案对照**：
   - 统计功效不足：检测 +0.05% 增量达 80% 功效，1:1 对照每组需 78,390 样本（单样本对照已知基线亦需 35,737）。现有 30,000 样本功效仅 41.03%，漏放率高达 58.97%。
-  - 频繁误回滚根因：10 个独立指标未校正叠加 $`\alpha = 0.05`$，单轮假阳性率即飙至 $`1 - 0.95^{10} = 40.13\%`$；叠加每 30 秒反复偷看 p 值（Peeking），误回滚几乎必然发生 [[19]](https://arxiv.org/abs/1512.04922)。
+  - 频繁误回滚根因：10 个独立指标未校正叠加 $`\alpha = 0.05`$，单轮假阳性率即飙至 $`1 - 0.95^{10} = 40.13\%`$；叠加每 30 秒反复偷看 p 值（Peeking），误回滚几乎必然发生 [[20]](https://arxiv.org/abs/1512.04922)。
   - 压测对等与分环提速：缩为 1 台 Canary Pod 灌入 1.3% 流量（130 RPS，生产单机 1.3 倍），30 秒就地引爆缺陷 B，坏请求仅 780 次（烧 0.0060% 月度预算），较全量 10 分钟 1,200,000 次（烧 9.26%）爆炸半径收口 1,538.5 倍。130 RPS 凑齐 78,390 样本需 10.05 分钟；若分环扩至 Ring-1 5%（500 RPS 跑 5 台满载 Pod），仅需 2.61 分钟即达 80% 功效。
 
 #### 第三轮（长期 · 架构根治）
@@ -420,7 +420,7 @@ $$P_{\text{hedged}}(20) = 1 - (1 - 0.0001)^{20} = 0.200\%\;(\text{改善 } 91.1\
 - **主持人追问**：「若连 1.3% 真实用户也不允许趟并发异常配置的雷，且要拦截返回 200 OK 但金额算错的静默逻辑退化，发布保护机制如何升级？」
 - **根治架构**：
   - 生产流量影子镜像前置：在切入任何真实流量前，用网关将 1.3x 单机流量异步镜像至隔离 Canary Pod（写接口必须染色走沙箱/Mock 下游，严禁双写污染真实资金表），零用户损伤验证锁竞争、GC 与 P99。
-  - mSPRT 始终有效序贯检验 + 正交指标收敛：用混合序贯概率比检验（mSPRT）替代固定样本检验 [[19]](https://arxiv.org/abs/1512.04922)，允许每 10–30 秒连续评估提前止损且全局严格守住 $`\alpha \le 0.05`$；阻断指标收敛至 3–4 个正交维度（5xx、P99、饱和度/锁等待、业务核心校验）。
+  - mSPRT 始终有效序贯检验 + 正交指标收敛：用混合序贯概率比检验（mSPRT）替代固定样本检验 [[20]](https://arxiv.org/abs/1512.04922)，允许每 10–30 秒连续评估提前止损且全局严格守住 $`\alpha \le 0.05`$；阻断指标收敛至 3–4 个正交维度（5xx、P99、饱和度/锁等待、业务核心校验）。
   - 业务语义校验机制与四环渐进：结合影子响应 Diff 与业务语义拨测堵住只看 5xx 的盲区（对照 2025 年 Anthropic 静默退化事故 [PM-22](https://zyaochen.github.io/outage-anatomy/22-anthropic-2025-silent-degrade/)），严格按 `影子 1.3x -> 1.3% 单机实流 -> 5% 单 AZ -> 25% -> 100%` 自动燃烧率校验机制推进 [[18]](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)。
 
 ### 快速量级估算
@@ -457,8 +457,8 @@ $$\text{Bad}_{\text{canary,30s}} = 130 \times 30 \times 0.20 = 780\;(0.0060\%\te
 
 ### 致命反模式
 
-- **反模式 1：给 1% 金丝雀起多台 Pod 均匀分流**。单机并发被稀释至生产的一半甚至三分之一，锁争用、连接池泄漏与内存拐点在灰度期全数隐身 [[17]](https://sre.google/workbook/canarying-releases/)。
-- **反模式 2：用固定样本检验每 30 秒偷看十几个非正交指标**。假阳性率飙破 40%，最终逼得团队养成手动跳过自动分析检查的习惯 [[19]](https://arxiv.org/abs/1512.04922)。
+- **反模式 1：给 1% 金丝雀起多台 Pod 均匀分流**。单机并发被稀释至生产的一半甚至三分之一，锁争用、连接池泄漏与内存拐点在灰度期全数隐身 [[19]](https://sre.google/workbook/canarying-releases/)。
+- **反模式 2：用固定样本检验每 30 秒偷看十几个非正交指标**。假阳性率飙破 40%，最终逼得团队养成手动跳过自动分析检查的习惯 [[20]](https://arxiv.org/abs/1512.04922)。
 - **反模式 3：对非幂等写接口无染色直接镜像生产流量**。扣款与库存扣减若原样双发至生产存储，会直接造成双倍扣款与资金账务污染。
 
 ### 回归 SRE 正传
@@ -471,26 +471,45 @@ $$\text{Bad}_{\text{canary,30s}} = 130 \times 30 \times 0.20 = 780\;(0.0060\%\te
 
 ## 参考文献
 
-[1] Nathan Bronson, Abutalib Aghayev, Aleksey Charapko, and Timothy Zhu, *Metastable Failures in Distributed Systems* (HotOS 2021), [链接](https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf)
-[2] Lexiang Huang et al., *Metastable Failures in the Wild* (USENIX OSDI 2022), [链接](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)
-[3] AWS Builders' Library, *Timeouts, retries, and backoff with jitter*, [链接](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
-[4] AWS Builders' Library, *Using load shedding to avoid overload*, [链接](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)
-[5] Google SRE Book, *Chapter 21: Handling Overload*, [链接](https://sre.google/sre-book/handling-overload/)
-[6] Google SRE Book, *Chapter 22: Addressing Cascading Failures*, [链接](https://sre.google/sre-book/addressing-cascading-failures/)
-[7] Kubernetes Documentation, *Horizontal Pod Autoscaling*, [链接](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
-[8] KEDA Documentation, *Scaling Deployments*, [链接](https://keda.sh/docs/latest/concepts/scaling-deployments/)
-[9] Slack Engineering, *Slack's Outage on January 4th 2021*, [链接](https://slack.engineering/slacks-outage-on-january-4th-2021/)
-[10] Envoy Proxy Documentation, *Circuit Breaking*, [链接](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking)
-[11] Envoy Proxy Documentation, *Outlier Detection*, [链接](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)
-[12] Envoy Proxy Documentation, *Slow Start Mode*, [链接](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start)
-[13] Resilience4j Documentation, *CircuitBreaker*, [链接](https://resilience4j.readme.io/docs/circuitbreaker)
-[14] gRPC Official Blog, *gRPC and Deadlines*, [链接](https://grpc.io/blog/deadlines/)
-[15] Jeffrey Dean and Luiz André Barroso, *The Tail at Scale* (Communications of the ACM, 2013), [链接](https://research.google/pubs/the-tail-at-scale/)
-[16] IETF RFC 8289, *Controlled Delay Active Queue Management*, [链接](https://datatracker.ietf.org/doc/html/rfc8289)
-[17] Google SRE Workbook, *Canarying Releases*, [链接](https://sre.google/workbook/canarying-releases/)
-[18] Argo Rollouts Documentation, *Analysis & Progressive Delivery*, [链接](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)
-[19] Ramesh Johari, Leo Pekelis, and David J. Walsh, *Always Valid Inference: Bringing Sequential Analysis to A/B Testing* (arXiv:1512.04922, 2015), [链接](https://arxiv.org/abs/1512.04922)
-[20] Google SRE Workbook, *Managing Load*, [链接](https://sre.google/workbook/managing-load/)
+[1] Nathan Bronson, Abutalib Aghayev, Aleksey Charapko, and Timothy Zhu, *Metastable Failures in Distributed Systems* (HotOS 2021) [https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf](https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf)
+
+[2] Lexiang Huang et al., *Metastable Failures in the Wild* (USENIX OSDI 2022) [https://www.usenix.org/conference/osdi22/presentation/huang-lexiang](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)
+
+[3] AWS Builders' Library, *Using load shedding to avoid overload* [https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)
+
+[4] Google SRE Book, *Chapter 21: Handling Overload* [https://sre.google/sre-book/handling-overload/](https://sre.google/sre-book/handling-overload/)
+
+[5] AWS Builders' Library, *Timeouts, retries, and backoff with jitter* [https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
+
+[6] IETF RFC 8289, *Controlled Delay Active Queue Management* [https://datatracker.ietf.org/doc/html/rfc8289](https://datatracker.ietf.org/doc/html/rfc8289)
+
+[7] Google SRE Book, *Chapter 22: Addressing Cascading Failures* [https://sre.google/sre-book/addressing-cascading-failures/](https://sre.google/sre-book/addressing-cascading-failures/)
+
+[8] Kubernetes Documentation, *Horizontal Pod Autoscaling* [https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
+
+[9] KEDA Documentation, *Scaling Deployments* [https://keda.sh/docs/latest/concepts/scaling-deployments/](https://keda.sh/docs/latest/concepts/scaling-deployments/)
+
+[10] Google SRE Workbook, *Managing Load* [https://sre.google/workbook/managing-load/](https://sre.google/workbook/managing-load/)
+
+[11] Slack Engineering, *Slack's Outage on January 4th 2021* [https://slack.engineering/slacks-outage-on-january-4th-2021/](https://slack.engineering/slacks-outage-on-january-4th-2021/)
+
+[12] Envoy Proxy Documentation, *Circuit Breaking* [https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking)
+
+[13] Resilience4j Documentation, *CircuitBreaker* [https://resilience4j.readme.io/docs/circuitbreaker](https://resilience4j.readme.io/docs/circuitbreaker)
+
+[14] Envoy Proxy Documentation, *Slow Start Mode* [https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start)
+
+[15] Envoy Proxy Documentation, *Outlier Detection* [https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)
+
+[16] gRPC Official Blog, *gRPC and Deadlines* [https://grpc.io/blog/deadlines/](https://grpc.io/blog/deadlines/)
+
+[17] Jeffrey Dean and Luiz André Barroso, *The Tail at Scale* (Communications of the ACM, 2013) [https://research.google/pubs/the-tail-at-scale/](https://research.google/pubs/the-tail-at-scale/)
+
+[18] Argo Rollouts Documentation, *Analysis & Progressive Delivery* [https://argo-rollouts.readthedocs.io/en/stable/features/analysis/](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)
+
+[19] Google SRE Workbook, *Canarying Releases* [https://sre.google/workbook/canarying-releases/](https://sre.google/workbook/canarying-releases/)
+
+[20] Ramesh Johari, Leo Pekelis, and David J. Walsh, *Always Valid Inference: Bringing Sequential Analysis to A/B Testing* (arXiv:1512.04922, 2015) [https://arxiv.org/abs/1512.04922](https://arxiv.org/abs/1512.04922)
 
 ---
 
