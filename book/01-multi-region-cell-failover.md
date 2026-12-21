@@ -44,14 +44,14 @@
 - **常见卡点**：初级工程师往往停留在静态除法，第一反应是触发 HPA 或申请紧急扩容，或怀疑 GSLB 切流不均。前者违背静态稳定原则——区域故障时控制面扩容耗时 5–15 分钟甚至因同域拥塞失败 [[1]](https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)；后者忽视了切流瞬态叠加的两股隐形放大力。
 - **观测信号与第一动作**：
   1. 锁定三组信号：入口新建请求率与客户端重试标记占比（核验重试放大）；目标区本地缓存命中率跌落与单请求 CPU 耗时增量（核验冷启动折损）；网关等待队列长度与按业务优先级拆分的流量占比。
-  2. 第一刀直落入口边界：立刻收紧全局客户端重试预算至 5% 以内并开启退避抖动，切断超时与重试的正反馈 [[3]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[4]](https://sre.google/sre-book/handling-overload/)；同时在最外层执行分级弃载（Load Shedding），果断拒载 20% 低优先级请求（历史账单导出、非实时推荐、后台同步查询），把核心交易稳在安全水位内 [[2]](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)。
+  2. 第一刀直落入口边界：立刻收紧全局客户端重试预算至 5% 以内并开启退避抖动，切断超时与重试的正反馈 [[2]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[3]](https://sre.google/sre-book/handling-overload/)；同时在最外层执行分级弃载（Load Shedding），果断拒载 20% 低优先级请求（历史账单导出、非实时推荐、后台同步查询），把核心交易稳在安全水位内 [[4]](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「产品总监拒绝在大促期间丢弃任何 20% 流量，且旧版 App 短期改不掉重试逻辑——切流瞬时重试放大 1.18 倍、缓存冷启导致单请求 CPU 上涨 12% 是既成事实。请现场算出：零弃载硬扛 N+1 并守住 80% 红线要买多少机器？如果财务零增量预算，你的折中接口约定怎么定？」
 - **方案对照**：
   - 纯硬件备用保护路线：在 1.18 倍重试与 1.12 倍冷启叠加下，单 AZ 瞬时等效负载冲到 118,944 RPS。要守住 80% 安全线，单 AZ 必须扩容至 148,680 RPS，三区总容量膨胀至 446,040 RPS，需多买 48.68% 的常备机器，且日常峰值利用率被迫压低到 40.36%。
-  - 零增量预算约定路线：通过网关入口 20% 分级弃载（留存 80% 核心流量）加服务端显式过载码配合 SDK 5% 重试预算 [[4]](https://sre.google/sre-book/handling-overload/)，切流前 3 分钟单 AZ 瞬时负载被钉死在 84,672 RPS（利用率 84.67%，远低于 100% 崩溃壁垒），待 3 分钟热 Key 缓存预热完成后回落至 75.60% 稳态安全区，净省 146,040 RPS 常备冗余。
+  - 零增量预算约定路线：通过网关入口 20% 分级弃载（留存 80% 核心流量）加服务端显式过载码配合 SDK 5% 重试预算 [[3]](https://sre.google/sre-book/handling-overload/)，切流前 3 分钟单 AZ 瞬时负载被钉死在 84,672 RPS（利用率 84.67%，远低于 100% 崩溃壁垒），待 3 分钟热 Key 缓存预热完成后回落至 75.60% 稳态安全区，净省 146,040 RPS 常备冗余。
 
 #### 第三轮（长期 · 架构根治）
 
@@ -132,21 +132,21 @@ $$C_{\text{total}}(3\text{ AZ}) = 3 \times \frac{180{,}000}{1 \times 0.80} = 675
 - **常见卡点**：部分候选人提出给 Cell-03 主库紧急扩容或在线搬迁无辜租户。有状态单元扩容与跨单元迁库耗时数十分钟以上，远水救不了近火；而放开动态路由扩散则会把异常配置流量泄洪到相邻健康单元。
 - **观测信号与第一动作**：
   1. 锁定三组信号：路由网关按 `tenant_id` 维度的 Top-10 流量与错误率榜单；Cell-03 内部数据库连接池与 CPU 的租户占用分布；T-Big 的合同配额与网关租户级令牌桶状态。
-  2. 第一刀直落无状态路由层：立即对单一肇事租户 T-Big 启用租户级硬限流，将其配额临时压至 8,000 RPS，10 秒内把 Cell-03 压回 16,000 RPS 安全线以下，先让 624 家合规租户全面恢复，再与大客户对齐独立扩容计划 [[7]](https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html)。
+  2. 第一刀直落无状态路由层：立即对单一肇事租户 T-Big 启用租户级硬限流，将其配额临时压至 8,000 RPS，10 秒内把 Cell-03 压回 16,000 RPS 安全线以下，先让 624 家合规租户全面恢复，再与大客户对齐独立扩容计划 [[6]](https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html)。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「方案甲要把 16 Cell 合成 4 个 80,000 RPS 大池子，说 24,000 RPS 根本打不爆；你如何反驳？如果改用 Shuffle Sharding（16 选 2），能把完全同池受波及降到多少？再算清方案乙跨洲拆大租户对 50 ms P99 SLO 和跨洋带宽的冲击。」
 - **方案对照**：
-  - 否决方案甲（大池化扩大爆炸半径）：面对触发慢 SQL 或 OOM 的异常配置租户，4 集群静态池化会把任意两租户共享故障域的概率从 6.25% 放大到 25.0%（2,500 家全灭），属于用故障隔离换局部弹性 [[6]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)。
-  - 采用 Shuffle Sharding 隔离中小租户：从 $`N = 16`$ 个工作单元中为每租户随机抽取 $`k = 2`$ 个专属单元，组合数达 $`\binom{16}{2} = 120`$。异常配置租户打垮其名下 2 个单元时，其他租户完全重合（2 单元全灭）的概率降至 0.8333%（期望仅 83.33 家）；其余 23.33% 仅重合 1 单元的租户（含全重合在内至少重合 1 单元共 24.17%）可由另一个健康单元零中断备用保护 [[6]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)。扩展到 $`N = 32, k = 4`$ 时组合数为 35,960，完全同池受波及率仅 0.00278%（期望 0.28 家）。
+  - 否决方案甲（大池化扩大爆炸半径）：面对触发慢 SQL 或 OOM 的异常配置租户，4 集群静态池化会把任意两租户共享故障域的概率从 6.25% 放大到 25.0%（2,500 家全灭），属于用故障隔离换局部弹性 [[7]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)。
+  - 采用 Shuffle Sharding 隔离中小租户：从 $`N = 16`$ 个工作单元中为每租户随机抽取 $`k = 2`$ 个专属单元，组合数达 $`\binom{16}{2} = 120`$。异常配置租户打垮其名下 2 个单元时，其他租户完全重合（2 单元全灭）的概率降至 0.8333%（期望仅 83.33 家）；其余 23.33% 仅重合 1 单元的租户（含全重合在内至少重合 1 单元共 24.17%）可由另一个健康单元零中断备用保护 [[7]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)。扩展到 $`N = 32, k = 4`$ 时组合数为 35,960，完全同池受波及率仅 0.00278%（期望 0.28 家）。
   - 否决方案乙（跨洲扇出超出光速墙）：4 路扇出、单路 25% 跨洲概率下，68.36% 的聚合请求至少命中 1 次 95 ms 跨洲读，端到端 P99 下界跌至 110 ms（击穿 50 ms SLO），且单租户净占 3.15 Gbps 跨洋专线带宽。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「既然大租户既不能留在共享 Cell 连带受波及邻居，也不能跨洲拆散击穿 SLO，长期的 Cell 体系、路由层与租户迁移通道该怎么建？」
 - **根治架构**：
-  - 双层 Cell 体系：中小租户落入共享池，无状态与只读层采用 Shuffle Sharding，有状态存储采用小 Cell 硬封顶（租户数与数据量达阈值即建新 Cell 而非垂直撑大）[[7]](https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html)；单户峰值超单 Cell 安全线 20%（如 3,200 RPS）的大租户，提前迁入同区域独立专属 Cell（Dedicated Cell），在同城多 AZ（RTT 1–2 ms）内做水平扩展。
+  - 双层 Cell 体系：中小租户落入共享池，无状态与只读层采用 Shuffle Sharding，有状态存储采用小 Cell 硬封顶（租户数与数据量达阈值即建新 Cell 而非垂直撑大）[[6]](https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html)；单户峰值超单 Cell 安全线 20%（如 3,200 RPS）的大租户，提前迁入同区域独立专属 Cell（Dedicated Cell），在同城多 AZ（RTT 1–2 ms）内做水平扩展。
   - 静态稳定薄路由层：租户到 Cell 的映射表推送到边缘路由器本地内存与磁盘快照，严禁每次请求同步查全局控制面库，避免控制面抖动导致 16 个 Cell 同时失联。
   - 常态化租户搬家管道：建设基于 CDC 双写对账的自动化大象租户迁出流水线，每季度用测试租户在生产实跑一次，保证真遇大促热点时分钟级无感迁移。
 
@@ -192,7 +192,7 @@ $$B_{\text{cross}} = \frac{24{,}000 \times 16{,}384 \times 8}{10^9} = 3.1457\tex
 
 ### 致命反模式
 
-- **反模式 1：为提升平均利用率把独立 Cell 合并成超级大池**。省下 10% 的容量碎片，却把单次配置失误、慢 SQL 异常配置或未报备大促的爆炸半径从 6.25% 放大至 25%–50% [[7]](https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html)。
+- **反模式 1：为提升平均利用率把独立 Cell 合并成超级大池**。省下 10% 的容量碎片，却把单次配置失误、慢 SQL 异常配置或未报备大促的爆炸半径从 6.25% 放大至 25%–50% [[6]](https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html)。
 - **反模式 2：让无状态路由层实时依赖集中式映射数据库**。一旦路由元数据控制面抖动，原本隔离的 16 个 Cell 会同时拒绝转发，单元化隔离形同虚设。
 - **反模式 3：忽视扇出倍率把单租户强行跨洲打散**。25% 的单次跨洲概率经 4 路扇出放大成 68.36% 的端到端拖尾，跨地域部署必须遵循整租户亲和（Locality Affinity），避免高频在线事务跨洋拼接。
 
@@ -224,13 +224,13 @@ $$B_{\text{cross}} = \frac{24{,}000 \times 16{,}384 \times 8}{10^9} = 3.1457\tex
 - **常见卡点**：两个典型误区——一是把权威 TTL 继续压到 5 秒（管不住已钳制 TTL 的 ISP，反把权威查询 QPS 放大 12 倍）；二是粗暴停服或掐端口，导致存量长连接和 1,800 秒缓存期的客户端瞬间大面积 502 与重试风暴。
 - **观测信号与第一动作**：
   1. 锁定三组信号：对比 Region-EU 边缘网关的新建 TCP/TLS 连接速率与存量复用连接 RPS（若新建连接已降而总 RPS 粘滞，即长连接主因）；分析权威 DNS 命中日志的客户端 ASN 分布；核查边缘网关 `max_connection_age` 与 HTTP/2 `GOAWAY` 发送计数。
-  2. 第一刀执行优雅连接排空：严禁暴力关停后端，在确认 Region-US 容量就绪后，于 Region-EU 边缘网关分批发送带 5–15 秒随机抖动的 HTTP/2 `GOAWAY` 帧，对 HTTP/1.1 注入 `Connection: close`，在 30 秒内平滑驱离 70% 长连接流量而不引发 TLS 握手惊群 [[11]](https://sre.google/sre-book/load-balancing-frontend/)。
+  2. 第一刀执行优雅连接排空：严禁暴力关停后端，在确认 Region-US 容量就绪后，于 Region-EU 边缘网关分批发送带 5–15 秒随机抖动的 HTTP/2 `GOAWAY` 帧，对 HTTP/1.1 注入 `Connection: close`，在 30 秒内平滑驱离 70% 长连接流量而不引发 TLS 握手惊群 [[10]](https://sre.google/sre-book/load-balancing-frontend/)。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「`GOAWAY` 切断了长连接，但到了 5 分钟死线，监控上仍有 12.50%（12,500 RPS）顽固流量不断新建 TCP 连接打进 Region-EU，因为背后解析器强行钳制了 1,800 秒 TTL。后端数据库马上要维护，按每响应 8 KiB 计，这 12,500 RPS 怎么无损排走，要多少专线带宽？」
 - **方案对照**：
-  - Anycast VIP 架构：先做 L7 `GOAWAY` 软排空，再由边界路由器撤回 Region-EU 的 BGP 路由通告（RFC 4786）[[10]](https://datatracker.ietf.org/doc/html/rfc4786)。全球骨干路由器在 30–90 秒内自动收敛，将所有仍解析到该 IP 的顽固客户端流量牵引至 Region-US，彻底绕过 DNS TTL 违约。
+  - Anycast VIP 架构：先做 L7 `GOAWAY` 软排空，再由边界路由器撤回 Region-EU 的 BGP 路由通告（RFC 4786）[[11]](https://datatracker.ietf.org/doc/html/rfc4786)。全球骨干路由器在 30–90 秒内自动收敛，将所有仍解析到该 IP 的顽固客户端流量牵引至 Region-US，彻底绕过 DNS TTL 违约。
   - Unicast VIP 架构：将 Region-EU 极简边缘代理与后端数据库故障域解耦，由边缘层把这 12,500 RPS 经跨洋专线透明反向代理至 Region-US。每响应 8 KiB 仅耗 0.8192 Gbps 专线带宽，代价是这 12.5% 用户临时增加一次跨洋 RTT，却换来业务面 90 秒内 100% 零错误排空。
 
 #### 第三轮（长期 · 架构根治）
@@ -238,7 +238,7 @@ $$B_{\text{cross}} = \frac{24{,}000 \times 16{,}384 \times 8}{10^9} = 3.1457\tex
 - **主持人追问**：「如何重构全球流量调度，既把常规排空压进 90 秒，又杜绝 BGP 撤回像 Meta 2021 年那样把运维通道和权威 DNS 一并锁死？」
 - **根治架构**：
   - 三层协同排空：网关常态化配置带抖动的 `max_connection_age`（180–300 秒）与可编程 `GOAWAY` 开关；切流控制采用独立于日常部署控制面的数据面静态路由开关（如 AWS Route 53 ARC 路由控制理念）[[12]](https://docs.aws.amazon.com/r53recovery/latest/dg/what-is-route53-recovery.html)；维护走「DNS 置零 + GOAWAY + 边缘专线透传」，整区硬断网由 BGP 健康探针自动撤回。
-  - BGP 防自锁红线：2021 年 10 月 Meta 全球断联近 6 小时的关键机理是骨干变更撤回 BGP 后连带使权威 DNS 不可达并锁死内部修复通道 [[20]](https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/)（见 [PM-01](https://zyaochen.github.io/outage-anatomy/01-meta-2021-bgp-lockout/)）。架构上必须把权威 DNS 与业务 BGP 故障域完全隔离，并给自动 BGP 撤回加上全局最低存活区域数保护机制（Fail-Closed Floor）。
+  - BGP 防自锁红线：2021 年 10 月 Meta 全球断联近 6 小时的关键机理是骨干变更撤回 BGP 后连带使权威 DNS 不可达并锁死内部修复通道 [[13]](https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/)（见 [PM-01](https://zyaochen.github.io/outage-anatomy/01-meta-2021-bgp-lockout/)）。架构上必须把权威 DNS 与业务 BGP 故障域完全隔离，并给自动 BGP 撤回加上全局最低存活区域数保护机制（Fail-Closed Floor）。
 
 ### 快速量级估算
 
@@ -275,7 +275,7 @@ $$B_{\text{proxy}} = \frac{12{,}500 \times 8{,}192 \times 8}{10^9} = 0.8192\text
 ### 致命反模式
 
 - **反模式 1：把权威 DNS TTL 盲目压低到 5 秒**。既管不住强制钳制 300s/1800s 的递归解析器，又把权威查询量放大 12 倍；一旦权威 DNS 过载超时，RFC 8767 Serve-Stale 反而会延长过期记录留存，令排空更慢 [[9]](https://datatracker.ietf.org/doc/html/rfc8767)。
-- **反模式 2：未发 `GOAWAY` 直接撤回 BGP 或暴力停服**。数百万活跃 HTTP/2 与 gRPC 连接瞬间被硬重置，不仅在途交易报错，还会引发全网客户端同步冷启动 TLS 握手与重试风暴，打垮接管区域 [[11]](https://sre.google/sre-book/load-balancing-frontend/)。
+- **反模式 2：未发 `GOAWAY` 直接撤回 BGP 或暴力停服**。数百万活跃 HTTP/2 与 gRPC 连接瞬间被硬重置，不仅在途交易报错，还会引发全网客户端同步冷启动 TLS 握手与重试风暴，打垮接管区域 [[10]](https://sre.google/sre-book/load-balancing-frontend/)。
 - **反模式 3：只在企业办公网用短连接脚本验收排空 RTO**。办公网解析器规整且无长连接复用，测出「60 秒归零」的虚假绿灯，真实公网灾难来临时才暴露 近半数流量排不走的绝境。
 
 ### 回归 SRE 正传
@@ -319,8 +319,8 @@ $$B_{\text{proxy}} = \frac{12{,}500 \times 8{,}192 \times 8}{10^9} = 0.8192\text
 
 - **主持人追问**：「业务方拒绝全站走跨洋同步共识把 P99 从 12 ms 拖到 102 ms。长期如何既守住 A 类零超卖、又保 B/C 类本地 12 ms 延迟，还杜绝 GitHub 2018 年 43 秒闪断修 24 小时的惨剧？」
 - **根治架构**：
-  - 实体三分类定界：A 类（10%）按属性拆分——全局唯一账务走单主或跨洋多数派共识（承担 102 ms P99 换严格线性一致）[[15]](https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf)，可拆分限量库存采用 Escrow 预分配配额桶（每区各持一半本地配额，日常本地 12 ms 扣减，低水位异步跨洋借调，分区时用完本地额度即止损，财务敞口归零）；B 类（30%）改用 OR-Set / PN-Counter CRDT 实现数学可证明的无损合集收敛 [[13]](https://inria.hal.science/inria-00555588)；C 类（60%）保留异步双写，用 HLC（混合逻辑时钟）替代裸 NTP 时间戳并推行用户级区域写亲和。
-  - 防自动脑裂与分钟级对账：借鉴 2018 年 10 月 GitHub 43 秒跨区域（美东枢纽至美东主数据中心）闪断触发 MySQL 切换美西分叉并耗时 24 小时 11 分钟恢复对账的教训 [[16]](https://github.blog/news-insights/company-news/oct21-post-incident-analysis/)（见 [PM-11](https://zyaochen.github.io/outage-anatomy/11-github-2018-split-brain/)），严禁未经 Fencing 隔离与分叉点核验就自动提升对端主库，并配套冲突隔离队列与流式不变量对账。
+  - 实体三分类定界：A 类（10%）按属性拆分——全局唯一账务走单主或跨洋多数派共识（承担 102 ms P99 换严格线性一致）[[15]](https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf)，可拆分限量库存采用 Escrow 预分配配额桶（每区各持一半本地配额，日常本地 12 ms 扣减，低水位异步跨洋借调，分区时用完本地额度即止损，财务敞口归零）；B 类（30%）改用 OR-Set / PN-Counter CRDT 实现数学可证明的无损合集收敛 [[16]](https://inria.hal.science/inria-00555588)；C 类（60%）保留异步双写，用 HLC（混合逻辑时钟）替代裸 NTP 时间戳并推行用户级区域写亲和。
+  - 防自动脑裂与分钟级对账：借鉴 2018 年 10 月 GitHub 43 秒跨区域（美东枢纽至美东主数据中心）闪断触发 MySQL 切换美西分叉并耗时 24 小时 11 分钟恢复对账的教训 [[17]](https://github.blog/news-insights/company-news/oct21-post-incident-analysis/)（见 [PM-11](https://zyaochen.github.io/outage-anatomy/11-github-2018-split-brain/)），严禁未经 Fencing 隔离与分叉点核验就自动提升对端主库，并配套冲突隔离队列与流式不变量对账。
 
 ### 快速量级估算
 
@@ -378,7 +378,7 @@ A 类走跨洋同步共识时写入 P99 为 $`12 + 90 = 102\text{ ms}`$，其余
 
 以下为本次单可用区灰故障推演的场景与示意参数（所有数值均可由 `calc/01.py` 复算）：
 
-- **三区集群与探针基线**：核心 API 网关后接 3 个可用区（AZ-1、AZ-2、AZ-3）的无状态服务集群，每 AZ 部署 $`M = 40`$ 台实例（共 120 台，单台上限 $`600\text{ RPS}`$）。晚高峰均衡流量 $`Q = 36{,}000\text{ RPS}`$（每 AZ $`12{,}000\text{ RPS}`$，每台 $`300\text{ RPS}`$）。正常均值 $`L_0 = 25\text{ ms}`$，P99 $`60\text{ ms}`$，调用超时 $`500\text{ ms}`$，SLO 要求端到端 P99 $`\le 150\text{ ms}`$、错误率 $`< 0.1\%`$。上游网关面向该集群的共享连接与工作池上限为 $`P_{\text{limit}} = 2{,}500`$。负载均衡器每 5 秒探测浅 `/healthz`（内存直返 `200 OK`）；Envoy Outlier Detection 为默认配置：仅按连续 5 次 5xx 摘除，`max_ejection_percent = 10%` [[19]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)。
+- **三区集群与探针基线**：核心 API 网关后接 3 个可用区（AZ-1、AZ-2、AZ-3）的无状态服务集群，每 AZ 部署 $`M = 40`$ 台实例（共 120 台，单台上限 $`600\text{ RPS}`$）。晚高峰均衡流量 $`Q = 36{,}000\text{ RPS}`$（每 AZ $`12{,}000\text{ RPS}`$，每台 $`300\text{ RPS}`$）。正常均值 $`L_0 = 25\text{ ms}`$，P99 $`60\text{ ms}`$，调用超时 $`500\text{ ms}`$，SLO 要求端到端 P99 $`\le 150\text{ ms}`$、错误率 $`< 0.1\%`$。上游网关面向该集群的共享连接与工作池上限为 $`P_{\text{limit}} = 2{,}500`$。负载均衡器每 5 秒探测浅 `/healthz`（内存直返 `200 OK`）；Envoy Outlier Detection 为默认配置：仅按连续 5 次 5xx 摘除，`max_ejection_percent = 10%` [[18]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)。
 - **灰故障黑洞情景**：AZ-3 Spine 交换机光模块劣化造成 2.5% 静默随机丢包与部分 ECMP 哈希黑洞，AZ-3 访问数据库 TCP 重传频发。浅 `/healthz` 100% 全绿，业务接口仍返回 `200 OK`（5xx 仅 0.4%），但均值暴涨 8 倍至 $`L_{\text{gray}} = 200\text{ ms}`$，AZ-3 自身 P99 升至 $`480\text{ ms}`$。全站大盘均值仅温和涨至 83.33 ms，却在 90 秒内引发连健康区 AZ-1/AZ-2 也大面积返回网关 503 的全站雪崩。
 
 ![单区灰故障靠跨区延迟差分与 35% 摘除上限打破黑洞](assets/01-multi-region-cell-failover/fig-06.svg)
@@ -388,7 +388,7 @@ A 类走跨洋同步共识时写入 P99 为 $`12 + 90 = 102\text{ ms}`$，其余
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「健康检查 120/120 全绿、5xx 仅 0.4%、大盘均值延迟才 83 ms，为什么上游网关开始给健康的 AZ-1 和 AZ-2 狂吐 503？前 5 分钟怎么证明锅在 AZ-3 并立刻止血？」
-- **常见卡点**：灰故障的本质正是 Peng Huang 等人在 HotOS 2017 定义的「观测者与业务体验分歧」[[17]](https://web.eecs.umich.edu/~ryanph/paper/grayfailure-hotos17.pdf)。工程师容易被全绿大盘误导，转向排查网关自身 GC 或全局主库，漏掉了按 AZ 分桶延迟和在途并发占比。
+- **常见卡点**：灰故障的本质正是 Peng Huang 等人在 HotOS 2017 定义的「观测者与业务体验分歧」[[19]](https://web.eecs.umich.edu/~ryanph/paper/grayfailure-hotos17.pdf)。工程师容易被全绿大盘误导，转向排查网关自身 GC 或全局主库，漏掉了按 AZ 分桶延迟和在途并发占比。
 - **观测信号与第一动作**：
   1. 锁定三组信号：按 AZ 维度拆解 P50/P99 延迟（一眼坐实 AZ-3 200 ms vs AZ-1/2 25 ms 的 8 倍差分）；查看网关活跃在途并发数与各 AZ 占比（总数冲到 3,000 击穿 2,500 池，AZ-3 独占 2,400 个槽位即 80%）；检查 AZ-3 实例网卡丢包与 TCP 重传率。
   2. 第一刀摘除灰黑洞：在入口负载均衡层将 AZ-3 权重直接归零，80 台健康实例每台承接 450 RPS（利用率 75% 稳态安全），网关在途并发在数百毫秒内从 3,000 跌回 900，全站 503 立即清零。
@@ -397,14 +397,14 @@ A 类走跨洋同步共识时写入 P99 为 $`12 + 90 = 102\text{ ms}`$，其余
 
 - **主持人加压**：「人工切换耗了 12 分钟烧光错误预算。研发提出方案 A（把真实数据库查询塞进 `/healthz` 深探针）和方案 B（开 Envoy 延迟被动摘除并将 `max_ejection_percent` 拉到 80%）。拆解两者的致命地雷，并算出正确的摘除上限边界。」
 - **方案对照**：
-  - 否决方案 A（深探针全灭陷阱）：将共享数据库写入 `/healthz` 后，只要共享库出现 3 秒短抖动，三区 120 台实例同时报 Unhealthy，负载均衡器瞬间清空后端池，把 3 秒抖动放大成全站宕机 [[18]](https://aws.amazon.com/builders-library/implementing-health-checks/)。
-  - 算清 `max_ejection_percent` 的上下死线：默认 10% 上限只能摘除 12 台，AZ-3 仍留 28 台慢节点死吸流量；盲目拉到 80% 时，若遇共享数据库全局变慢会误摘 96 台健康实例，仅剩 24 台承受每台 1,500 RPS（物理极限的 2.50 倍）直接共振崩盘 [[19]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)。单 AZ 占集群 33.33%，因此上限必须精准设为 35%（覆盖完整单区且硬保 65% 存活下限）。
+  - 否决方案 A（深探针全灭陷阱）：将共享数据库写入 `/healthz` 后，只要共享库出现 3 秒短抖动，三区 120 台实例同时报 Unhealthy，负载均衡器瞬间清空后端池，把 3 秒抖动放大成全站宕机 [[20]](https://aws.amazon.com/builders-library/implementing-health-checks/)。
+  - 算清 `max_ejection_percent` 的上下死线：默认 10% 上限只能摘除 12 台，AZ-3 仍留 28 台慢节点死吸流量；盲目拉到 80% 时，若遇共享数据库全局变慢会误摘 96 台健康实例，仅剩 24 台承受每台 1,500 RPS（物理极限的 2.50 倍）直接共振崩盘 [[18]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)。单 AZ 占集群 33.33%，因此上限必须精准设为 35%（覆盖完整单区且硬保 65% 存活下限）。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「单区灰故障和全站共享数据库慢在客户端看来都是延迟涨 8 倍，自动化控制器怎么不靠人工 100% 区分？如何彻底消除单区慢连累健康区连接池？」
 - **根治架构**：
-  - 跨区延迟差分判定（Cross-AZ Differential Health）：控制器每 10 秒横向比对三区真实业务 P50/P99，仅当单区持续高于另两区中位数 3 倍以上才触发整区摘除；若三区同步变慢则判定为公共依赖故障，严禁摘除任何 AZ，转而触发入口分级弃载 [[17]](https://web.eecs.umich.edu/~ryanph/paper/grayfailure-hotos17.pdf) [[18]](https://aws.amazon.com/builders-library/implementing-health-checks/)。
+  - 跨区延迟差分判定（Cross-AZ Differential Health）：控制器每 10 秒横向比对三区真实业务 P50/P99，仅当单区持续高于另两区中位数 3 倍以上才触发整区摘除；若三区同步变慢则判定为公共依赖故障，严禁摘除任何 AZ，转而触发入口分级弃载 [[19]](https://web.eecs.umich.edu/~ryanph/paper/grayfailure-hotos17.pdf) [[20]](https://aws.amazon.com/builders-library/implementing-health-checks/)。
   - Per-AZ 舱壁连接池：上游网关按 AZ 切分独立连接与并发配额（每区独立上限），哪怕 AZ-3 在摘除前突发慢 8 倍，最多占满自有配额局部快败，绝不饿死 AZ-1 与 AZ-2。
   - Slow Start 回切与端到端语义拨测：节点恢复时经 120 秒线性权重斜坡防闪断振荡，并叠加绕过 5xx 盲区的业务语义金丝雀拨测（2025 年 Anthropic 静默退化复盘 [PM-22](https://zyaochen.github.io/outage-anatomy/22-anthropic-2025-silent-degrade/) 同样印证只盯 5xx 的脆弱性）。
 
@@ -441,9 +441,9 @@ AZ-3 单独吃掉全局 80.00% 的在途并发槽位，总并发达到 2,500 池
 
 ### 致命反模式
 
-- **反模式 1：把共享数据库查询塞进 `/healthz` 深探针**。数据面公共依赖的一次短暂锁等待会被控制面直接放大为全集群 120 台实例同时 Unhealthy 的空池死锁 [[18]](https://aws.amazon.com/builders-library/implementing-health-checks/)。
+- **反模式 1：把共享数据库查询塞进 `/healthz` 深探针**。数据面公共依赖的一次短暂锁等待会被控制面直接放大为全集群 120 台实例同时 Unhealthy 的空池死锁 [[20]](https://aws.amazon.com/builders-library/implementing-health-checks/)。
 - **反模式 2：只盯全站平均延迟和 5xx，不按故障域分桶告警**。3 AZ 分母稀释让 8 倍灰故障在均值曲线上只表现为 83 ms，等连接池耗尽拉响 503 时故障已成全站雪崩。
-- **反模式 3：无脑拉高 `max_ejection_percent` 却不做跨区差分**。80% 摘除上限在单区演练中光鲜亮丽，遇上公共下游抖动则会把幸存节点推至 2.5 倍过载，正反馈压垮全站 [[19]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)。
+- **反模式 3：无脑拉高 `max_ejection_percent` 却不做跨区差分**。80% 摘除上限在单区演练中光鲜亮丽，遇上公共下游抖动则会把幸存节点推至 2.5 倍过载，正反馈压垮全站 [[18]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)。
 
 ### 回归 SRE 正传
 
@@ -455,26 +455,45 @@ AZ-3 单独吃掉全局 80.00% 的在途并发槽位，总并发达到 2,500 池
 
 ## 参考文献
 
-[1] AWS Builders' Library, *Static stability using Availability Zones*, [链接](https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)
-[2] AWS Builders' Library, *Using load shedding to avoid overload*, [链接](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)
-[3] AWS Builders' Library, *Timeouts, retries, and backoff with jitter*, [链接](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
-[4] Google SRE Book, *Chapter 21: Handling Overload*, [链接](https://sre.google/sre-book/handling-overload/)
-[5] Google SRE Book, *Chapter 22: Addressing Cascading Failures*, [链接](https://sre.google/sre-book/addressing-cascading-failures/)
-[6] AWS Builders' Library, *Workload isolation using shuffle-sharding*, [链接](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)
-[7] AWS Well-Architected, *Reducing the Scope of Impact with Cell-Based Architecture*, [链接](https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html)
-[8] IETF RFC 1035, *Domain Names - Implementation and Specification*, [链接](https://datatracker.ietf.org/doc/html/rfc1035)
-[9] IETF RFC 8767, *Serving Stale Data to Improve DNS Resiliency*, [链接](https://datatracker.ietf.org/doc/html/rfc8767)
-[10] IETF RFC 4786, *Operation of Anycast Services*, [链接](https://datatracker.ietf.org/doc/html/rfc4786)
-[11] Google SRE Book, *Chapter 19: Load Balancing at the Frontend*, [链接](https://sre.google/sre-book/load-balancing-frontend/)
-[12] AWS Documentation, *Route 53 Application Recovery Controller*, [链接](https://docs.aws.amazon.com/r53recovery/latest/dg/what-is-route53-recovery.html)
-[13] Marc Shapiro et al., *A comprehensive study of Convergent and Commutative Replicated Data Types* (INRIA RR-7506, 2011), [链接](https://inria.hal.science/inria-00555588)
-[14] Giuseppe DeCandia et al., *Dynamo: Amazon's Highly Available Key-value Store* (SOSP 2007), [链接](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
-[15] James C. Corbett et al., *Spanner: Google's Globally-Distributed Database* (OSDI 2012), [链接](https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf)
-[16] GitHub Engineering, *October 21 post-incident analysis* (2018), [链接](https://github.blog/news-insights/company-news/oct21-post-incident-analysis/)
-[17] Peng Huang et al., *Gray Failure: The Achilles' Heel of Cloud-Scale Systems* (HotOS 2017), [链接](https://web.eecs.umich.edu/~ryanph/paper/grayfailure-hotos17.pdf)
-[18] AWS Builders' Library, *Implementing health checks*, [链接](https://aws.amazon.com/builders-library/implementing-health-checks/)
-[19] Envoy Proxy Documentation, *Outlier Detection*, [链接](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)
-[20] Meta Engineering, *More details about the October 4 outage* (2021), [链接](https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/)
+[1] AWS Builders' Library, *Static stability using Availability Zones* [https://aws.amazon.com/builders-library/static-stability-using-availability-zones/](https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)
+
+[2] AWS Builders' Library, *Timeouts, retries, and backoff with jitter* [https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
+
+[3] Google SRE Book, *Chapter 21: Handling Overload* [https://sre.google/sre-book/handling-overload/](https://sre.google/sre-book/handling-overload/)
+
+[4] AWS Builders' Library, *Using load shedding to avoid overload* [https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)
+
+[5] Google SRE Book, *Chapter 22: Addressing Cascading Failures* [https://sre.google/sre-book/addressing-cascading-failures/](https://sre.google/sre-book/addressing-cascading-failures/)
+
+[6] AWS Well-Architected, *Reducing the Scope of Impact with Cell-Based Architecture* [https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html](https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html)
+
+[7] AWS Builders' Library, *Workload isolation using shuffle-sharding* [https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)
+
+[8] IETF RFC 1035, *Domain Names - Implementation and Specification* [https://datatracker.ietf.org/doc/html/rfc1035](https://datatracker.ietf.org/doc/html/rfc1035)
+
+[9] IETF RFC 8767, *Serving Stale Data to Improve DNS Resiliency* [https://datatracker.ietf.org/doc/html/rfc8767](https://datatracker.ietf.org/doc/html/rfc8767)
+
+[10] Google SRE Book, *Chapter 19: Load Balancing at the Frontend* [https://sre.google/sre-book/load-balancing-frontend/](https://sre.google/sre-book/load-balancing-frontend/)
+
+[11] IETF RFC 4786, *Operation of Anycast Services* [https://datatracker.ietf.org/doc/html/rfc4786](https://datatracker.ietf.org/doc/html/rfc4786)
+
+[12] AWS Documentation, *Route 53 Application Recovery Controller* [https://docs.aws.amazon.com/r53recovery/latest/dg/what-is-route53-recovery.html](https://docs.aws.amazon.com/r53recovery/latest/dg/what-is-route53-recovery.html)
+
+[13] Meta Engineering, *More details about the October 4 outage* (2021) [https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/](https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/)
+
+[14] Giuseppe DeCandia et al., *Dynamo: Amazon's Highly Available Key-value Store* (SOSP 2007) [https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
+
+[15] James C. Corbett et al., *Spanner: Google's Globally-Distributed Database* (OSDI 2012) [https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf](https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf)
+
+[16] Marc Shapiro et al., *A comprehensive study of Convergent and Commutative Replicated Data Types* (INRIA RR-7506, 2011) [https://inria.hal.science/inria-00555588](https://inria.hal.science/inria-00555588)
+
+[17] GitHub Engineering, *October 21 post-incident analysis* (2018) [https://github.blog/news-insights/company-news/oct21-post-incident-analysis/](https://github.blog/news-insights/company-news/oct21-post-incident-analysis/)
+
+[18] Envoy Proxy Documentation, *Outlier Detection* [https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)
+
+[19] Peng Huang et al., *Gray Failure: The Achilles' Heel of Cloud-Scale Systems* (HotOS 2017) [https://web.eecs.umich.edu/~ryanph/paper/grayfailure-hotos17.pdf](https://web.eecs.umich.edu/~ryanph/paper/grayfailure-hotos17.pdf)
+
+[20] AWS Builders' Library, *Implementing health checks* [https://aws.amazon.com/builders-library/implementing-health-checks/](https://aws.amazon.com/builders-library/implementing-health-checks/)
 
 ---
 

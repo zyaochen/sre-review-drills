@@ -31,8 +31,8 @@
 以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/06.py` 复算）：
 
 - **拓扑与运行时基线**：核心订单定价服务运行 20 个 Java 21 Pod（8 vCPU、内存上限 22 GiB，G1GC `-Xms16g -Xmx16g`，新生代有效空间 $`Y = 6{,}144\text{ MiB}`$）。晚高峰总流量 $`Q_0 = 24{,}000\text{ RPS}`$（单 Pod $`1{,}200\text{ RPS}`$），单请求分配 $`a = 180\text{ KiB}`$（稳态 $`210.9\text{ MiB/s}`$）。单 Pod 80% 安全线 $`C_{\text{safe}} = 1{,}800\text{ RPS}`$，硬饱和上限 $`C_{\text{sat}} = 2{,}250\text{ RPS}`$。
-- **L7 健康检查与 SLO**：Envoy 主动健康检查配为 `interval = 2s`、`timeout = 500ms`、`unhealthy_threshold = 2`，且将 Envoy 默认 50% 的 Panic Threshold 显式覆写关闭（`healthy_panic_threshold = 0%`）[[4]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/health_checking) [[5]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/panic_threshold)。可用性 SLO 99.99%，P99 $`\le 150\text{ ms}`$。
-- **故障触发点**：大促聚合接口分配大量 Humongous 对象叠加并发标记滞后，致 4 个 Pod 同时晋升失败进入 $`T_{\text{stw}} = 3.2\text{ s}`$ Full GC [[1]](https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html)。另需同步评估紧邻 Go 服务（活堆 2.4 GiB、上限 8 GiB、分配 320 MiB/s）的 `GOGC` 与 `GOMEMLIMIT` 配置。
+- **L7 健康检查与 SLO**：Envoy 主动健康检查配为 `interval = 2s`、`timeout = 500ms`、`unhealthy_threshold = 2`，且将 Envoy 默认 50% 的 Panic Threshold 显式覆写关闭（`healthy_panic_threshold = 0%`）[[1]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/health_checking) [[2]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/panic_threshold)。可用性 SLO 99.99%，P99 $`\le 150\text{ ms}`$。
+- **故障触发点**：大促聚合接口分配大量 Humongous 对象叠加并发标记滞后，致 4 个 Pod 同时晋升失败进入 $`T_{\text{stw}} = 3.2\text{ s}`$ Full GC [[3]](https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html)。另需同步评估紧邻 Go 服务（活堆 2.4 GiB、上限 8 GiB、分配 320 MiB/s）的 `GOGC` 与 `GOMEMLIMIT` 配置。
 
 ![GC 停顿撞上严苛健康检查会把单实例抖动放大成连环摘除雪崩](assets/06-runtime-kernel-colocation/fig-02.svg)
 
@@ -44,20 +44,20 @@
 - **常见卡点**：初级工程师常顺着「进程没死」去查 CNI 网络或重启 Envoy，甚至执行 `kubectl rollout restart` 重启被摘除 Pod。在雪崩锁死期重启 Java Pod 只会进一步削减存活数，且新 JVM 的类加载、JIT 编译与缓存冷启动会成倍吃光 CPU，彻底拖死恢复。
 - **观测信号与第一动作**：
   1. 交叉核对三组信号：比对被摘除 Pod 的 `-Xlog:gc*,safepoint` 中 `Pause Full` 时间戳与 Envoy 摘除事件是否亚秒级吻合；观察存活 Pod 的 QPS、堆分配速率与 Young GC 间隔是否呈现阶梯状收缩；核查宿主机网卡丢包与 TCP 重传排除网络分区。
-  2. 第一刀直斩正反馈环：立刻热更新 Envoy 上游集群配置，将 `panic_threshold` 调至 65%（健康实例低于 13 台时忽略摘除标记、把 24,000 RPS 强制重新均摊到全部 20 台）[[5]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/panic_threshold)，同步放宽探针至 `interval = 5s, timeout = 2s, threshold = 3`。流量均摊回 20 台后，单 Pod 分配速率立刻从雪崩态（10 台存活时即已达 421.9 MiB/s、6 台时被 503 限流锁死）跌回 210.9 MiB/s，集群在 15–30 秒内无需重启即可全员翻绿。
+  2. 第一刀直斩正反馈环：立刻热更新 Envoy 上游集群配置，将 `panic_threshold` 调至 65%（健康实例低于 13 台时忽略摘除标记、把 24,000 RPS 强制重新均摊到全部 20 台）[[2]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/panic_threshold)，同步放宽探针至 `interval = 5s, timeout = 2s, threshold = 3`。流量均摊回 20 台后，单 Pod 分配速率立刻从雪崩态（10 台存活时即已达 421.9 MiB/s、6 台时被 503 限流锁死）跌回 210.9 MiB/s，集群在 15–30 秒内无需重启即可全员翻绿。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「研发担心 12 秒探针窗会拖慢真死机切换，财务又卡死了零增购预算。请现场算清：2.5 秒探针窗怎么把 4 台抖动变成全站锁死？Panic Threshold 的数学安全区间是多少？零增购前提下切分代 ZGC 扛不扛得住？相邻 Go 服务怎么配？」
 - **方案对照**：
-  - 连环摘除定量链条：旧探针连续失败 2 次仅需 2.5 s 宽容窗，单次 3.2 s Full GC STW 必然触发误摘除。首波摘 4 台剩 16 台，单台负载升至 1,500 RPS、分配率升至 263.7 MiB/s，YGC 周期由 29.13 s 缩至 23.30 s，短命对象过早晋升老年代触发次波 Full GC；摘至 7 台（剩 13 台）时单台达 1,846.2 RPS 击穿 1,800 安全线（分配率 324.5 MiB/s、YGC 缩至 18.93 s）；摘至 10 台时单台冲到 2,400 RPS，达 2,250 饱和上限的 106.67%，集群彻底锁死 [[7]](https://sre.google/sre-book/addressing-cascading-failures/)。真死机本就会返回内核 TCP `RST`，交由被动异常摘除毫秒级踢出，主动探针必须放宽至 12 s 保稳态 [[6]](https://aws.amazon.com/builders-library/implementing-health-checks/)。按物理上限反推：守住饱和线需 11 台（55.0%）、守住安全线需 14 台（70.0%），故 Panic Threshold 设 65% 最优。
-  - 零增购切分代 ZGC 与 Go 内存边界：OpenJDK 21 分代 ZGC 将停顿压至亚毫秒级，扣除约 15% 并发 CPU 开销后单 Pod 安全线降至 1,530.0 RPS，20 台总安全容量仍有 30,600.0 RPS（最少仅需 16 台），零加机器即消除秒级 STW [[2]](https://openjdk.org/jeps/439)。相邻 Go 服务在默认 `GOGC=100` 下目标堆 4.8 GiB，每 7.68 s 触发一轮 GC；改为 `GOGC=200` 配合 `GOMEMLIMIT=6.4GiB`（留 1.6 GiB 防 OOM）后，新分配空间扩至 4.0 GiB，GC 周期拉长至 12.80 s，GC 频次降 40.0% 且突发流量不触 OOM [[3]](https://go.dev/doc/gc-guide)。
+  - 连环摘除定量链条：旧探针连续失败 2 次仅需 2.5 s 宽容窗，单次 3.2 s Full GC STW 必然触发误摘除。首波摘 4 台剩 16 台，单台负载升至 1,500 RPS、分配率升至 263.7 MiB/s，YGC 周期由 29.13 s 缩至 23.30 s，短命对象过早晋升老年代触发次波 Full GC；摘至 7 台（剩 13 台）时单台达 1,846.2 RPS 击穿 1,800 安全线（分配率 324.5 MiB/s、YGC 缩至 18.93 s）；摘至 10 台时单台冲到 2,400 RPS，达 2,250 饱和上限的 106.67%，集群彻底锁死 [[4]](https://sre.google/sre-book/addressing-cascading-failures/)。真死机本就会返回内核 TCP `RST`，交由被动异常摘除毫秒级踢出，主动探针必须放宽至 12 s 保稳态 [[5]](https://aws.amazon.com/builders-library/implementing-health-checks/)。按物理上限反推：守住饱和线需 11 台（55.0%）、守住安全线需 14 台（70.0%），故 Panic Threshold 设 65% 最优。
+  - 零增购切分代 ZGC 与 Go 内存边界：OpenJDK 21 分代 ZGC 将停顿压至亚毫秒级，扣除约 15% 并发 CPU 开销后单 Pod 安全线降至 1,530.0 RPS，20 台总安全容量仍有 30,600.0 RPS（最少仅需 16 台），零加机器即消除秒级 STW [[6]](https://openjdk.org/jeps/439)。相邻 Go 服务在默认 `GOGC=100` 下目标堆 4.8 GiB，每 7.68 s 触发一轮 GC；改为 `GOGC=200` 配合 `GOMEMLIMIT=6.4GiB`（留 1.6 GiB 防 OOM）后，新分配空间扩至 4.0 GiB，GC 周期拉长至 12.80 s，GC 频次降 40.0% 且突发流量不触 OOM [[7]](https://go.dev/doc/gc-guide)。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「未来半年业务持续发版，若新代码引入大对象分配或内存膨胀，如何在探针、发布与网关层建立长效防线？」
 - **根治架构**：
-  - 严格分层探针语义：`startupProbe` 护航冷启预热；`readinessProbe` 只测进程事件循环、严禁查库且宽容窗大于 P99.99 停顿的 3 倍；`livenessProbe` 容忍时长放宽至 30–60 秒以上，杜绝与就绪探针共振诱发群体杀重启 [[6]](https://aws.amazon.com/builders-library/implementing-health-checks/)。
+  - 严格分层探针语义：`startupProbe` 护航冷启预热；`readinessProbe` 只测进程事件循环、严禁查库且宽容窗大于 P99.99 停顿的 3 倍；`livenessProbe` 容忍时长放宽至 30–60 秒以上，杜绝与就绪探针共振诱发群体杀重启 [[5]](https://aws.amazon.com/builders-library/implementing-health-checks/)。
   - 分配率与停顿入发布校验：压测与金丝雀强制校验每请求分配字节数（涨幅超 15% 拦停）、ZGC Allocation Stall 与 Go Mark Assist 占比；网关控制面按峰值与饱和线自动校验 `panic_threshold` 落入 55%–70%，每季度用受控 `SIGSTOP` 冻结 25% 实例 4 秒演练防连环摘除。
 
 ### 快速量级估算
@@ -97,9 +97,9 @@ $$T_{\text{gc,100}} = \frac{2.4 \times 1024}{320} = 7.68\text{ s}, \qquad T_{\te
 
 ### 致命反模式
 
-- **反模式 1：把主动健康检查当毫秒级探测器不断收紧超时**。主动探针用于识别持久故障；压到 2.5 秒只会把偶发 GC 停顿或页回收抖动放大成批量误摘除 [[6]](https://aws.amazon.com/builders-library/implementing-health-checks/)。真死机靠内核 TCP `RST` 与被动摘除亚秒级避开。
+- **反模式 1：把主动健康检查当毫秒级探测器不断收紧超时**。主动探针用于识别持久故障；压到 2.5 秒只会把偶发 GC 停顿或页回收抖动放大成批量误摘除 [[5]](https://aws.amazon.com/builders-library/implementing-health-checks/)。真死机靠内核 TCP `RST` 与被动摘除亚秒级避开。
 - **反模式 2：`livenessProbe` 与 `readinessProbe` 共用短超时与深依赖路径**。集群波峰抖动时 Kubelet 会批量 `SIGKILL` 存活 Pod，叠加 JVM 冷启与 JIT 预热暴击 CPU，把 30 秒抖动拖成半小时连环震荡。
-- **反模式 3：Go 容器单方面调高 `GOGC` 却不配 `GOMEMLIMIT`**。突发流量或在途对象翻倍时堆内存毫无刹车地超出 `memory.max` 触发 OOM Killer 强杀 [[3]](https://go.dev/doc/gc-guide)。
+- **反模式 3：Go 容器单方面调高 `GOGC` 却不配 `GOMEMLIMIT`**。突发流量或在途对象翻倍时堆内存毫无刹车地超出 `memory.max` 触发 OOM Killer 强杀 [[7]](https://go.dev/doc/gc-guide)。
 
 ### 回归 SRE 正传
 
@@ -209,7 +209,7 @@ $$P_{\text{loss,quic}} = 1 - (1 - 0.001)^{23} = 2.27\%, \qquad L_{\text{quic}} =
 
 以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/06.py` 复算）：
 
-- **拓扑与容器配额**：实时风控规则引擎在 64 vCPU 宿主机集群运行 10 个 Pod，配置 `requests.cpu = 2`、`limits.cpu = 2`，在 Linux 5.15+ cgroups v2 中映射为 `cpu.max = 200000 100000`（周期 $`P = 100\text{ ms}`$、每期配额 $`Q = 200\text{ ms}`$）[[11]](https://docs.kernel.org/admin-guide/cgroup-v2.html) [[15]](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)。
+- **拓扑与容器配额**：实时风控规则引擎在 64 vCPU 宿主机集群运行 10 个 Pod，配置 `requests.cpu = 2`、`limits.cpu = 2`，在 Linux 5.15+ cgroups v2 中映射为 `cpu.max = 200000 100000`（周期 $`P = 100\text{ ms}`$、每期配额 $`Q = 200\text{ ms}`$）[[11]](https://docs.kernel.org/admin-guide/cgroup-v2.html) [[12]](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)。
 - **负载微突发与线程失配**：端到端 P99 SLO 为 $`\le 80\text{ ms}`$。每秒仅约 2 次规则树并行评估微突发（常规累计计算量 300 ms CPU，极端交易 450 ms），1 分钟均值仅 0.60 核（Prometheus CPU 利用率停在 $`30.0\%`$）。但应用未对齐 2 核配额，按 64 核宿主机默认开了 $`W = 16`$ 个并行计算线程。
 - **异常表现与争议**：业务 P99 频繁冲至 106 ms 至 203 ms，`/sys/fs/cgroup/cpu.stat` 中 `nr_throttled / nr_periods` 高达 42%，`/sys/fs/cgroup/cpu.pressure` 的 PSI `some avg10` 冲到 28% [[13]](https://docs.kernel.org/accounting/psi.html)。业务方要求 HPA 将副本从 10 个翻倍到 20 个，另有人建议把 CFS 周期缩到 20 ms。
 
@@ -223,7 +223,7 @@ $$P_{\text{loss,quic}} = 1 - (1 - 0.001)^{23} = 2.27\%, \qquad L_{\text{quic}} =
 - **常见卡点**：只看 1 分钟平均 CPU 曲线无法看见 100 ms 尺度的配额冻结；听过「缩 period 治节流」却不算单次突发总计算量，反把跨周期大突发改得更慢。
 - **观测信号与第一动作**：
   1. 锁定三组内核指标：读 `cpu.stat` 的 `nr_throttled`、`nr_periods` 与 `throttled_usec` 算出节流比例与冻结时长；读 `cpu.pressure` 的 PSI `some`/`full` 确认就绪线程卡 CPU 而非 I/O 阻塞 [[13]](https://docs.kernel.org/accounting/psi.html)；核查容器内活跃线程数确认 16 线程挤在 2 核配额里。
-  2. 第一刀拦截 HPA 扩副本与缩周期：单请求落到任意 2 核 Pod 仍会 12.5 ms 烧干 200 ms 配额并冻结 87.5 ms，翻倍副本纯烧预算且 P99 纹丝不动。立刻开启 cgroups v2 `cpu.max.burst = 200000`（或宿主机峰值低于 70% 时临时去掉 `limits.cpu` 留 `requests` 映射 `cpu.weight`）[[12]](https://docs.kernel.org/scheduler/sched-bwc.html)，同时收敛多余线程。
+  2. 第一刀拦截 HPA 扩副本与缩周期：单请求落到任意 2 核 Pod 仍会 12.5 ms 烧干 200 ms 配额并冻结 87.5 ms，翻倍副本纯烧预算且 P99 纹丝不动。立刻开启 cgroups v2 `cpu.max.burst = 200000`（或宿主机峰值低于 70% 时临时去掉 `limits.cpu` 留 `requests` 映射 `cpu.weight`）[[14]](https://docs.kernel.org/scheduler/sched-bwc.html)，同时收敛多余线程。
 
 #### 第二轮（5–20 min · 定量取舍）
 
@@ -232,13 +232,13 @@ $$P_{\text{loss,quic}} = 1 - (1 - 0.001)^{23} = 2.27\%, \qquad L_{\text{quic}} =
   - 默认配置（`100ms / 200ms / 16T`）：16 线程 12.5 ms 烧光 200 ms，冻结 87.5 ms，次期 6.25 ms 跑完剩余 100 ms，墙钟达 106.25 ms（纯计算 18.75 ms，放大 5.67 倍）；450 ms 交易跨 3 期冻结 2 次达 203.12 ms（放大 7.22 倍）。
   - 方案 B（缩周期至 `20ms / 40ms`）：单期 2.5 ms 烧光、冻结 17.5 ms，但 300 ms 需跨 8 个周期挨 7 次冻结，总耗时反恶化至 141.25 ms（放大 7.53 倍）。
   - 方案 C（仅缩线程至 4 个、无 burst）：首期 50 ms 烧光、冻结 50 ms，次期 25 ms 完成，总耗时仍达 125.00 ms，照样击穿 80 ms SLO。
-  - 方案 A（保留 2 核硬顶 + `cpu.max.burst = 200ms`）：空闲期（70% 闲置）攒满 200 ms 突发桶，单期可用额度达 400 ms，300 ms 突发 18.75 ms 一次跑完零冻结（P99 降 82.35%）[[12]](https://docs.kernel.org/scheduler/sched-bwc.html)；若脚本死循环，200 ms 信用 12.5 ms 耗尽后立刻回归 2 核硬顶，安全与性能兼得。
+  - 方案 A（保留 2 核硬顶 + `cpu.max.burst = 200ms`）：空闲期（70% 闲置）攒满 200 ms 突发桶，单期可用额度达 400 ms，300 ms 突发 18.75 ms 一次跑完零冻结（P99 降 82.35%）[[14]](https://docs.kernel.org/scheduler/sched-bwc.html)；若脚本死循环，200 ms 信用 12.5 ms 耗尽后立刻回归 2 核硬顶，安全与性能兼得。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「集群混存旧内核节点且业务 SLA 分级，如何搭建全平台 CPU 配额与运行时对齐治理体系？」
 - **根治架构**：
-  - 按信任域三层治理：可信延迟敏感池（宿主机峰值 < 70%）取消硬 `limits.cpu`，靠 `requests` 映射 `cpu.weight` 保底公平；多租户沙箱池升级 Linux 5.15+ 统一注入 `cpu.max.burst = quota`；极敏核心网关启用 CPU Manager `static` 静态绑核独占物理核 [[15]](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)。
+  - 按信任域三层治理：可信延迟敏感池（宿主机峰值 < 70%）取消硬 `limits.cpu`，靠 `requests` 映射 `cpu.weight` 保底公平；多租户沙箱池升级 Linux 5.15+ 统一注入 `cpu.max.burst = quota`；极敏核心网关启用 CPU Manager `static` 静态绑核独占物理核 [[12]](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)。
   - Webhook 自动核数对齐与看板升级：去掉硬限后运行时会默认读取宿主机 64 核并狂开线程，须通过准入 Webhook 按 `requests.cpu` 合理上限自动注入 `GOMAXPROCS` 与 `-XX:ActiveProcessorCount`；首屏看板将 `nr_throttled` 占比（> 5% 预警）与 PSI `cpu some` 置顶。
 
 ### 快速量级估算
@@ -273,7 +273,7 @@ $$T_{\text{burn}} = \frac{200}{16} = 12.50\text{ ms}, \qquad T_{\text{freeze}} =
 
 - **反模式 1：见 CPU 节流与 P99 飙升就盲目 HPA 横向翻倍副本**。扩副本不改变单个 Pod 200 ms 配额墙，单次 300 ms 微突发照样在 12.5 ms 后撞墙冻结 87.5 ms，纯烧成倍算力预算。
 - **反模式 2：全局把 `cpuCFSQuotaPeriod` 从 100 ms 一刀切缩到 20 ms**。单期配额同步缩至 40 ms，大突发被迫跨 8 期挨 7 次抢占冻结，端到端从 106.25 ms 倒退至 141.25 ms。
-- **反模式 3：迷信 Guaranteed QoS 给所有微服务硬配 `requests.cpu == limits.cpu`**。缺乏独占绑核与突发桶的硬 CPU 上限是 100 ms 整倍数尾延迟尖刺的头号制造机 [[15]](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)。
+- **反模式 3：迷信 Guaranteed QoS 给所有微服务硬配 `requests.cpu == limits.cpu`**。缺乏独占绑核与突发桶的硬 CPU 上限是 100 ms 整倍数尾延迟尖刺的头号制造机 [[12]](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)。
 
 ### 回归 SRE 正传
 
@@ -290,7 +290,7 @@ $$T_{\text{burn}} = \frac{200}{16} = 12.50\text{ ms}, \qquad T_{\text{freeze}} =
 以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/06.py` 复算）：
 
 - **节点硬件与混部布局**：混部宿主机配 64 vCPU、$`256\text{ GiB}`$ 内存与单块 3.84 TB NVMe SSD（持续顺序写上限 $`B_{\text{nvme}} = 1{,}200\text{ MiB/s}`$；空载 4 KiB 随机读 $`0.15\text{ ms}`$，队列被顺序刷盘塞满时飙升 300 倍至 $`45.0\text{ ms}`$）。
-- **配额与内核默认值**：节点部署 4 个 Guaranteed 在线 Pod（每 Pod 内存 `requests = limits = 32 GiB`，合计上限 128 GiB；日常常驻 96 GiB 匿名堆 + 24 GiB 热文件/代码页 = $`120\text{ GiB}`$），系统预留 $`6\text{ GiB}`$，夜间混部无 `memory.high` 与 `io.max` 限制的离线 Spark/Flink 容器。节点沿用默认 `vm.dirty_background_ratio = 10%`（$`25.6\text{ GiB}`$）、`vm.dirty_ratio = 20%`（$`51.2\text{ GiB}`$）[[14]](https://docs.kernel.org/admin-guide/sysctl/vm.html)，Kubelet 驱逐线 `memory.available < 4 GiB`。
+- **配额与内核默认值**：节点部署 4 个 Guaranteed 在线 Pod（每 Pod 内存 `requests = limits = 32 GiB`，合计上限 128 GiB；日常常驻 96 GiB 匿名堆 + 24 GiB 热文件/代码页 = $`120\text{ GiB}`$），系统预留 $`6\text{ GiB}`$，夜间混部无 `memory.high` 与 `io.max` 限制的离线 Spark/Flink 容器。节点沿用默认 `vm.dirty_background_ratio = 10%`（$`25.6\text{ GiB}`$）、`vm.dirty_ratio = 20%`（$`51.2\text{ GiB}`$）[[15]](https://docs.kernel.org/admin-guide/sysctl/vm.html)，Kubelet 驱逐线 `memory.available < 4 GiB`。
 - **事故现场**：03:00 离线 Shuffle 启动，持 80 GiB 匿名页并以 $`R_{\text{write}} = 3{,}200\text{ MiB/s}`$ 突写本地盘。半分钟内节点 Load 破百，4 个 Guaranteed 在线容器先暴涨逾 135 ms 延迟，随即两台在线容器报 `ExitCode 137 (OOMKilled)` 重启。
 
 ![在离线混部下脏页回写与直接内存回收会绕过 CPU 隔离打死在线业务](assets/06-runtime-kernel-colocation/fig-05.svg)
@@ -311,7 +311,7 @@ $$T_{\text{burn}} = \frac{200}{16} = 12.50\text{ ms}, \qquad T_{\text{freeze}} =
 - **方案对照**：
   - 21.30 秒撞墙到在线 OOM 传导链：默认百分比在 256 GiB 机器上膨胀为 25.6 GiB 与 51.2 GiB 巨坑。3,200 MiB/s 突写 8.19 秒撞后台水线，此后 `kworker` 满速 1,200 MiB/s 刷盘但净脏页仍以 2,000 MiB/s 狂涨，再过 13.11 秒（合计 21.30 秒）超出 51.2 GiB 脏页墙，所有进程 `write()` 同步阻塞进 D 状态，刷空需 43.69 秒。同时 $`120 + 80 + 51.2 + 6 = 257.2\text{ GiB} > 256\text{ GiB}`$ 顶穿物理内存触发全局 Direct Reclaim，无差别踢出在线 24 GiB 热代码页；线程回读触发主缺页撞上 45 ms 饱和 NVMe，单请求仅 3 次主缺页即加 135 ms 延迟，请求堆积把堆撑穿 32 GiB 触发 ExitCode 137。
   - cgroups v2 三重保护机制定量配置：
-    1. 宿主机设绝对字节上限 `vm.dirty_background_bytes = 512 MiB`、`vm.dirty_bytes = 2 GiB`，满载刷盘尾债从 43.69 s 压至 1.71 s（降 96.09%）[[14]](https://docs.kernel.org/admin-guide/sysctl/vm.html)。
+    1. 宿主机设绝对字节上限 `vm.dirty_background_bytes = 512 MiB`、`vm.dirty_bytes = 2 GiB`，满载刷盘尾债从 43.69 s 压至 1.71 s（降 96.09%）[[15]](https://docs.kernel.org/admin-guide/sysctl/vm.html)。
     2. 升级 cgroups v2（v1 `blkio` 管不住 buffered write），离线父 cgroup 设 `io.max` `wbps = 400 MiB/s`，为在线保底 800 MiB/s（66.67%）持续余量并消灭净脏页累积 [[11]](https://docs.kernel.org/admin-guide/cgroup-v2.html)。
     3. 在线设 `memory.low = 30 GiB × 4 = 120 GiB` 护热页不被回收，离线设 `memory.high = 96 GiB` 自行节流回收，节点稳留 34.0 GiB 缓冲远离 4 GiB 驱逐线 [[11]](https://docs.kernel.org/admin-guide/cgroup-v2.html)。
 
@@ -354,7 +354,7 @@ $$M_{\text{claim}} = 120.0 + 80.0 + 51.2 + 6.0 = 257.2\text{ GiB} > 256.0\text{ 
 
 ### 致命反模式
 
-- **反模式 1：把 Guaranteed QoS 当全维度隔离盾牌**。QoS 只管 `oom_score_adj` 与驱逐顺位，丝毫不隔绝全局页缓存、脏页墙与 NVMe 硬件队列 [[15]](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)。
+- **反模式 1：把 Guaranteed QoS 当全维度隔离盾牌**。QoS 只管 `oom_score_adj` 与驱逐顺位，丝毫不隔绝全局页缓存、脏页墙与 NVMe 硬件队列 [[12]](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)。
 - **反模式 2：在 cgroups v1 用 `blkio` 限制离线缓冲写**。v1 `blkio` 仅管 `O_DIRECT`，所有 buffered write 经由 root cgroup 的 `kworker` 刷盘完全绕过限速，混部必须升 cgroups v2 [[11]](https://docs.kernel.org/admin-guide/cgroup-v2.html)。
 - **反模式 3：只调高 Kubelet 驱逐水线却放任 `vm.dirty_ratio = 20%`**。Kubelet 10 秒巡检赶不上 21.30 秒超出脏页墙引发的全机 D 状态卡死，内核主动封顶永远先于用户态驱逐。
 
@@ -449,24 +449,41 @@ $$\Delta T_{\text{rollout}} = 10 \times (10 + 10) = 200\text{ s} = 3.33\text{ mi
 
 ## 参考文献
 
-[1] OpenJDK Java 21 G1 GC Tuning Guide (https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html)
-[2] OpenJDK JEP 439: Generational ZGC (JDK 21) (https://openjdk.org/jeps/439)
-[3] Go Official Documentation: A Guide to the Go Garbage Collector (https://go.dev/doc/gc-guide)
-[4] Envoy Proxy: Active Health Checking (https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/health_checking)
-[5] Envoy Proxy: Panic Threshold (https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/panic_threshold)
-[6] AWS Builders' Library: Implementing Health Checks (https://aws.amazon.com/builders-library/implementing-health-checks/)
-[7] Google SRE Book Ch.22: Addressing Cascading Failures (https://sre.google/sre-book/addressing-cascading-failures/)
-[8] IETF RFC 9113: HTTP/2 (https://datatracker.ietf.org/doc/html/rfc9113)
-[9] IETF RFC 9000: QUIC Transport Protocol (https://datatracker.ietf.org/doc/html/rfc9000)
-[10] gRPC Official Guide: Keepalive (https://grpc.io/docs/guides/keepalive/)
-[11] Linux Kernel Documentation: Control Group v2 (https://docs.kernel.org/admin-guide/cgroup-v2.html)
-[12] Linux Kernel Documentation: CFS Bandwidth Control (https://docs.kernel.org/scheduler/sched-bwc.html)
-[13] Linux Kernel Documentation: Pressure Stall Information (PSI) (https://docs.kernel.org/accounting/psi.html)
-[14] Linux Kernel Documentation: VM sysctl (/proc/sys/vm/*) (https://docs.kernel.org/admin-guide/sysctl/vm.html)
-[15] Kubernetes Documentation: Resource Management for Pods and Containers (https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
-[16] Kubernetes Documentation: Pod Lifecycle (https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)
-[17] Kubernetes Documentation: EndpointSlices (https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
-[18] Kubernetes Documentation: Container Lifecycle Hooks (https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/)
+[1] Envoy Proxy: Active Health Checking [https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/health_checking](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/health_checking)
+
+[2] Envoy Proxy: Panic Threshold [https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/panic_threshold](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/panic_threshold)
+
+[3] OpenJDK Java 21 G1 GC Tuning Guide [https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html](https://docs.oracle.com/en/java/javase/21/gctuning/garbage-first-g1-garbage-collector1.html)
+
+[4] Google SRE Book Ch.22: Addressing Cascading Failures [https://sre.google/sre-book/addressing-cascading-failures/](https://sre.google/sre-book/addressing-cascading-failures/)
+
+[5] AWS Builders' Library: Implementing Health Checks [https://aws.amazon.com/builders-library/implementing-health-checks/](https://aws.amazon.com/builders-library/implementing-health-checks/)
+
+[6] OpenJDK JEP 439: Generational ZGC (JDK 21) [https://openjdk.org/jeps/439](https://openjdk.org/jeps/439)
+
+[7] Go Official Documentation: A Guide to the Go Garbage Collector [https://go.dev/doc/gc-guide](https://go.dev/doc/gc-guide)
+
+[8] IETF RFC 9113: HTTP/2 [https://datatracker.ietf.org/doc/html/rfc9113](https://datatracker.ietf.org/doc/html/rfc9113)
+
+[9] IETF RFC 9000: QUIC Transport Protocol [https://datatracker.ietf.org/doc/html/rfc9000](https://datatracker.ietf.org/doc/html/rfc9000)
+
+[10] gRPC Official Guide: Keepalive [https://grpc.io/docs/guides/keepalive/](https://grpc.io/docs/guides/keepalive/)
+
+[11] Linux Kernel Documentation: Control Group v2 [https://docs.kernel.org/admin-guide/cgroup-v2.html](https://docs.kernel.org/admin-guide/cgroup-v2.html)
+
+[12] Kubernetes Documentation: Resource Management for Pods and Containers [https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)
+
+[13] Linux Kernel Documentation: Pressure Stall Information (PSI) [https://docs.kernel.org/accounting/psi.html](https://docs.kernel.org/accounting/psi.html)
+
+[14] Linux Kernel Documentation: CFS Bandwidth Control [https://docs.kernel.org/scheduler/sched-bwc.html](https://docs.kernel.org/scheduler/sched-bwc.html)
+
+[15] Linux Kernel Documentation: VM sysctl (/proc/sys/vm/*) [https://docs.kernel.org/admin-guide/sysctl/vm.html](https://docs.kernel.org/admin-guide/sysctl/vm.html)
+
+[16] Kubernetes Documentation: Pod Lifecycle [https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/)
+
+[17] Kubernetes Documentation: EndpointSlices [https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)
+
+[18] Kubernetes Documentation: Container Lifecycle Hooks [https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/)
 
 ---
 

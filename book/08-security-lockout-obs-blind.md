@@ -30,8 +30,8 @@
 
 以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/08.py` 复算）：
 
-- **拓扑与身份基线**：全球微服务网格跨 3 个地域运行 $`N_{\text{wl}} = 120{,}000`$ 个工作负载 Pod（Envoy Sidecar 配合 SPIRE Agent / cert-manager 签发短周期 X.509-SVID），承载 $`400{,}000\text{ RPS}`$ 与 $`M_{\text{conn}} = 2{,}400{,}000`$ 条活跃 mTLS 长连接 [[1]](https://datatracker.ietf.org/doc/html/rfc8446) [[4]](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/)。叶证书有效期 $`T_{\text{leaf}} = 24\text{ h}`$，续期水线为剩余 50% TTL（第 12 h 自动续签）[[5]](https://cert-manager.io/docs/concepts/certificate/)。
-- **长尾同步与物理硬约束**：旧根证书 `Root-V1` 将在 14 天后过期，需切换至 `Root-V2`。Trust Bundle 下发中位耗时 3 min、P99 耗时 25 min，但 $`0.8\%`$（960 个）遗留工作负载仅靠重启或 6 h 定时任务重载配置，故全网最大同步长尾 $`T_{\text{sync,max}} = 6\text{ h}`$。最差节点 NTP 时钟偏置 $`\Delta_{\text{clk}} = 5\text{ min}`$（0.0833 h）[[2]](https://datatracker.ietf.org/doc/html/rfc5280)。3 节点中间 CA/HSM 集群物理签名上限 $`C_{\text{ca}} = 1{,}500\text{ CSR/s}`$（80% 安全线 $`C_{\text{safe}} = 1{,}200\text{ CSR/s}`$）。单次完整 ECDHE-P256 + ECDSA-P256 双向握手耗费双端合计 $`2.8\text{ ms}`$ CPU。
+- **拓扑与身份基线**：全球微服务网格跨 3 个地域运行 $`N_{\text{wl}} = 120{,}000`$ 个工作负载 Pod（Envoy Sidecar 配合 SPIRE Agent / cert-manager 签发短周期 X.509-SVID），承载 $`400{,}000\text{ RPS}`$ 与 $`M_{\text{conn}} = 2{,}400{,}000`$ 条活跃 mTLS 长连接 [[1]](https://datatracker.ietf.org/doc/html/rfc8446) [[2]](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/)。叶证书有效期 $`T_{\text{leaf}} = 24\text{ h}`$，续期水线为剩余 50% TTL（第 12 h 自动续签）[[3]](https://cert-manager.io/docs/concepts/certificate/)。
+- **长尾同步与物理硬约束**：旧根证书 `Root-V1` 将在 14 天后过期，需切换至 `Root-V2`。Trust Bundle 下发中位耗时 3 min、P99 耗时 25 min，但 $`0.8\%`$（960 个）遗留工作负载仅靠重启或 6 h 定时任务重载配置，故全网最大同步长尾 $`T_{\text{sync,max}} = 6\text{ h}`$。最差节点 NTP 时钟偏置 $`\Delta_{\text{clk}} = 5\text{ min}`$（0.0833 h）[[4]](https://datatracker.ietf.org/doc/html/rfc5280)。3 节点中间 CA/HSM 集群物理签名上限 $`C_{\text{ca}} = 1{,}500\text{ CSR/s}`$（80% 安全线 $`C_{\text{safe}} = 1{,}200\text{ CSR/s}`$）。单次完整 ECDHE-P256 + ECDSA-P256 双向握手耗费双端合计 $`2.8\text{ ms}`$ CPU。
 - **评审矛盾**：安全团队提交「一键切根」剧本，拟在 30 分钟窗口内同时把中间 CA 切到 `Root-V2`、下发 `V2-only` Trust Bundle 并全网重签叶证书。推进方认为 99% 节点 25 分钟即生效、CA 80 秒即可签完 12 万张证书，半小时绰绰有余。
 
 ![单步替换根证书破坏双根重叠窗导致全网双向握手雪崩](assets/08-security-lockout-obs-blind/fig-02.svg)
@@ -44,21 +44,21 @@
 - **常见卡点**：初级工程师顺着报错去「加速换新证」或提议临时关闭 mTLS 校验。前者把 12 万 Pod 压进 30 秒签发洪峰并触发 240 万连接同步重连，打爆 HSM 与业务 CPU；后者破坏零信任边界且在多团队网格中无法秒级生效，还会让依赖 SPIFFE 身份鉴权的接口大面积 403。
 - **观测信号与第一动作**：
   1. 锁定三组信号：按签发者指纹统计全网叶证版本占比（`V1` vs `V2`）；按版本号统计 Trust Bundle 分布（`V1-only`/`V2-only`/`{V1,V2}`）；查中间 CA 的 CSR 速率、重试占比与 HSM 队列等待时延。
-  2. 第一刀叫停批量重启，立即在控制面执行最高优先级「双根回补」——向全网广播 `{Root-V1, Root-V2}` Trust Bundle [[4]](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/)，并在 Agent 侧限流退避（锁死 600 CSR/s 以下）。双根生效后 V1/V2 即可双向互通，比全网重签快一个数量级。
+  2. 第一刀叫停批量重启，立即在控制面执行最高优先级「双根回补」——向全网广播 `{Root-V1, Root-V2}` Trust Bundle [[2]](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/)，并在 Agent 侧限流退避（锁死 600 CSR/s 以下）。双根生效后 V1/V2 即可双向互通，比全网重签快一个数量级。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「回到评审会。若极端场景下 `Root-V1` 私钥疑似泄露，合规要求尽快清退旧根。请现场算清：第一，第 15 分钟 65% 节点收到 V2-only 信任包、40% 节点已换 V2 叶证书时，单跳与四跳为何跌穿 1%；第二，全网紧急重签 12 万张证书与重置 240 万长连接的物理下界与 CPU 消耗是多少；第三，能否开启在线 OCSP Hard-Fail 加速吊销？」
 - **方案对照**：
   - 单步切根 / 无抖动强刷路线：信任包与叶证错位时，单向通过率跌至 $`47.0\%`$，双向 mTLS 跌至 $`22.09\%`$，4 跳存活仅 $`0.24\%`$。无抖动 30 s 重签叠 3 倍重试冲至 $`12{,}000\text{ CSR/s}`$（8.0 倍 HSM 上限）；10 s 重建 240 万长连接烧掉 $`672.0\text{ vCPU}`$。
-  - 三阶段应急轮换约定路线：即便私钥疑似泄露也不跳过双根态——先广播 `{Root-V1, Root-V2}`（960 个遗留 Pod 定向滚动重启将长尾压至 30 min 内）；在 $`600\text{ CSR/s}`$ 安全预算内用 200 s 分批重签并配 180 s 抖动重连（算力降至 $`37.33\text{ vCPU}`$）；遥测确认 V1 流量归零后再撤 `Root-V1`。东西向高并发链路严禁开在线 OCSP Hard-Fail，应靠短 TTL（1–4 h）加 OCSP Stapling 或分片撤销清单收敛 [[3]](https://datatracker.ietf.org/doc/html/rfc6960) [[4]](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/)。
+  - 三阶段应急轮换约定路线：即便私钥疑似泄露也不跳过双根态——先广播 `{Root-V1, Root-V2}`（960 个遗留 Pod 定向滚动重启将长尾压至 30 min 内）；在 $`600\text{ CSR/s}`$ 安全预算内用 200 s 分批重签并配 180 s 抖动重连（算力降至 $`37.33\text{ vCPU}`$）；遥测确认 V1 流量归零后再撤 `Root-V1`。东西向高并发链路严禁开在线 OCSP Hard-Fail，应靠短 TTL（1–4 h）加 OCSP Stapling 或分片撤销清单收敛 [[5]](https://datatracker.ietf.org/doc/html/rfc6960) [[2]](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/)。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「如何根治『十年一轮换、一次换崩全网』的顽疾，把根与叶证书轮换改造成可自证安全的常规自动化流水线？」
 - **根治架构**：
   - 强制三阶段校验机制（Publish → Issue → Prune）：流水线硬校验两道指标红线——全网 100% 活跃节点加载 `{Root-V1, Root-V2}` 稳定超 $`2\times T_{\text{sync,max}}`$ 才切签发链；`mtls_handshake_issuer{root="V1"} == 0` 连续维持超 $`T_{\text{leaf}}`$ 才删 `Root-V1`。
-  - 季度自动演练与抖动续期：将根/中间 CA 轮换压缩至季度级执行；在 cert-manager / SPIRE Agent 强制 4 h 均匀续期抖动（稳态仅 $`8.33\text{ CSR/s}`$，占 HSM 0.56%），`NotBefore` 回拨 5 min 吸收时钟偏置 [[2]](https://datatracker.ietf.org/doc/html/rfc5280) [[5]](https://cert-manager.io/docs/concepts/certificate/)。
+  - 季度自动演练与抖动续期：将根/中间 CA 轮换压缩至季度级执行；在 cert-manager / SPIRE Agent 强制 4 h 均匀续期抖动（稳态仅 $`8.33\text{ CSR/s}`$，占 HSM 0.56%），`NotBefore` 回拨 5 min 吸收时钟偏置 [[4]](https://datatracker.ietf.org/doc/html/rfc5280) [[3]](https://cert-manager.io/docs/concepts/certificate/)。
   - 消灭 6 h 配置长尾：对无法在 5 min 内热重载 Trust Bundle 的遗留服务统一套壳 Envoy Sidecar。
 
 ### 快速量级估算
@@ -99,7 +99,7 @@ $$\text{vCPU}_{10\text{s}} = \frac{2{,}400{,}000}{10} \times 0.0028 = 672.0\text
 
 - **反模式 1：以「99% 节点已同步」作为撤除旧根的判据**。哪怕仅 0.8%（960 个）遗留节点仍只认 `Root-V1`，只要它们落在支付或鉴权必经路径，全站 4 跳链就会雪崩；提前撤根叠加叶证异步滚动，更会触发双向验签平方律团灭。
 - **反模式 2：对齐整点续期（Zero-Jitter）叠加无上限重试**。所有工作负载对齐同一时刻触发续签会把 HSM 打至 8 倍过载，无退避重试随后把 CA 压垮成自发 DDoS。
-- **反模式 3：在东西向高并发微服务 mTLS 链路启用在线 OCSP Hard-Fail**。实时 OCSP 强校验把去中心化的双向握手强绑到单点 Responder 上，Responder 稍有抖动即引发全网新建连接自锁 [[3]](https://datatracker.ietf.org/doc/html/rfc6960)。
+- **反模式 3：在东西向高并发微服务 mTLS 链路启用在线 OCSP Hard-Fail**。实时 OCSP 强校验把去中心化的双向握手强绑到单点 Responder 上，Responder 稍有抖动即引发全网新建连接自锁 [[5]](https://datatracker.ietf.org/doc/html/rfc6960)。
 
 ### 回归 SRE 正传
 
@@ -115,8 +115,8 @@ $$\text{vCPU}_{10\text{s}} = \frac{2{,}400{,}000}{10} \times 0.0028 = 672.0\text
 
 以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/08.py` 复算）：
 
-- **集群与控制面基线**：核心生产 Kubernetes 集群托管 $`350`$ 节点、$`14{,}000`$ 业务 Pod（每节点 40 Pod），控制面为 3 副本 `kube-apiserver`。单副本 `--max-mutating-requests-inflight=200`，全集群变更类请求并发上限 $`C_{\text{mut}} = 600`$ 席位（APF 常规业务与控制器优先级占 75%，即 $`C_{\text{apf}} = 450`$ 席位）[[8]](https://kubernetes.io/docs/concepts/cluster-administration/flow-control/)。稳态变更速率 $`\lambda_{\text{norm}} = 45\text{ req/s}`$、处理耗时 $`15\text{ ms}`$，在途并发仅 $`0.675`$ 席位。
-- **准入控制器配置**：安全团队在同业务集群的 `policy-system` 命名空间部署了 3 副本外部 `ValidatingWebhookConfiguration`（校验镜像签名与特权配置），设 `failurePolicy: Fail`、`timeoutSeconds: 10`，拦截 `pods`、`deployments`、`replicasets`、`endpointslices`，且 `namespaceSelector: {}` 未豁免 `kube-system` 与 `policy-system` [[6]](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)。
+- **集群与控制面基线**：核心生产 Kubernetes 集群托管 $`350`$ 节点、$`14{,}000`$ 业务 Pod（每节点 40 Pod），控制面为 3 副本 `kube-apiserver`。单副本 `--max-mutating-requests-inflight=200`，全集群变更类请求并发上限 $`C_{\text{mut}} = 600`$ 席位（APF 常规业务与控制器优先级占 75%，即 $`C_{\text{apf}} = 450`$ 席位）[[6]](https://kubernetes.io/docs/concepts/cluster-administration/flow-control/)。稳态变更速率 $`\lambda_{\text{norm}} = 45\text{ req/s}`$、处理耗时 $`15\text{ ms}`$，在途并发仅 $`0.675`$ 席位。
+- **准入控制器配置**：安全团队在同业务集群的 `policy-system` 命名空间部署了 3 副本外部 `ValidatingWebhookConfiguration`（校验镜像签名与特权配置），设 `failurePolicy: Fail`、`timeoutSeconds: 10`，拦截 `pods`、`deployments`、`replicasets`、`endpointslices`，且 `namespaceSelector: {}` 未豁免 `kube-system` 与 `policy-system` [[7]](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)。
 - **故障触发与矛盾**：节点排空叠加验签缓存膨胀致 3 个 Webhook Pod 20 秒内全部 OOM。ReplicaSet 发起 `CREATE Pod` 重建 Webhook 时被该 fail-closed 规则自己拦截；同时业务高峰 HPA 与控制器重试把变更到达率推至 $`\lambda_{\text{storm}} = 120\text{ req/s}`$。安全方坚持不可改 `failurePolicy: Ignore`，担心攻击者打挂 Webhook 绕过验签。
 
 ![准入控制面自依赖在超时与重试下锁死集群自愈完整链路](assets/08-security-lockout-obs-blind/fig-03.svg)
@@ -129,20 +129,20 @@ $$\text{vCPU}_{10\text{s}} = \frac{2{,}400{,}000}{10} \times 0.0028 = 672.0\text
 - **常见卡点**：值班人员反复 `delete pod`、`scale` 或重启 `kube-controller-manager` 试图拉起 Webhook。这些写操作全要经过同一条变更请求准入链，每次执行都在撞墙并加速消耗 600 个变更席位。
 - **观测信号与第一动作**：
   1. 锁定三组信号：查 `apiserver_admission_webhook_admission_duration_seconds` 与拒绝计数（核验是否卡满 10 s）；查 `apiserver_current_inflight_requests{request_kind="mutating"}` 与 APF 拒绝率；查 `policy-system` 就绪数 `0/3` 且 ReplicaSet Event 报自身 Webhook 超时。
-  2. 第一刀使用 APF `exempt` 优先级上的 Break-Glass 凭据，备份后执行 `kubectl delete validatingwebhookconfiguration <name>`（或 patch 临时切 `Ignore` 并排除系统命名空间）。修改准入配置本身不命中 `pods` 拦截规则，是打破自举死锁的唯一物理逃生门 [[6]](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)。
+  2. 第一刀使用 APF `exempt` 优先级上的 Break-Glass 凭据，备份后执行 `kubectl delete validatingwebhookconfiguration <name>`（或 patch 临时切 `Ignore` 并排除系统命名空间）。修改准入配置本身不命中 `pods` 拦截规则，是打破自举死锁的唯一物理逃生门 [[7]](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「安全团队仍坚持业务镜像验签必须 fail-closed，且需查远端透明日志担心缩短超时误杀发布。请算清：`timeoutSeconds: 10` 为何必然在 5 秒内拖死全集群？就算压到 2 秒仍有何隐患？如何用定量对比推动架构迁移？」
 - **方案对照**：
   - 仅压短外部超时路线：120 req/s 风暴下，10 s 超时需 $`1{,}200`$ 席位，5.0 s 占满全集群并将吞吐压塌至 $`60\text{ req/s}`$（拒 50%）。按 50% 安全线（300 席位）反推，上限为 $`2.50\text{ s}`$，外部超时至多 `timeoutSeconds: 2`（$`300\text{ req/s}`$）。但热路径若仍调外网透明日志，网络抖动仍会引发误杀。
-  - 进程内 CEL + 离线公钥缓存路线：原生 `ValidatingAdmissionPolicy`（CEL）在 `kube-apiserver` 进程内以 $`0.5\text{ ms}`$ 求值 [[7]](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)，120 req/s 风暴仅占 $`0.060`$ 席位（降 $`20{,}000\text{ 倍}`$）。90% 静态规则迁入 CEL；仅新镜像验签保留集群外部署、本地公钥缓存、零外网查询的精简 Webhook，只拦业务命名空间 `CREATE`，放行状态 `UPDATE` 与驱逐重建。
+  - 进程内 CEL + 离线公钥缓存路线：原生 `ValidatingAdmissionPolicy`（CEL）在 `kube-apiserver` 进程内以 $`0.5\text{ ms}`$ 求值 [[8]](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)，120 req/s 风暴仅占 $`0.060`$ 席位（降 $`20{,}000\text{ 倍}`$）。90% 静态规则迁入 CEL；仅新镜像验签保留集群外部署、本地公钥缓存、零外网查询的精简 Webhook，只拦业务命名空间 `CREATE`，放行状态 `UPDATE` 与驱逐重建。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「当集群扩至 1,000 节点、6 个安全合规团队各自要接 Webhook 时，平台层如何建立永不自锁的制度保护机制？」
 - **根治架构**：
-  - 准入四条硬校验机制（GitOps CI 拦截）：可用原生 CEL 表达的策略禁注外部 Webhook [[7]](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)；外部 Webhook 强制 `namespaceSelector` 排除 `kube-system`、`kube-node-lease` 及自身命名空间且禁拦 `leases`/`nodes`；单 Webhook `timeoutSeconds <= 2`、单资源串行上限 2 个且禁调外网；APF 将 `system`/`node-high`/`exempt` 与业务物理隔离，杜绝 340 s 节点级联驱逐 [[8]](https://kubernetes.io/docs/concepts/cluster-administration/flow-control/)。
+  - 准入四条硬校验机制（GitOps CI 拦截）：可用原生 CEL 表达的策略禁注外部 Webhook [[8]](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)；外部 Webhook 强制 `namespaceSelector` 排除 `kube-system`、`kube-node-lease` 及自身命名空间且禁拦 `leases`/`nodes`；单 Webhook `timeoutSeconds <= 2`、单资源串行上限 2 个且禁调外网；APF 将 `system`/`node-high`/`exempt` 与业务物理隔离，杜绝 340 s 节点级联驱逐 [[6]](https://kubernetes.io/docs/concepts/cluster-administration/flow-control/)。
   - 黑洞混沌演练：季度将外部 Webhook 切至 TCP 黑洞（模拟满超时挂起而非快断连），验证系统自愈、心跳与 Break-Glass 摘除 60 s 内全通。
 
 ### 快速量级估算
@@ -178,7 +178,7 @@ $$L_{\text{cel,storm}} = 120 \times 0.0005 = 0.060\text{ 席位}, \qquad \frac{L
 
 ### 致命反模式
 
-- **反模式 1：将 fail-closed 外部 Webhook 部署在被它管控的同一集群且无命名空间豁免**。副本一旦因维护或 OOM 归零，集群立即丧失自愈能力，把钥匙彻底锁死在保险箱里 [[6]](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)。
+- **反模式 1：将 fail-closed 外部 Webhook 部署在被它管控的同一集群且无命名空间豁免**。副本一旦因维护或 OOM 归零，集群立即丧失自愈能力，把钥匙彻底锁死在保险箱里 [[7]](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)。
 - **反模式 2：在准入热路径同步调外部互联网服务且沿用默认 `timeoutSeconds: 10`**。外部网络一次 10 秒抖动即可通过 Little 定律 5 秒压垮全集群变更席位，连带受波及扩缩容与故障自愈。
 - **反模式 3：混沌演练只测快速返回 500 或 Connection Refused，不测 TCP 黑洞挂起**。快速失败在 2 ms 内释放席位，掩盖了满超时挂起引发的 600 席位雪崩，给评审制造虚假安全感。
 
@@ -196,7 +196,7 @@ $$L_{\text{cel,storm}} = 120 \times 0.0005 = 0.060\text{ 席位}, \qquad \frac{L
 
 以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/08.py` 复算）：
 
-- **事故态势与保险库基线**：核心金融 SaaS 因 CI/CD 供应链泄露，攻击者窃得主云组织 `OrganizationAdmin` 与 `KMS Admin` 权限。监控在 $`T_0`$ 拦截批量加密删除指令，溯源首批异常 API 在 $`T_0 - 6\text{ h}`$，潜伏期上限评估达 $`T_0 - 72\text{ h}`$ [[10]](https://csrc.nist.gov/pubs/sp/800/61/r3/final)。主账号内在线快照与跨区复制已被毁，但建在独立云账号、逻辑气隙单向拉取、开启 S3 Object Lock Compliance 模式（WORM）且托管独立离线根密钥的不可变保险库完整存活 [[9]](https://csrc.nist.gov/pubs/sp/800/209/final) [[11]](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html)。
+- **事故态势与保险库基线**：核心金融 SaaS 因 CI/CD 供应链泄露，攻击者窃得主云组织 `OrganizationAdmin` 与 `KMS Admin` 权限。监控在 $`T_0`$ 拦截批量加密删除指令，溯源首批异常 API 在 $`T_0 - 6\text{ h}`$，潜伏期上限评估达 $`T_0 - 72\text{ h}`$ [[9]](https://csrc.nist.gov/pubs/sp/800/61/r3/final)。主账号内在线快照与跨区复制已被毁，但建在独立云账号、逻辑气隙单向拉取、开启 S3 Object Lock Compliance 模式（WORM）且托管独立离线根密钥的不可变保险库完整存活 [[10]](https://csrc.nist.gov/pubs/sp/800/209/final) [[11]](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html)。
 - **数据规模与物理吞吐墙**：
   - Tier-0 信任底座（新根账号、独立 KMS/HSM、新 IdP/SSH CA、干净 Git 构建的 Golden Image 与 VPC）：数据量 $`50\text{ GiB}`$，冷启自举固定耗时 $`T_{\text{t0}} = 1.50\text{ h}`$。
   - Tier-1 核心交易库（4 套集群）：压缩备份 $`24\text{ TiB}`$（$`24{,}576\text{ GiB}`$）、解压后 $`48\text{ TiB}`$（$`49{,}152\text{ GiB}`$），加最近 6 h 加密 WAL $`1.2\text{ TiB}`$（$`1{,}228.8\text{ GiB}`$）；Tier-2 历史对象 $`120\text{ TiB}`$ 允许后台异步回迁。
@@ -213,7 +213,7 @@ $$L_{\text{cel,storm}} = 120 \times 0.0005 = 0.060\text{ 席位}, \qquad \frac{L
 - **常见卡点**：惊慌之下直接销毁原环境会抹除内存进程与本地证据，导致无法精确判断攻击者潜伏起点；而图快在原账号就地恢复，会被攻击者提前埋下的隐蔽 IAM 角色、KMS 密钥策略或自动化函数在数分钟内二次加密。
 - **观测信号与第一动作**：
   1. 锁定三组信号：从独立归档审计日志定位最早异常 `AssumeRole` 与 KMS 调用；核验 WORM 保险库快照哈希与 Compliance 保留锁；确认洁净室离线 Break-Glass 硬件令牌就绪。
-  2. 执行选项 C：对原账号断网、吊销临时令牌并保留受感染磁盘/内存快照取证 [[10]](https://csrc.nist.gov/pubs/sp/800/61/r3/final)；绝不向原账号回写数据，立即在洁净账号按 Tier-0 次序重建根身份、KMS 与网络边界 [[12]](https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/welcome.html)。
+  2. 执行选项 C：对原账号断网、吊销临时令牌并保留受感染磁盘/内存快照取证 [[9]](https://csrc.nist.gov/pubs/sp/800/61/r3/final)；绝不向原账号回写数据，立即在洁净账号按 Tier-0 次序重建根身份、KMS 与网络边界 [[12]](https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/welcome.html)。
 
 #### 第二轮（5–20 min · 定量取舍）
 
@@ -262,7 +262,7 @@ $$K_{\text{probe}} = \lceil \log_2(72) \rceil = 7\text{ 轮}, \qquad V_{\text{va
 ### 致命反模式
 
 - **反模式 1：把保险库权限交由主云账号管理或开启可被超管覆盖的 Governance Mode**。主组织超管沦陷后，攻击者先清空备份再加密生产库，WORM 防线瞬间形同虚设 [[11]](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html)。
-- **反模式 2：为追最短 RPO 将受感染操作系统与数据库整机快照一并恢复**。潜伏期内的 VM 与 IAM 策略被搬进洁净室，等于亲手复活持久化后门，切流后数小时即遭二次勒索 [[10]](https://csrc.nist.gov/pubs/sp/800/61/r3/final)。
+- **反模式 2：为追最短 RPO 将受感染操作系统与数据库整机快照一并恢复**。潜伏期内的 VM 与 IAM 策略被搬进洁净室，等于亲手复活持久化后门，切流后数小时即遭二次勒索 [[9]](https://csrc.nist.gov/pubs/sp/800/61/r3/final)。
 - **反模式 3：只采购 WORM 存储却从未实测断网洁净室冷启**。真事故当天才发现 Terraform 锁、镜像拉取或 KMS 角色 ARN 全绑死在旧账号，纸面 6 h RTO 沦为 3 天瘫痪。
 
 ### 回归 SRE 正传
@@ -363,7 +363,7 @@ $$M_{\text{wal,peak}} = \frac{6{,}710{,}886 \times 10 \times 1.4}{1024^2} = 89.6
 以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/08.py` 复算）：
 
 - **共因耦合现状**：企业将统一监控平台（TSDB + Alertmanager + Grafana + 自建值班网关）全量部署在主业务所在 Region-A，工程师登录统一依赖同区的企业 SSO/OIDC IdP，告警经同区出口 NAT 发往内部聊天软件。单区域年均不可用概率按 99.9% 折算为 $`p_A = p_B = 10^{-3}`$（年均 8.76 h）；即便跨云部署，若共享同一全球配置流水线仍存在约 $`\beta = 5\%`$ 的共因失效因子。
-- **沉默的 22 分钟**：某工作日下午 Region-A 发生底层网络与认证中断（呼应 AWS S3 状态页自依赖 [PM-06](https://zyaochen.github.io/outage-anatomy/06-aws-s3-2017-typo-restart/)、Meta 骨干撤回连带内部认证锁死 [PM-01](https://zyaochen.github.io/outage-anatomy/01-meta-2021-bgp-lockout/) 与 Datadog 底层升级致多区失明 [PM-20](https://zyaochen.github.io/outage-anatomy/20-datadog-2023-systemd-blind/) [[19]](https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/)）。故障前 22 分钟零 P0 告警，直到大客户致电客服才人工升级；工程师登录监控与切流台时又因主 SSO 挂死被锁在门外。
+- **沉默的 22 分钟**：某工作日下午 Region-A 发生底层网络与认证中断（呼应 AWS S3 状态页自依赖 [PM-06](https://zyaochen.github.io/outage-anatomy/06-aws-s3-2017-typo-restart/)、Meta 骨干撤回连带内部认证锁死 [PM-01](https://zyaochen.github.io/outage-anatomy/01-meta-2021-bgp-lockout/) 与 Datadog 底层升级致多区失明 [PM-20](https://zyaochen.github.io/outage-anatomy/20-datadog-2023-systemd-blind/) [[16]](https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/)）。故障前 22 分钟零 P0 告警，直到大客户致电客服才人工升级；工程师登录监控与切流台时又因主 SSO 挂死被锁在门外。
 - **预算与带宽约束**：业务 SLO 99.99%（30 天错误预算 $`4.32\text{ min}`$）。Region-A 原始全量遥测流（日志 + 全链路 + 明细指标）带宽 $`12\text{ Gbps}`$；剥离出的 Tier-0 核心黄金信号摘要仅需 $`5\text{ Mbps}`$。跨云出口流量单价按 $`0.09\text{ 美元/GB}`$ 估算。
 
 ![观测故障域解耦用万分之四带宽成本换取两分钟盲区止损](assets/08-security-lockout-obs-blind/fig-06.svg)
@@ -383,13 +383,13 @@ $$M_{\text{wal,peak}} = \frac{6{,}710{,}886 \times 10 \times 1.4}{1024^2} = 89.6
 - **主持人加压**：「CTO 要求监控迁出 Region-A，但全量跨云双活被 CFO 因近 35 万美元/月的出口费直接否决；运维团队也反对加心跳，因为之前 30 s 丢一次心跳就响铃每天误报近 30 次。请用算术给出既过 CFO 又能管住误报的解耦方案。」
 - **方案对照**：
   - 全量跨云 + 单跳心跳路线：$`12\text{ Gbps}`$ 原始流月出口 $`3{,}888{,}000\text{ GB}`$（$`349{,}920\text{ 美元/月}`$）；30 s 单次丢包（1% 抖动）即响铃每天误报 $`28.80\text{ 次}`$，两天内必被值班关闭。
-  - 分层外送（Tier-0）+ 3 周期 Watchdog 路线：99.96% 明细留在 Region-A 本地排障，仅边缘预聚合 $`5\text{ Mbps}`$ 四黄金信号送异云元监控 [[18]](https://aws.amazon.com/builders-library/instrumenting-distributed-systems-for-operational-visibility/)，月流 $`1{,}620\text{ GB}`$ 仅 145.80 美元/月（省 99.96%，带宽压低 2,400 倍）；Alertmanager 每 30 s 向独立第三方接收器发常驻 `Watchdog` [[16]](https://prometheus.io/docs/alerting/latest/alertmanager/)，连续丢 3 周期加抖动 120 s（2.0 min）告警，单次省下 20 min（4.63 倍整月 99.99% 错误预算），年误报压至 1.05 次/年（$`k=4`$ 更低至 0.0105 次/年）。
+  - 分层外送（Tier-0）+ 3 周期 Watchdog 路线：99.96% 明细留在 Region-A 本地排障，仅边缘预聚合 $`5\text{ Mbps}`$ 四黄金信号送异云元监控 [[18]](https://aws.amazon.com/builders-library/instrumenting-distributed-systems-for-operational-visibility/)，月流 $`1{,}620\text{ GB}`$ 仅 145.80 美元/月（省 99.96%，带宽压低 2,400 倍）；Alertmanager 每 30 s 向独立第三方接收器发常驻 `Watchdog` [[19]](https://prometheus.io/docs/alerting/latest/alertmanager/)，连续丢 3 周期加抖动 120 s（2.0 min）告警，单次省下 20 min（4.63 倍整月 99.99% 错误预算），年误报压至 1.05 次/年（$`k=4`$ 更低至 0.0105 次/年）。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「搬到异云后，为什么仍可能『主区和异云监控一起挂』？如何收口隐藏共因，把解耦做成长期制度？」
 - **根治架构**：
-  - 斩断四条隐藏共因链（把共因因子 $`\beta`$ 从 5% 压向零）：元监控、告警与 GSLB 必须具备绕开企业主 SSO 的本地硬件 MFA Break-Glass 登录并每季度盲测；严禁用同一条全局 CI/CD 或运维批处理通道同时向主区与异云元监控推配置和系统更新 [[19]](https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/)（5% 共因就会把风险降幅从 1,000 倍腰斩至 19.63 倍）；P0 与 Watchdog 直连公网蜂窝语音/SMS 第三方呼叫平台；将多点外部合成拨测与独立域名 RUM 升格为 P0 一等告警源，内部指标沉默且外部全红直接定性为「观测失明 + 区域黑洞」[[17]](https://sre.google/sre-book/practical-alerting/)。
+  - 斩断四条隐藏共因链（把共因因子 $`\beta`$ 从 5% 压向零）：元监控、告警与 GSLB 必须具备绕开企业主 SSO 的本地硬件 MFA Break-Glass 登录并每季度盲测；严禁用同一条全局 CI/CD 或运维批处理通道同时向主区与异云元监控推配置和系统更新 [[16]](https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/)（5% 共因就会把风险降幅从 1,000 倍腰斩至 19.63 倍）；P0 与 Watchdog 直连公网蜂窝语音/SMS 第三方呼叫平台；将多点外部合成拨测与独立域名 RUM 升格为 P0 一等告警源，内部指标沉默且外部全红直接定性为「观测失明 + 区域黑洞」[[17]](https://sre.google/sre-book/practical-alerting/)。
 
 ### 快速量级估算
 
@@ -426,7 +426,7 @@ $$V_{\text{tier0}} = 1{,}620\text{ GB/月} \implies 145.80\text{ 美元/月}\;(\
 
 ### 致命反模式
 
-- **反模式 1：把「零告警响起」当成「系统健康」**。共因故障域下的全区中断恰好表现为彻底寂静，缺少外部 Dead Man's Switch 反查的监控体系总在最关键的 20 分钟缺席 [[16]](https://prometheus.io/docs/alerting/latest/alertmanager/) [[17]](https://sre.google/sre-book/practical-alerting/)。
+- **反模式 1：把「零告警响起」当成「系统健康」**。共因故障域下的全区中断恰好表现为彻底寂静，缺少外部 Dead Man's Switch 反查的监控体系总在最关键的 20 分钟缺席 [[19]](https://prometheus.io/docs/alerting/latest/alertmanager/) [[17]](https://sre.google/sre-book/practical-alerting/)。
 - **反模式 2：异云部署了元监控，却让鉴权、告警出口或配置下发绕回主区**。2021 年 Meta 故障中认证与运维工具连带自锁正是此类共因写照（见 [PM-01](https://zyaochen.github.io/outage-anatomy/01-meta-2021-bgp-lockout/)）；只要留一条回环依赖，异云监控实战即失效。
 - **反模式 3：不分层直接提报 12 Gbps 全量跨云搬迁，被成本否决后原地裸奔**。剥离万分之四带宽（5 Mbps）的 Tier-0 生命体征逃生，即可花 145.80 美元/月拿到 99.9% 的保命价值 [[18]](https://aws.amazon.com/builders-library/instrumenting-distributed-systems-for-operational-visibility/)。
 
@@ -440,25 +440,43 @@ $$V_{\text{tier0}} = 1{,}620\text{ GB/月} \implies 145.80\text{ 美元/月}\;(\
 
 ## 参考文献
 
-[1] IETF. RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3 (https://datatracker.ietf.org/doc/html/rfc8446)
-[2] IETF. RFC 5280: Internet X.509 Public Key Infrastructure Certificate and Certificate Revocation List (CRL) Profile (https://datatracker.ietf.org/doc/html/rfc5280)
-[3] IETF. RFC 6960: X.509 Internet Public Key Infrastructure Online Certificate Status Protocol (OCSP) (https://datatracker.ietf.org/doc/html/rfc6960)
-[4] SPIFFE Project. SPIFFE Concepts: Workload Identity, X.509-SVID, and Trust Bundles (https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/)
-[5] CNCF cert-manager. Certificate Lifecycle and Automated Rotation Documentation (https://cert-manager.io/docs/concepts/certificate/)
-[6] Kubernetes Documentation. Dynamic Admission Control: Mutating and Validating Webhooks (https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)
-[7] Kubernetes Documentation. Validating Admission Policy (CEL) Reference (https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
-[8] Kubernetes Documentation. API Priority and Fairness (APF) Flow Control (https://kubernetes.io/docs/concepts/cluster-administration/flow-control/)
-[9] NIST. Special Publication 800-209: Security Guidelines for Storage Infrastructure (https://csrc.nist.gov/pubs/sp/800/209/final)
-[10] NIST. Special Publication 800-61 Revision 3: Incident Response Recommendations and Considerations for Cybersecurity Risk Management (https://csrc.nist.gov/pubs/sp/800/61/r3/final)
-[11] AWS Documentation. Locking Objects with Amazon S3 Object Lock (Compliance Mode) (https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html)
-[12] AWS Well-Architected Framework. Security Pillar: Identity, Isolation, and Incident Response (https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/welcome.html)
-[13] Prometheus Documentation. TSDB Storage Internals, Head Block, and Write-Ahead Log (WAL) (https://prometheus.io/docs/prometheus/latest/storage/)
-[14] Prometheus Documentation. Metric and Label Naming Best Practices (https://prometheus.io/docs/practices/naming/)
-[15] OpenTelemetry Documentation. Collector Resiliency, Memory Limiter, and Backpressure (https://opentelemetry.io/docs/collector/resiliency/)
-[16] Prometheus Documentation. Alertmanager Architecture and Watchdog Heartbeat Alerting (https://prometheus.io/docs/alerting/latest/alertmanager/)
-[17] Google SRE Book. Chapter 10: Practical Alerting from Time-Series Data (https://sre.google/sre-book/practical-alerting/)
-[18] AWS Builders' Library. Instrumenting Distributed Systems for Operational Visibility (https://aws.amazon.com/builders-library/instrumenting-distributed-systems-for-operational-visibility/)
-[19] Datadog Blog. 2023-03-08 Incident: Infrastructure Connectivity Issue Affecting Multiple Regions (https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/)
+[1] IETF. RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3 [https://datatracker.ietf.org/doc/html/rfc8446](https://datatracker.ietf.org/doc/html/rfc8446)
+
+[2] SPIFFE Project. SPIFFE Concepts: Workload Identity, X.509-SVID, and Trust Bundles [https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/)
+
+[3] CNCF cert-manager. Certificate Lifecycle and Automated Rotation Documentation [https://cert-manager.io/docs/concepts/certificate/](https://cert-manager.io/docs/concepts/certificate/)
+
+[4] IETF. RFC 5280: Internet X.509 Public Key Infrastructure Certificate and Certificate Revocation List (CRL) Profile [https://datatracker.ietf.org/doc/html/rfc5280](https://datatracker.ietf.org/doc/html/rfc5280)
+
+[5] IETF. RFC 6960: X.509 Internet Public Key Infrastructure Online Certificate Status Protocol (OCSP) [https://datatracker.ietf.org/doc/html/rfc6960](https://datatracker.ietf.org/doc/html/rfc6960)
+
+[6] Kubernetes Documentation. API Priority and Fairness (APF) Flow Control [https://kubernetes.io/docs/concepts/cluster-administration/flow-control/](https://kubernetes.io/docs/concepts/cluster-administration/flow-control/)
+
+[7] Kubernetes Documentation. Dynamic Admission Control: Mutating and Validating Webhooks [https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/)
+
+[8] Kubernetes Documentation. Validating Admission Policy (CEL) Reference [https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
+
+[9] NIST. Special Publication 800-61 Revision 3: Incident Response Recommendations and Considerations for Cybersecurity Risk Management [https://csrc.nist.gov/pubs/sp/800/61/r3/final](https://csrc.nist.gov/pubs/sp/800/61/r3/final)
+
+[10] NIST. Special Publication 800-209: Security Guidelines for Storage Infrastructure [https://csrc.nist.gov/pubs/sp/800/209/final](https://csrc.nist.gov/pubs/sp/800/209/final)
+
+[11] AWS Documentation. Locking Objects with Amazon S3 Object Lock (Compliance Mode) [https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html)
+
+[12] AWS Well-Architected Framework. Security Pillar: Identity, Isolation, and Incident Response [https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/welcome.html](https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/welcome.html)
+
+[13] Prometheus Documentation. TSDB Storage Internals, Head Block, and Write-Ahead Log (WAL) [https://prometheus.io/docs/prometheus/latest/storage/](https://prometheus.io/docs/prometheus/latest/storage/)
+
+[14] Prometheus Documentation. Metric and Label Naming Best Practices [https://prometheus.io/docs/practices/naming/](https://prometheus.io/docs/practices/naming/)
+
+[15] OpenTelemetry Documentation. Collector Resiliency, Memory Limiter, and Backpressure [https://opentelemetry.io/docs/collector/resiliency/](https://opentelemetry.io/docs/collector/resiliency/)
+
+[16] Datadog Blog. 2023-03-08 Incident: Infrastructure Connectivity Issue Affecting Multiple Regions [https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/](https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/)
+
+[17] Google SRE Book. Chapter 10: Practical Alerting from Time-Series Data [https://sre.google/sre-book/practical-alerting/](https://sre.google/sre-book/practical-alerting/)
+
+[18] AWS Builders' Library. Instrumenting Distributed Systems for Operational Visibility [https://aws.amazon.com/builders-library/instrumenting-distributed-systems-for-operational-visibility/](https://aws.amazon.com/builders-library/instrumenting-distributed-systems-for-operational-visibility/)
+
+[19] Prometheus Documentation. Alertmanager Architecture and Watchdog Heartbeat Alerting [https://prometheus.io/docs/alerting/latest/alertmanager/](https://prometheus.io/docs/alerting/latest/alertmanager/)
 
 ---
 

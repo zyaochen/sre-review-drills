@@ -7,8 +7,8 @@
 架构评审、高级别面试与故障桌面演练流于形式，根源在于各方都在复述空泛的架构名词，却未在受限时间与冲突约束下验证真实决策拐点。前十篇（[DRILL-01](./01-multi-region-cell-failover.md) 至 [DRILL-10](./10-ai-training-inference-agents.md)）按六段式框架累计完成 349,518 字、50 道独立推演题、60 张手绘 SVG、201 条权威引用与 150 条单题反模式；计入本索引卷与 6 张全景图后，全书共 11 篇正文、66 张手绘矢量图，总篇幅约 38.7 万字，覆盖全部 12 本 SRE 正传的 145 个唯一章节（题级回链累计 195 次），并与《世界级生产事故解剖录》18 起真实事故建立 33 处对照映照。
 
 - **50 题使用方式**：切忌按顺序背答案。每次仅抽 1 道题作 60 分钟桌面推演——主持人只读简报，遮住算术与标尺，在 5 分钟止血、15 分钟算术与 12 分钟根治三轮加压中暴露隐含假设；会后实跑 `calc/01..10.py` 或 `tools/arith.py --all` 核对数量级，再按题尾回链直达 SRE 正传补齐 Runbook [[1]](https://sre.google/sre-book/table-of-contents/)。
-- **跨领域评分校准**：第 3 章将 10 个技术域的 50 套标尺压缩为四条可观察硬维度（定界速度与信号、物理与排队算术、故障域与共因、保护机制代价与逃生门），消除招聘与 ARB 评审的刻度漂移 [[8]](https://sre.google/sre-book/evolving-sre-engagement-model/)。
-- **反模式优先于最佳实践**：局部抖动演变为全站中断，根源集中在第 4 章归纳的 10 类高频致命反模式——把均值当健康、低峰演练替代峰值、亚稳态下限流过轻、恢复通道与故障域共域，以及仅靠提示词做安全限制 [[15]](https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf)。
+- **跨领域评分校准**：第 3 章将 10 个技术域的 50 套标尺压缩为四条可观察硬维度（定界速度与信号、物理与排队算术、故障域与共因、保护机制代价与逃生门），消除招聘与 ARB 评审的刻度漂移 [[2]](https://sre.google/sre-book/evolving-sre-engagement-model/)。
+- **反模式优先于最佳实践**：局部抖动演变为全站中断，根源集中在第 4 章归纳的 10 类高频致命反模式——把均值当健康、低峰演练替代峰值、亚稳态下限流过轻、恢复通道与故障域共域，以及仅靠提示词做安全限制 [[3]](https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf)。
 
 ![五阶段 10 篇 50 题全域能力地图：从全球流量边界一路深挖至机房供电与万卡 AI 设施](assets/11-rubric-calibration-index/fig-01.svg)
 
@@ -34,7 +34,7 @@
 | [DRILL-10](./10-ai-training-inference-agents.md) | 物理设施与AI | 万卡训练 ETTR、推理显存与 Ops Agent 熔断五题推演 | 36,320 | 6 | 23 | AI Infra、Network、Control、Facility、Data、Security | `calc/10.py` |
 | 合计（01–10） | 五阶段全覆盖 | 50 道推演题 / 150 条单题致命反模式 | 349,518 | 60 | 201 | 全部 12 本 SRE 正传（145 唯一章 / 195 次回链） | 10 份 |
 
-按 12 本 SRE 正传聚合 195 条题级回链后，控制论底座（`sre-control`，33 次）与有状态数据面（`sre-data`，28 次）合计占 31.3%，平台交付（`sre-platform`，20 次）与通用 SRE 底座（`sre-runbook`，20 次）合占 20.5%。一旦系统越过线性工作区，决定生死的总是最底层的反馈控制稳定性和有状态一致性约定 [[3]](https://sre.google/sre-book/handling-overload/) [[4]](https://sre.google/sre-book/addressing-cascading-failures/)。
+按 12 本 SRE 正传聚合 195 条题级回链后，控制论底座（`sre-control`，33 次）与有状态数据面（`sre-data`，28 次）合计占 31.3%，平台交付（`sre-platform`，20 次）与通用 SRE 底座（`sre-runbook`，20 次）合占 20.5%。一旦系统越过线性工作区，决定生死的总是最底层的反馈控制稳定性和有状态一致性约定 [[4]](https://sre.google/sre-book/handling-overload/) [[5]](https://sre.google/sre-book/addressing-cascading-failures/)。
 
 | SRE 正传书卷 | 回链次 | 唯一章 | 占比 | 全书最高频命中的核心章节 |
 |---|---:|---:|---:|---|
@@ -56,7 +56,7 @@
 
 ### 1.2 第一阶段：全局容灾与边界（DRILL-01 至 DRILL-02，10 题）
 
-第一阶段聚焦多可用区容灾、单元化隔离、全球流量调度与移动端边缘韧性，集中破解「用稳态均值和全球大盘掩盖瞬态放大与局部黑洞」的盲区 [[11]](https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html) [[12]](https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)。下表每行给出直达主回链正传章节链接，并完整列出同题其余联查章号（全量链接均见对应正文题尾）。
+第一阶段聚焦多可用区容灾、单元化隔离、全球流量调度与移动端边缘韧性，集中破解「用稳态均值和全球大盘掩盖瞬态放大与局部黑洞」的盲区 [[6]](https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html) [[7]](https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)。下表每行给出直达主回链正传章节链接，并完整列出同题其余联查章号（全量链接均见对应正文题尾）。
 
 | 题号 | 精确题名 | 核心算术拐点（实跑复算值） | 回归 SRE 正传（主链 + 联查） | 真实事故关联 |
 |---|---|---|---|---|
@@ -90,7 +90,7 @@
 
 ### 1.4 第三阶段：控制回路与运行时（DRILL-05 至 DRILL-06，10 题）
 
-第三阶段直指分布式反馈控制理论与单机进程运行时，揭示为何参数盲调会因相位滞后、重试乘积与内核配额制造持续振荡 [[13]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[14]](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/) [[16]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
+第三阶段直指分布式反馈控制理论与单机进程运行时，揭示为何参数盲调会因相位滞后、重试乘积与内核配额制造持续振荡 [[8]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[9]](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/) [[10]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
 
 | 题号 | 精确题名 | 核心算术拐点（实跑复算值） | 回归 SRE 正传（主链 + 联查） | 真实事故关联 |
 |---|---|---|---|---|
@@ -107,7 +107,7 @@
 
 ### 1.5 第四阶段：平台、安全与观测（DRILL-07 至 DRILL-08，10 题）
 
-第四阶段直面交付链、身份加密面与观测系统的「自依赖死锁」，检验把常规自动化与监控抽掉后能否凭静态旁路与异域信任根破局 [[5]](https://sre.google/sre-book/testing-reliability/) [[6]](https://sre.google/sre-book/managing-incidents/)。
+第四阶段直面交付链、身份加密面与观测系统的「自依赖死锁」，检验把常规自动化与监控抽掉后能否凭静态旁路与异域信任根破局 [[11]](https://sre.google/sre-book/testing-reliability/) [[12]](https://sre.google/sre-book/managing-incidents/)。
 
 | 题号 | 精确题名 | 核心算术拐点（实跑复算值） | 回归 SRE 正传（主链 + 联查） | 真实事故关联 |
 |---|---|---|---|---|
@@ -124,7 +124,7 @@
 
 ### 1.6 第五阶段：物理设施与 AI 基础设施（DRILL-09 至 DRILL-10，10 题）
 
-第五阶段触达软件工程的物理边界与大模型时代的新型运维拐点：2N 热脱扣、UPS Peukert 放电、80 kW 液冷秒级热失控、同批 SSD 固件悬崖、万卡训练 ETTR、RoCEv2 微秒 PFC 死锁与 Ops Agent 自动化共振 [[17]](https://www.usenix.org/conference/fast18/presentation/gunawi)。
+第五阶段触达软件工程的物理边界与大模型时代的新型运维拐点：2N 热脱扣、UPS Peukert 放电、80 kW 液冷秒级热失控、同批 SSD 固件悬崖、万卡训练 ETTR、RoCEv2 微秒 PFC 死锁与 Ops Agent 自动化共振 [[13]](https://www.usenix.org/conference/fast18/presentation/gunawi)。
 
 | 题号 | 精确题名 | 核心算术拐点（实跑复算值） | 回归 SRE 正传（主链 + 联查） | 真实事故关联 |
 |---|---|---|---|---|
@@ -141,7 +141,7 @@
 
 ## 第 2 章 · 60 分钟架构评审、技术面试与团队桌面推演主持手册
 
-好题目若缺乏严密的时间盒与信息披露纪律，同样会被聊成漫无边际的闲谈。借鉴 Google SRE 的 Wheel of Misfortune 模拟值班训练 [[7]](https://sre.google/sre-book/accelerating-sre-on-call/) 与生产就绪评审（PRR）流程 [[8]](https://sre.google/sre-book/evolving-sre-engagement-model/)，本章给出适用于架构评审委员会（ARB）、高级别技术面试与季度团队桌面演练的标准化 60 分钟主持脚本。核心原则只有一条：一场 60 分钟把 1 道题的三轮加压与算术拐点打透，远胜于走马观花聊完 3 道题却从不落笔核算容量与排队论。
+好题目若缺乏严密的时间盒与信息披露纪律，同样会被聊成漫无边际的闲谈。借鉴 Google SRE 的 Wheel of Misfortune 模拟值班训练 [[14]](https://sre.google/sre-book/accelerating-sre-on-call/) 与生产就绪评审（PRR）流程 [[2]](https://sre.google/sre-book/evolving-sre-engagement-model/)，本章给出适用于架构评审委员会（ARB）、高级别技术面试与季度团队桌面演练的标准化 60 分钟主持脚本。核心原则只有一条：一场 60 分钟把 1 道题的三轮加压与算术拐点打透，远胜于走马观花聊完 3 道题却从不落笔核算容量与排队论。
 
 ![60 分钟架构评审与桌面推演标准节奏：三轮递进加压把口头背书剥离到算术与反模式](assets/11-rubric-calibration-index/fig-03.svg)
 
@@ -162,8 +162,8 @@
 - **允许不同路径，不放过物理违约**：本书落点代表验证过的稳健路径，不构成唯一解；替代方案只要满足 SLO、无隐藏共因且算术自洽即可高分，反之即便套用流行架构只要违背带宽墙、热容或概率下限也必须追问到底。
 - **区分信息缺失与能力短板**：候选人记不清专有配置项名（如 `max_ejection_percent` 或 `vm.dirty_ratio`）时直接口头补全，只测系统控制机理，不测手册记忆。
 - **最多两次定向脚手架提示**：按「轻提示（指出异常信号）→ 中提示（给出输入量）」分级引导并记录；独立识破对应 Staff/Strong，一次提示修正对应 Strong/Pass，两次提示后仍坚持致命反模式触发降档。
-- **第 45 分钟必问二阶失效**：真正拉开 Strong 与 Staff 差距的追问是「你刚加的请求合并锁、熔断器、Webhook 或自愈 Agent 自己慢 10 倍或误判时会把系统拖向哪里」 [[10]](https://docs.aws.amazon.com/wellarchitected/latest/framework/reliability.html)。
-- **桌面演练坚持无责与校验机制落地**：开场声明只找系统脆弱点不追责个人；会后 24 小时把命中反模式落成机器可验收校验机制（如 2N 告警下调至 40% 或季度冷恢复实测），不写「加强监控培训」式空话 [[18]](https://principlesofchaos.org/)。
+- **第 45 分钟必问二阶失效**：真正拉开 Strong 与 Staff 差距的追问是「你刚加的请求合并锁、熔断器、Webhook 或自愈 Agent 自己慢 10 倍或误判时会把系统拖向哪里」 [[15]](https://docs.aws.amazon.com/wellarchitected/latest/framework/reliability.html)。
+- **桌面演练坚持无责与校验机制落地**：开场声明只找系统脆弱点不追责个人；会后 24 小时把命中反模式落成机器可验收校验机制（如 2N 告警下调至 40% 或季度冷恢复实测），不写「加强监控培训」式空话 [[16]](https://principlesofchaos.org/)。
 
 ### 2.3 不同岗位、职级与评审场景的组合抽题方案
 
@@ -190,10 +190,10 @@
 
 每场 60 分钟推演结束后，考官逐维填写可观察原话或白板算式，杜绝模糊评语：
 
-- **维度一 · 定界速度与信号选取（前 20 分钟）**：Pass 能凭 5xx、OOM、高 CPU 缩小范围并给常规止血，但易被全局均值误导；Strong 在前 5 分钟即按故障域、租户、运营商或模型批次切桶，用分位数与语义信号拆穿 200 OK 灰故障与分母稀释 [[17]](https://www.usenix.org/conference/fast18/presentation/gunawi)；Staff 会先核验监控与回滚通道自身是否共因失明，切换异域合成拨测或静态带外通道重建信任基线 [[2]](https://sre.google/sre-book/service-level-objectives/)。
-- **维度二 · 物理与排队边界算术（第 20–40 分钟）**：Pass 只有定性直觉，常估错 1 个数量级以上；Strong 能现场用 Little 定律（$`L = \lambda W`$）、M/M/1（$`W = S/(1-\rho)`$）、回源放大（$`(1-h')/(1-h)`$）、重试乘积、带宽墙、Peukert 折损、Young-Daly 或统计功效算出拐点 [[3]](https://sre.google/sre-book/handling-overload/) [[9]](https://sre.google/workbook/canarying-releases/)；Staff 进一步反推物理天花板与迟滞深度（如证明同步 ETTR 锁死在 $`76.22\%`$ 必须改异步，或退出亚稳态必须深砍入口流量至积压归零） [[16]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
-- **维度三 · 故障域与共因识别（贯穿 R2–R3）**：Pass 熟悉单机与多可用区冗余，却默认「两份即独立」；Strong 能揪出同路由光缆、同变电站、同批 32,768 小时 SSD 固件、共享 TSDB、fail-closed Webhook 自依赖与双区共控对象；Staff 把故障域治理前移为平台与采购约定，画出 Tier-0 破环图、用洗牌分片把连带受波及率从 $`25\%`$ 压至 $`0.83\%`$ [[11]](https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html)。
-- **维度四 · 保护机制代价与逃生门设计（第 40–52 分钟）**：Pass 罗列主流组件名却不交代成本、阈值与回滚路径；Strong 给出重试预算、双信任根重叠窗、离线 Break-Glass 静态通道与分级下电顺序，并明确演练验收口径；Staff 展现二阶思维，主动点出新保护机制自身的失效边界（请求合并锁（Singleflight）反噬、Unaligned 掩盖反压、Agent 与 HPA 共振过载 $`118\%`$）并定量权衡 FinOps 预算 [[10]](https://docs.aws.amazon.com/wellarchitected/latest/framework/reliability.html) [[12]](https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)。
+- **维度一 · 定界速度与信号选取（前 20 分钟）**：Pass 能凭 5xx、OOM、高 CPU 缩小范围并给常规止血，但易被全局均值误导；Strong 在前 5 分钟即按故障域、租户、运营商或模型批次切桶，用分位数与语义信号拆穿 200 OK 灰故障与分母稀释 [[13]](https://www.usenix.org/conference/fast18/presentation/gunawi)；Staff 会先核验监控与回滚通道自身是否共因失明，切换异域合成拨测或静态带外通道重建信任基线 [[17]](https://sre.google/sre-book/service-level-objectives/)。
+- **维度二 · 物理与排队边界算术（第 20–40 分钟）**：Pass 只有定性直觉，常估错 1 个数量级以上；Strong 能现场用 Little 定律（$`L = \lambda W`$）、M/M/1（$`W = S/(1-\rho)`$）、回源放大（$`(1-h')/(1-h)`$）、重试乘积、带宽墙、Peukert 折损、Young-Daly 或统计功效算出拐点 [[4]](https://sre.google/sre-book/handling-overload/) [[18]](https://sre.google/workbook/canarying-releases/)；Staff 进一步反推物理天花板与迟滞深度（如证明同步 ETTR 锁死在 $`76.22\%`$ 必须改异步，或退出亚稳态必须深砍入口流量至积压归零） [[10]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
+- **维度三 · 故障域与共因识别（贯穿 R2–R3）**：Pass 熟悉单机与多可用区冗余，却默认「两份即独立」；Strong 能揪出同路由光缆、同变电站、同批 32,768 小时 SSD 固件、共享 TSDB、fail-closed Webhook 自依赖与双区共控对象；Staff 把故障域治理前移为平台与采购约定，画出 Tier-0 破环图、用洗牌分片把连带受波及率从 $`25\%`$ 压至 $`0.83\%`$ [[6]](https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html)。
+- **维度四 · 保护机制代价与逃生门设计（第 40–52 分钟）**：Pass 罗列主流组件名却不交代成本、阈值与回滚路径；Strong 给出重试预算、双信任根重叠窗、离线 Break-Glass 静态通道与分级下电顺序，并明确演练验收口径；Staff 展现二阶思维，主动点出新保护机制自身的失效边界（请求合并锁（Singleflight）反噬、Unaligned 掩盖反压、Agent 与 HPA 共振过载 $`118\%`$）并定量权衡 FinOps 预算 [[15]](https://docs.aws.amazon.com/wellarchitected/latest/framework/reliability.html) [[7]](https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)。
 
 ### 3.2 五大代表领域的横向定级锚点对照
 
@@ -235,31 +235,48 @@
 
 ### 4.2 十类反模式的深层机理与工程破解
 
-- **A1（均值幻觉）与 A2（名义冗余与假备份）**：聚合误差、分钟均值与热备绿灯掩盖了三类非线性悬崖——分母稀释把单运营商 95% 断流藏在 $`0.76\%`$ 全球跌落里（`02-D3`）；100 ms CFS 周期让 30% 均值容器冻结 87.5 ms（`06-D3`）；未实测 6 TiB 冷备暴露 22.15 h 单流恢复墙（`03-D5`）。唯一破解是按故障域分桶、峰值真实压测与端到端冷恢复实演 [[5]](https://sre.google/sre-book/testing-reliability/)。
-- **A3（忽略状态粘滞）与 A4（多层无预算重试）**：低 DNS TTL 管不住递归钳制和 HTTP/2 长连（`01-D3`），叠加各跳「保守」2–4 次重试把短抖动乘积放大 $`4.5\times`$ 至 $`8.2\times`$（`02-D4`、`05-D1`），锁死亚稳态数小时 [[13]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[15]](https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf)。破解四件套：切流先发 `GOAWAY` 与 `MAX_CONNECTION_AGE`、全链路 10% 重试预算、429/503 禁重试、进亚稳态后大幅硬弃载至积压归零 [[14]](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)。
-- **A5（逆向调参）与 A8（无保护机制全量动作）**：3.2 s GC 配 2.5 s 探针（`06-D1`）、HPA 振荡缩周期（`05-D2`）、串页按 Purge-All（`02-D2`）、延迟强切丢 1,950 MiB 中继日志（`03-D1`），都是在反馈回路里加了反号或过强增益。破解须把危险动作做成带硬上限的状态机：探针留足 STW 余量并锁死最大摘除比，冷却窗覆盖总死区，清理、回放与销毁强制走分片速率桶与双人审批 [[4]](https://sre.google/sre-book/addressing-cascading-failures/)。
-- **A6（物理与批次共因）与 A7（救火通道同域自锁）**：同变电站、同沟光缆、单楼水冷或同批 32,768 小时 SSD 固件可一次击穿逻辑多活（`09-D3/D4/D5`）；CI、SSO、TSDB 或 fail-closed Webhook 与业务同域则直接锁死止血路径（`07-D2`、`08-D2/D4/D5`）。破解无捷径：核对物理路由与电力馈线、多批次混排硬件、季度演练 Tier-0 断网自举，并将 Break-Glass 静态通道与异云元监控彻底剥离生产域 [[6]](https://sre.google/sre-book/managing-incidents/)。
-- **A9（慢速编排守物理红线）与 A10（多环自动化共振与语义盲放）**：80 kW 液冷断流秒级降频（`09-D3`）、400G RoCEv2 在 2.1 μs 超出 XOFF 并 94 μs 三跳死锁（`10-D2`），远快于人工审批；Ops Agent 无分布式互斥锁与全局不可用封顶时与 HPA 共振（`10-D5`），量化缺陷裹着 200 OK 静默潜伏（`10-D4`）。破解须将分钟级与微秒级保护下沉硬件/本机确定性策略，把 Agent 权限与速率上限硬编码进引擎层，并将统计功效达标的在线质量评测升格为与 5xx 同级的阻断校验机制 [[9]](https://sre.google/workbook/canarying-releases/) [[18]](https://principlesofchaos.org/)。
+- **A1（均值幻觉）与 A2（名义冗余与假备份）**：聚合误差、分钟均值与热备绿灯掩盖了三类非线性悬崖——分母稀释把单运营商 95% 断流藏在 $`0.76\%`$ 全球跌落里（`02-D3`）；100 ms CFS 周期让 30% 均值容器冻结 87.5 ms（`06-D3`）；未实测 6 TiB 冷备暴露 22.15 h 单流恢复墙（`03-D5`）。唯一破解是按故障域分桶、峰值真实压测与端到端冷恢复实演 [[11]](https://sre.google/sre-book/testing-reliability/)。
+- **A3（忽略状态粘滞）与 A4（多层无预算重试）**：低 DNS TTL 管不住递归钳制和 HTTP/2 长连（`01-D3`），叠加各跳「保守」2–4 次重试把短抖动乘积放大 $`4.5\times`$ 至 $`8.2\times`$（`02-D4`、`05-D1`），锁死亚稳态数小时 [[8]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[3]](https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf)。破解四件套：切流先发 `GOAWAY` 与 `MAX_CONNECTION_AGE`、全链路 10% 重试预算、429/503 禁重试、进亚稳态后大幅硬弃载至积压归零 [[9]](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)。
+- **A5（逆向调参）与 A8（无保护机制全量动作）**：3.2 s GC 配 2.5 s 探针（`06-D1`）、HPA 振荡缩周期（`05-D2`）、串页按 Purge-All（`02-D2`）、延迟强切丢 1,950 MiB 中继日志（`03-D1`），都是在反馈回路里加了反号或过强增益。破解须把危险动作做成带硬上限的状态机：探针留足 STW 余量并锁死最大摘除比，冷却窗覆盖总死区，清理、回放与销毁强制走分片速率桶与双人审批 [[5]](https://sre.google/sre-book/addressing-cascading-failures/)。
+- **A6（物理与批次共因）与 A7（救火通道同域自锁）**：同变电站、同沟光缆、单楼水冷或同批 32,768 小时 SSD 固件可一次击穿逻辑多活（`09-D3/D4/D5`）；CI、SSO、TSDB 或 fail-closed Webhook 与业务同域则直接锁死止血路径（`07-D2`、`08-D2/D4/D5`）。破解无捷径：核对物理路由与电力馈线、多批次混排硬件、季度演练 Tier-0 断网自举，并将 Break-Glass 静态通道与异云元监控彻底剥离生产域 [[12]](https://sre.google/sre-book/managing-incidents/)。
+- **A9（慢速编排守物理红线）与 A10（多环自动化共振与语义盲放）**：80 kW 液冷断流秒级降频（`09-D3`）、400G RoCEv2 在 2.1 μs 超出 XOFF 并 94 μs 三跳死锁（`10-D2`），远快于人工审批；Ops Agent 无分布式互斥锁与全局不可用封顶时与 HPA 共振（`10-D5`），量化缺陷裹着 200 OK 静默潜伏（`10-D4`）。破解须将分钟级与微秒级保护下沉硬件/本机确定性策略，把 Agent 权限与速率上限硬编码进引擎层，并将统计功效达标的在线质量评测升格为与 5xx 同级的阻断校验机制 [[18]](https://sre.google/workbook/canarying-releases/) [[16]](https://principlesofchaos.org/)。
 
 ## 参考文献
 
-[1] Betsy Beyer, Chris Jones, Jennifer Petoff, Niall Richard Murphy. Site Reliability Engineering: How Google Runs Production Systems (Table of Contents) (https://sre.google/sre-book/table-of-contents/)
-[2] Chris Jones, John Wilkes, Niall Murphy. Service Level Objectives — Site Reliability Engineering (https://sre.google/sre-book/service-level-objectives/)
-[3] Alejandro Forero Cuervo, Sarah Chavis. Handling Overload — Site Reliability Engineering (https://sre.google/sre-book/handling-overload/)
-[4] Mike Ulrich. Addressing Cascading Failures — Site Reliability Engineering (https://sre.google/sre-book/addressing-cascading-failures/)
-[5] Alex Perry, Max Luebbe. Testing for Reliability — Site Reliability Engineering (https://sre.google/sre-book/testing-reliability/)
-[6] Andrew Stribblehill. Managing Incidents — Site Reliability Engineering (https://sre.google/sre-book/managing-incidents/)
-[7] Andrew Widdowson. Accelerating SREs to On-Call and Beyond (Wheel of Misfortune) — Site Reliability Engineering (https://sre.google/sre-book/accelerating-sre-on-call/)
-[8] Acacio Cruz, Vivek Rau. The Evolving SRE Engagement Model (PRR) — Site Reliability Engineering (https://sre.google/sre-book/evolving-sre-engagement-model/)
-[9] David Ferguson, Betsy Beyer et al. Canarying Releases — The Site Reliability Workbook (https://sre.google/workbook/canarying-releases/)
-[10] AWS Well-Architected Framework: Reliability Pillar (https://docs.aws.amazon.com/wellarchitected/latest/framework/reliability.html)
-[11] AWS Well-Architected Whitepaper: Reducing the Scope of Impact with Cell-Based Architecture (https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html)
-[12] Becky Weiss, Mike Furr. Static Stability Using Availability Zones — Amazon Builders' Library (https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)
-[13] Marc Brooker. Timeouts, Retries, and Backoff with Jitter — Amazon Builders' Library (https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
-[14] David Yanacek. Using Load Shedding to Avoid Overload — Amazon Builders' Library (https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)
-[15] Nathan Bronson, Abutalib Aghayev, Aleksey Charapko, Timothy Zhu. Metastable Failures in Distributed Systems — HotOS 2021 (https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf)
-[16] Lexiang Huang et al. Metastable Failures in the Wild — USENIX OSDI 2022 (https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)
-[17] Haryadi S. Gunawi et al. Fail-Slow at Scale: Evidence of Hardware Performance Faults in Large Production Systems — USENIX FAST 2018 (https://www.usenix.org/conference/fast18/presentation/gunawi)
-[18] Principles of Chaos Engineering (https://principlesofchaos.org/)
+[1] Betsy Beyer, Chris Jones, Jennifer Petoff, Niall Richard Murphy. Site Reliability Engineering: How Google Runs Production Systems (Table of Contents) [https://sre.google/sre-book/table-of-contents/](https://sre.google/sre-book/table-of-contents/)
+
+[2] Acacio Cruz, Vivek Rau. The Evolving SRE Engagement Model (PRR) — Site Reliability Engineering [https://sre.google/sre-book/evolving-sre-engagement-model/](https://sre.google/sre-book/evolving-sre-engagement-model/)
+
+[3] Nathan Bronson, Abutalib Aghayev, Aleksey Charapko, Timothy Zhu. Metastable Failures in Distributed Systems — HotOS 2021 [https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf](https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf)
+
+[4] Alejandro Forero Cuervo, Sarah Chavis. Handling Overload — Site Reliability Engineering [https://sre.google/sre-book/handling-overload/](https://sre.google/sre-book/handling-overload/)
+
+[5] Mike Ulrich. Addressing Cascading Failures — Site Reliability Engineering [https://sre.google/sre-book/addressing-cascading-failures/](https://sre.google/sre-book/addressing-cascading-failures/)
+
+[6] AWS Well-Architected Whitepaper: Reducing the Scope of Impact with Cell-Based Architecture [https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html](https://docs.aws.amazon.com/wellarchitected/latest/reducing-scope-of-impact-with-cell-based-architecture/reducing-scope-of-impact-with-cell-based-architecture.html)
+
+[7] Becky Weiss, Mike Furr. Static Stability Using Availability Zones — Amazon Builders' Library [https://aws.amazon.com/builders-library/static-stability-using-availability-zones/](https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)
+
+[8] Marc Brooker. Timeouts, Retries, and Backoff with Jitter — Amazon Builders' Library [https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
+
+[9] David Yanacek. Using Load Shedding to Avoid Overload — Amazon Builders' Library [https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)
+
+[10] Lexiang Huang et al. Metastable Failures in the Wild — USENIX OSDI 2022 [https://www.usenix.org/conference/osdi22/presentation/huang-lexiang](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)
+
+[11] Alex Perry, Max Luebbe. Testing for Reliability — Site Reliability Engineering [https://sre.google/sre-book/testing-reliability/](https://sre.google/sre-book/testing-reliability/)
+
+[12] Andrew Stribblehill. Managing Incidents — Site Reliability Engineering [https://sre.google/sre-book/managing-incidents/](https://sre.google/sre-book/managing-incidents/)
+
+[13] Haryadi S. Gunawi et al. Fail-Slow at Scale: Evidence of Hardware Performance Faults in Large Production Systems — USENIX FAST 2018 [https://www.usenix.org/conference/fast18/presentation/gunawi](https://www.usenix.org/conference/fast18/presentation/gunawi)
+
+[14] Andrew Widdowson. Accelerating SREs to On-Call and Beyond (Wheel of Misfortune) — Site Reliability Engineering [https://sre.google/sre-book/accelerating-sre-on-call/](https://sre.google/sre-book/accelerating-sre-on-call/)
+
+[15] AWS Well-Architected Framework: Reliability Pillar [https://docs.aws.amazon.com/wellarchitected/latest/framework/reliability.html](https://docs.aws.amazon.com/wellarchitected/latest/framework/reliability.html)
+
+[16] Principles of Chaos Engineering [https://principlesofchaos.org/](https://principlesofchaos.org/)
+
+[17] Chris Jones, John Wilkes, Niall Murphy. Service Level Objectives — Site Reliability Engineering [https://sre.google/sre-book/service-level-objectives/](https://sre.google/sre-book/service-level-objectives/)
+
+[18] David Ferguson, Betsy Beyer et al. Canarying Releases — The Site Reliability Workbook [https://sre.google/workbook/canarying-releases/](https://sre.google/workbook/canarying-releases/)
 
 上一篇：[DRILL-10](./10-ai-training-inference-agents.md) · [目录](./README.md)

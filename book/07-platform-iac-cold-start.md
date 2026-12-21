@@ -44,13 +44,13 @@
 - **观测信号与第一动作**：
   1. 立刻取消排队中的 Apply 作业并冻结主干自动 Apply，防止并行 PR 抢锁推进半成品。
   2. 机器解析替代肉眼扫屏：对二进制 plan 执行 `terraform show -json tfplan`，筛选 `.resource_changes[]` 中动作含 `delete` 的条目，5 秒抽出全部 18 个高危资源及 `replace_paths`（定位究竟是键名变更还是不可变属性变动）。
-  3. 分类无损对账：先跑只读 `terraform plan -refresh-only` 确认线上真态，对凌晨控制台热修用 `import {}` 块吸收进代码（零闪断）；对模块键名改版用 `moved {}` 块声明新旧地址映射 [[3]](https://developer.hashicorp.com/terraform/language/modules/develop/refactoring)，只改 State 索引不碰底层资源。
+  3. 分类无损对账：先跑只读 `terraform plan -refresh-only` 确认线上真态，对凌晨控制台热修用 `import {}` 块吸收进代码（零闪断）；对模块键名改版用 `moved {}` 块声明新旧地址映射 [[2]](https://developer.hashicorp.com/terraform/language/modules/develop/refactoring)，只改 State 索引不碰底层资源。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「研发负责人问：给核心资源加上 `lifecycle { prevent_destroy = true }` 再加双人审超长 Plan，不就能省掉拆 State 吗？请用算术证伪『单大 State + 人工审 + `prevent_destroy`』的组合。」
 - **方案对照**：
-  - 路线 A（4,200 资源单 State + 人审 + `prevent_destroy`）：刷新发 12,600 次 API，占锁 17.5 分钟；高峰 4.5 次/小时下锁利用率 $`\rho = 1.3125 > 1`$，队伍发散迫使工程师绕道控制台。380 处 diff 中噪声占 95.26%，单处 85% 检出率下 18 处全拦仅 $`0.85^{18} = 5.36\%`$（漏放 94.64%）。且重构删块或 `count = 0` 会让 `prevent_destroy` 直接失效 [[2]](https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle)。误删 12 TiB 库按 250 MiB/s 恢复需 13.98 小时，超 30 分钟 RTO 达 27.96 倍。
+  - 路线 A（4,200 资源单 State + 人审 + `prevent_destroy`）：刷新发 12,600 次 API，占锁 17.5 分钟；高峰 4.5 次/小时下锁利用率 $`\rho = 1.3125 > 1`$，队伍发散迫使工程师绕道控制台。380 处 diff 中噪声占 95.26%，单处 85% 检出率下 18 处全拦仅 $`0.85^{18} = 5.36\%`$（漏放 94.64%）。且重构删块或 `count = 0` 会让 `prevent_destroy` 直接失效 [[3]](https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle)。误删 12 TiB 库按 250 MiB/s 恢复需 13.98 小时，超 30 分钟 RTO 达 27.96 倍。
   - 路线 B（21 State 拆分 + 三层机器防线）：拆为 3 区域 × 3 基础层（Foundation/Data/Cluster，9 State 各 180 资源）与 3 区域 × 4 业务 Cell（12 State 各 215 资源）。核心数据层爆炸半径降至 180（-95.71%），刷新缩至 45.0 秒（App 53.75 秒），业务锁利用率跌至 0.0042；CI 强接 OPA 审 `tfplan.json` [[4]](https://www.openpolicyagent.org/docs/latest/terraform/)，常规 CI 角色的 IAM 与 SCP 显式 Deny `rds:DeleteDBInstance`、`ec2:DeleteVpc` 与 `kms:ScheduleKeyDeletion`。
 
 #### 第三轮（长期 · 架构根治）
@@ -93,7 +93,7 @@ $$\text{RTO}_{\text{restore}} = \frac{12 \times 1{,}024 \times 1{,}024}{250} = 5
 
 ### 致命反模式
 
-- **反模式 1：把 `prevent_destroy = true` 当成万能防删锁**。当整个 `resource` 或 `module` 块被重构删掉或 `count = 0` 时，配置树内已无该声明，销毁请求仍会下发 [[2]](https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle)。必须由 OPA 审查 `plan.json` 并叠加云端 IAM/SCP 显式拒绝备用保护。
+- **反模式 1：把 `prevent_destroy = true` 当成万能防删锁**。当整个 `resource` 或 `module` 块被重构删掉或 `count = 0` 时，配置树内已无该声明，销毁请求仍会下发 [[3]](https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle)。必须由 OPA 审查 `plan.json` 并叠加云端 IAM/SCP 显式拒绝备用保护。
 - **反模式 2：启用无人值守的夜间自动 Apply 纠正漂移**。自动回写会在值班人员毫无察觉时把凌晨手工路由或安全组急救补丁抹平，二次触发故障。漂移巡检必须默认只读，回写方向必须由人裁决。
 - **反模式 3：常规自动化角色持有核心库与加密密钥删除权**。2024 年 Google Cloud 与 UniSuper 双区域私有云误删事件表明，自动化编排缺少空白参数校验与批量删除硬拦截时足以穿透多区冗余（见 [PM-15](https://zyaochen.github.io/outage-anatomy/15-gcp-unisuper-2024-deletion/)）[[5]](https://cloud.google.com/blog/products/infrastructure/details-of-google-cloud-gcve-incident)。
 
@@ -111,8 +111,8 @@ $$\text{RTO}_{\text{restore}} = \frac{12 \times 1{,}024 \times 1{,}024}{250} = 5
 
 以下为本次桌面推演的场景与示意参数（全部数值由 `calc/07.py` 实跑复算）：
 
-- **SLO 与交付链基线**：核心电商结算服务 `checkout-api` 部署在单区 600 台 K8s 节点，30 天可用性 SLO 为 99.95%（全月错误预算 $`21.6\text{ min}`$），单次发布事故红线不超过月度预算 20%。所有发布与回滚均强制走 6 跳串行链路：`企业 SSO（OIDC）→ 内部 Git → CI Runner（重编与扫描）→ 中心 OCI 制品库 → ArgoCD（开启 Auto-Sync 与 Self-Heal）→ 生产 K8s API` [[6]](https://sre.google/sre-book/release-engineering/) [[8]](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)。健康态下完整 Git Revert 耗时：PR 3 min + CI 编译 12 min + 推镜像 2 min + Argo 同步 3 min + 滚动 6 min = $`26.0\text{ min}`$。
-- **事故与物理墙**：14:00 发布 `v4.12.0` 后 3 分钟内触发 40% 5xx（错误预算燃烧率 $`800\times`$），并拖垮同区域共享的入口代理与 SSO。受共享故障域劣化影响，6 跳交付链每跳可用性跌至 $`A_{\text{hop}} = 0.80`$，回滚卡死 45.0 分钟。单镜像解压占 1.8 GiB、压缩传输 $`600\text{ MiB}`$（$`5.0332\text{ Gbit}`$），中心制品库出口带宽 $`10\text{ Gbps}`$；因未设旧镜像钉留，旧版 `v4.11.9` 已被节点 kubelet GC 清理 [[9]](https://kubernetes.io/docs/concepts/architecture/garbage-collection/)。
+- **SLO 与交付链基线**：核心电商结算服务 `checkout-api` 部署在单区 600 台 K8s 节点，30 天可用性 SLO 为 99.95%（全月错误预算 $`21.6\text{ min}`$），单次发布事故红线不超过月度预算 20%。所有发布与回滚均强制走 6 跳串行链路：`企业 SSO（OIDC）→ 内部 Git → CI Runner（重编与扫描）→ 中心 OCI 制品库 → ArgoCD（开启 Auto-Sync 与 Self-Heal）→ 生产 K8s API` [[6]](https://sre.google/sre-book/release-engineering/) [[7]](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)。健康态下完整 Git Revert 耗时：PR 3 min + CI 编译 12 min + 推镜像 2 min + Argo 同步 3 min + 滚动 6 min = $`26.0\text{ min}`$。
+- **事故与物理墙**：14:00 发布 `v4.12.0` 后 3 分钟内触发 40% 5xx（错误预算燃烧率 $`800\times`$），并拖垮同区域共享的入口代理与 SSO。受共享故障域劣化影响，6 跳交付链每跳可用性跌至 $`A_{\text{hop}} = 0.80`$，回滚卡死 45.0 分钟。单镜像解压占 1.8 GiB、压缩传输 $`600\text{ MiB}`$（$`5.0332\text{ Gbit}`$），中心制品库出口带宽 $`10\text{ Gbps}`$；因未设旧镜像钉留，旧版 `v4.11.9` 已被节点 kubelet GC 清理 [[8]](https://kubernetes.io/docs/concepts/architecture/garbage-collection/)。
 
 ![回滚通道绑死常规 CI 会在 54 分钟内烧干月度错误预算](assets/07-platform-iac-cold-start/fig-03.svg)
 
@@ -121,7 +121,7 @@ $$\text{RTO}_{\text{restore}} = \frac{12 \times 1{,}024 \times 1{,}024}{250} = 5
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「14:05，40% 结算请求报 5xx，Git Revert 卡在 SSO 与 CI 504。群里有人提议先修 CI 再回滚，有人要直接 `kubectl set image` 强改线上。前 5 分钟你怎么决策，直接改 K8s 会踩什么暗坑？」
-- **常见卡点**：把黄金 10 分钟耗在修 CI 上违背先保数据面的第一原则 [[7]](https://sre.google/sre-book/emergency-response/)；直接 `kubectl set image` 却忘了 ArgoCD 正开着 `selfHeal: true` [[8]](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)，不到 15 秒控制器就会把线上的 `v4.11.9` 无情覆写回坏版本 `v4.12.0`，引发 Pod 震荡。
+- **常见卡点**：把黄金 10 分钟耗在修 CI 上违背先保数据面的第一原则 [[9]](https://sre.google/sre-book/emergency-response/)；直接 `kubectl set image` 却忘了 ArgoCD 正开着 `selfHeal: true` [[7]](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)，不到 15 秒控制器就会把线上的 `v4.11.9` 无情覆写回坏版本 `v4.12.0`，引发 Pod 震荡。
 - **观测信号与第一动作**：
   1. 立刻算清倒计时：40% 5xx 下 800 倍燃烧率，10.8 分钟击穿单次 20% 红线，54.0 分钟烧干全月预算。立即弃用常规 CI，切入带外 Break-Glass。
   2. 先锁协调器再切数据面：用独立管理域堡垒机加硬件密钥（YubiKey）离线 Kubeconfig 绕开受损 SSO，先暂停目标 ArgoCD App 的自动同步切断 `selfHeal` 回写，再直接应用本地验签的 `v4.11.9` 静态清单（或 `kubectl rollout undo`），零编译、零 PR 排队。
@@ -140,7 +140,7 @@ $$\text{RTO}_{\text{restore}} = \frac{12 \times 1{,}024 \times 1{,}024}{250} = 5
 - **根治架构**：
   - 物理与身份双解耦：Break-Glass 控制台与签名后的 LKG 静态清单（锁定 Digest）托管在独立管理账号与带外网络，身份鉴权用 FIDO2 硬件密钥离线应急证书或独立云 IAM 角色，绝不复用生产主 SSO。
   - 事后审计与 TTL 自动回填完整链路：激活 Break-Glass 免事前卡审批，但实时推送不可篡改 WORM 审计流与安全群告警、全程录屏；暂停 ArgoCD Auto-Sync 绑定 4 小时 TTL 租约，超时未合入回填 PR 则升级告警，CI 恢复后由机器人自动生成对齐 PR 并在合入后恢复自动同步。
-  - 月度断网真机演练：每月在非核心集群主动切断 Git 与 SSO 链路，验收值班 SRE 3 分钟内通过 Break-Glass 完成回滚与状态回填，防止逃生证书过期 [[7]](https://sre.google/sre-book/emergency-response/)。
+  - 月度断网真机演练：每月在非核心集群主动切断 Git 与 SSO 链路，验收值班 SRE 3 分钟内通过 Break-Glass 完成回滚与状态回填，防止逃生证书过期 [[9]](https://sre.google/sre-book/emergency-response/)。
 
 ### 快速量级估算
 
@@ -175,7 +175,7 @@ $$V_{\text{total}} = 600 \times 5.0332 = 3{,}019.90\text{ Gbit}, \qquad T_{\text
 ### 致命反模式
 
 - **反模式 1：回滚流程强绑重新编译与全量 CI**。健康态即吞掉近半个月度预算，依赖源或 CI 波动时更直接瘫痪 [[6]](https://sre.google/sre-book/release-engineering/)。2012 年 Knight Capital 升级漏发后缺乏确定性不可变切换，回滚反放大故障并在 45 分钟内损失 4.4 亿美元（见 [PM-19](https://zyaochen.github.io/outage-anatomy/19-knight-capital-2012-deploy/)）。
-- **反模式 2：应急通道与业务共享同一套 SSO、DNS 或骨干网**。2021 年 Meta 全球断联中，内部鉴权与运维工具依赖已撤回 BGP 的同一套骨干网，抢救通道自身被物理自锁（见 [PM-01](https://zyaochen.github.io/outage-anatomy/01-meta-2021-bgp-lockout/)）[[21]](https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/)。
+- **反模式 2：应急通道与业务共享同一套 SSO、DNS 或骨干网**。2021 年 Meta 全球断联中，内部鉴权与运维工具依赖已撤回 BGP 的同一套骨干网，抢救通道自身被物理自锁（见 [PM-01](https://zyaochen.github.io/outage-anatomy/01-meta-2021-bgp-lockout/)）[[11]](https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/)。
 - **反模式 3：不暂停协调器手改集群，或暂停后无限期忘开**。前者触发人机拉锯覆写，后者累积数月暗漂移并在下次发布集中引爆。
 
 ### 回归 SRE 正传
@@ -216,7 +216,7 @@ $$V_{\text{total}} = 600 \times 5.0332 = 3{,}019.90\text{ Gbit}, \qquad T_{\text
   - 路线 B（静态预扫 + 5 环指数波次 + 25% 激增蓝绿节点池）：
     1. 升级前 14 天全舰队扫描 `apiserver_requested_deprecated_apis` 指标与清零死锁 PDB，在 Ring 0 前消灭全部确定性兼容雷。
     2. 节点层改用 **25% 激增蓝绿节点池**：新建 1.29 节点池，每波拉起 32 台新节点分 4 波完成 125 台替换，Pod 先就绪再排空旧机，10 分钟/波共 40.0 分钟（省时 84.13%，单集群缩至 1.17 小时）；单区高峰 3 集群并发仅需 $`3 \times 32 = 96`$ 台瞬态激增配额。
-    3. 按 AWS 分环波次原则排期 [[11]](https://aws.amazon.com/builders-library/automating-safe-hands-off-deployments/)：`Ring 0（2 集群，2 天）→ Ring 1（6 集群，3 天）→ Ring 2（24 集群，4 天）→ Ring 3（64 集群，5 天）→ Ring 4（144 集群，8 个执行日 + 1 天尾波浸泡共 9 天）` = 240 集群，合计仅需 $`23`$ 个工作日，比 40 天 EOL 硬红线留足 $`17`$ 个工作日（42.5% 缓冲期）。
+    3. 按 AWS 分环波次原则排期 [[15]](https://aws.amazon.com/builders-library/automating-safe-hands-off-deployments/)：`Ring 0（2 集群，2 天）→ Ring 1（6 集群，3 天）→ Ring 2（24 集群，4 天）→ Ring 3（64 集群，5 天）→ Ring 4（144 集群，8 个执行日 + 1 天尾波浸泡共 9 天）` = 240 集群，合计仅需 $`23`$ 个工作日，比 40 天 EOL 硬红线留足 $`17`$ 个工作日（42.5% 缓冲期）。
 
 #### 第三轮（长期 · 架构根治）
 
@@ -278,7 +278,7 @@ $$\text{MaxBlast}_{\text{R1}} = \frac{4}{240} = 1.67\%\;(-90.00\%), \qquad Q_{\t
 
 以下为本次桌面推演的场景与示意参数（全部数值由 `calc/07.py` 实跑复算）：
 
-- **算力与成本基线**：主力云区域运行 $`N_{\text{total}} = 2{,}000`$ 台 32 vCPU 节点（在用 $`64{,}000\text{ vCPU}`$），大促晚高峰目标利用率 $`u_0 = 70\%`$（安全线 80%）。流量中 50% 为零容错 P0 核心交易，50% 为可降级 P1/P2 推荐重排。团队为追求 55% 降本 KPI，将 80% 算力（1,600 台）集中押注单一低价 Spot 族 `c7.8xlarge`（0.41 美元/h，按需 1.36 美元/h，1 年期 Savings Plan 0.92 美元/h），仅留 20%（400 台）按需，使小时名义成本从 2,720 美元/h 压至 1,200 美元/h（降 55.88%）。账号在该区域 vCPU 配额上限仅 $`70{,}000\text{ vCPU}`$（余量 6,000 vCPU） [[17]](https://docs.aws.amazon.com/servicequotas/latest/userguide/intro.html)。
+- **算力与成本基线**：主力云区域运行 $`N_{\text{total}} = 2{,}000`$ 台 32 vCPU 节点（在用 $`64{,}000\text{ vCPU}`$），大促晚高峰目标利用率 $`u_0 = 70\%`$（安全线 80%）。流量中 50% 为零容错 P0 核心交易，50% 为可降级 P1/P2 推荐重排。团队为追求 55% 降本 KPI，将 80% 算力（1,600 台）集中押注单一低价 Spot 族 `c7.8xlarge`（0.41 美元/h，按需 1.36 美元/h，1 年期 Savings Plan 0.92 美元/h），仅留 20%（400 台）按需，使小时名义成本从 2,720 美元/h 压至 1,200 美元/h（降 55.88%）。账号在该区域 vCPU 配额上限仅 $`70{,}000\text{ vCPU}`$（余量 6,000 vCPU） [[16]](https://docs.aws.amazon.com/servicequotas/latest/userguide/intro.html)。
 - **突发回收与配额锁死**：20:00 开闸后多租户并发扩容，云商 `c7` 物理池见底，6 分钟内对 65% 的 `c7.8xlarge` Spot 节点发出 2 分钟回收通知（瞬丢 1,040 台）。Autoscaler 试图回落开按需 `c7.8xlarge`，同时撞上 `InsufficientInstanceCapacity`（库存枯竭）与旧 Spot 排空未销毁占着配额触发的 `VcpuLimitExceeded`。
 
 ![五成预留保底叠六池分散把 Spot 回收损失从 52% 压到 9.6%](assets/07-platform-iac-cold-start/fig-05.svg)
@@ -288,10 +288,10 @@ $$\text{MaxBlast}_{\text{R1}} = \frac{4}{240} = 1.67\%\;(-90.00\%), \qquad Q_{\t
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「20:02，1,040 台 `c7.8xlarge` 即将在 6 分钟内被收回，仅剩 960 台，日志刷屏 ICE 和 `VcpuLimitExceeded`。业务方催着全切按需 `c7.8xlarge`。前 5 分钟先砍哪一刀，为什么死磕同族按需会锁死局面？」
-- **常见卡点**：把 Spot 集体回收误当成单纯涨价、盲目重试同族按需（物理机架已空，同样报 ICE [[15]](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-best-practices.html)）；忽视旧 Spot 在 2 分钟排空期继续占着 64,000 vCPU 配额，狂调扩容 API 只会耗尽云端限流配额并阻塞其他有库存机型的拉起。
+- **常见卡点**：把 Spot 集体回收误当成单纯涨价、盲目重试同族按需（物理机架已空，同样报 ICE [[17]](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-best-practices.html)）；忽视旧 Spot 在 2 分钟排空期继续占着 64,000 vCPU 配额，狂调扩容 API 只会耗尽云端限流配额并阻塞其他有库存机型的拉起。
 - **观测信号与第一动作**：
   1. 先做硬缺口算术并立刻降级 P2：幸存 960 台即使压到 100% 也只等效 1,371.43 台基线节点，存在 628.57 台（31.43% 峰值）刚性缺口。不等补机，立即在网关与推荐层降级 35% P2 重排与异步特征，先把 P0 结算主链路死保在 400 台按需与幸存节点上。
-  2. 立即切多族替代矩阵：在 Karpenter / ASG 放开 `c6i`、`m7i`、`m6i`、`r7i`、`c7a` 跨代跨族池并启用 `price-capacity-optimized` [[15]](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-best-practices.html)，停掉对 `c7.8xlarge` 的无效死循环重试。
+  2. 立即切多族替代矩阵：在 Karpenter / ASG 放开 `c6i`、`m7i`、`m6i`、`r7i`、`c7a` 跨代跨族池并启用 `price-capacity-optimized` [[17]](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-best-practices.html)，停掉对 `c7.8xlarge` 的无效死循环重试。
   3. 疏通配额卡点：对已摘流且确认被杀的无状态 Spot 节点缩短终止等待加速释放 vCPU 配额，并行提交紧急提额或溢流无状态层至热备邻区。
 
 #### 第二轮（5–20 min · 定量取舍）
@@ -299,13 +299,13 @@ $$\text{MaxBlast}_{\text{R1}} = \frac{4}{240} = 1.67\%\;(-90.00\%), \qquad Q_{\t
 - **主持人加压**：「CFO 要求继续保持 45%–50% 云折扣，绝不退回全按需（2,720 美元/h）；CTO 要求再遇单族 65% 回收时峰值零 503 且利用率不超 80%。请给出满足双签的算力分层配比与成本核算。」
 - **方案对照**：
   - 路线 A（20% 按需 + 80% 单族 Spot）：1,200 美元/h（省 55.88%），单族 65% 回收丢 52.0% 算力与 31.43% 峰值，70,000 配额下每波补 187 台需 24.0 分钟。
-  - 路线 B（50% ODCR/SP 保底 + 50% 六池 Spot）：P0 核心层 1,000 台用跨 3 AZ ODCR 锁物理库存 [[16]](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-reservations.html) 并叠 1 年 SP（0.92 美元/h）；P1/P2 弹性层 1,000 台拆至 6 个跨族跨代 Spot 池（~167 台/池，0.45 美元/h，`price-capacity-optimized`）。1 个热池遭 65% 回收（丢 109 台）叠加 5 池 10% 流失（丢 83 台）仅丢 $`192`$ 台（9.60%），幸存 1,808 台利用率 $`77.43\% < 80\%`$ 零 503。SP 方案仅 1,370 美元/h（较全按需省 49.63%，仅贵脆弱版 14.17%）；4h 峰值纯按需 ODCR（1,810 美元/h，省 33.46%）差额仅 2,440 美元。
+  - 路线 B（50% ODCR/SP 保底 + 50% 六池 Spot）：P0 核心层 1,000 台用跨 3 AZ ODCR 锁物理库存 [[18]](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-reservations.html) 并叠 1 年 SP（0.92 美元/h）；P1/P2 弹性层 1,000 台拆至 6 个跨族跨代 Spot 池（~167 台/池，0.45 美元/h，`price-capacity-optimized`）。1 个热池遭 65% 回收（丢 109 台）叠加 5 池 10% 流失（丢 83 台）仅丢 $`192`$ 台（9.60%），幸存 1,808 台利用率 $`77.43\% < 80\%`$ 零 503。SP 方案仅 1,370 美元/h（较全按需省 49.63%，仅贵脆弱版 14.17%）；4h 峰值纯按需 ODCR（1,810 美元/h，省 33.46%）差额仅 2,440 美元。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「大促前 14–30 天的容量评审里，怎样靠自动化确保配额、物理库存、调度隔离与 2 分钟中断排空不会临阵失灵？」
 - **根治架构**：
-  - 激增配额红线自动巡检：把 Service Quotas 水位接入监控 [[17]](https://docs.aws.amazon.com/servicequotas/latest/userguide/intro.html)，强制 $`Q_{\text{vcpu}} \ge 1.35 \cdot N_{\text{peak}} \cdot v`$，本场景提前 14 天拉至 $`86{,}400\text{ vCPU}`$（预留 22,400 vCPU = 700 台瞬态补机空间），并分族校验 6 个替代池配额。
+  - 激增配额红线自动巡检：把 Service Quotas 水位接入监控 [[16]](https://docs.aws.amazon.com/servicequotas/latest/userguide/intro.html)，强制 $`Q_{\text{vcpu}} \ge 1.35 \cdot N_{\text{peak}} \cdot v`$，本场景提前 14 天拉至 $`86{,}400\text{ vCPU}`$（预留 22,400 vCPU = 700 台瞬态补机空间），并分族校验 6 个替代池配额。
   - 中断预警提前编排：全节点部署 Node Termination Handler 监听 Rebalance Recommendation 与 2 分钟中断事件，提前异步预拉替代机与平稳排空。
   - 分级硬隔离与混沌演练：用 `PriorityClass` + `Taint/Toleration` 禁止 P0 调度进 Spot；每季度在压测环境注入「单族 65% 回收 + ICE」验证溢出速率与网关降级完整链路。
 
@@ -343,9 +343,9 @@ $$C_{\text{res,ODCR}} = 1{,}810.0\text{ 美元/h}\;(\text{4h 差额 }2{,}440\tex
 
 ### 致命反模式
 
-- **反模式 1：全量 Spot 押注当前最便宜的单一实例族**。高竞争热门池在促销期强相关回收，55.88% 折扣会在 6 分钟内化作 52% 算力蒸发 [[15]](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-best-practices.html)。
-- **反模式 2：区域 vCPU 配额紧贴峰值在用算力**。旧机排空未销毁前的重叠期直接触发 `VcpuLimitExceeded` 把补机拖成 24 分钟串行队列 [[17]](https://docs.aws.amazon.com/servicequotas/latest/userguide/intro.html)。2021 年 Slack 复工瘫痪即呈现了节点替换供给滞后引发的亚稳态过载（见 [PM-13](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/)）。
-- **反模式 3：混淆 Savings Plan/RI 与物理容量预留（ODCR）**。前者只是计费折扣，不锁物理机架；大促期要防 ICE 必须配合 ODCR [[16]](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-reservations.html)。
+- **反模式 1：全量 Spot 押注当前最便宜的单一实例族**。高竞争热门池在促销期强相关回收，55.88% 折扣会在 6 分钟内化作 52% 算力蒸发 [[17]](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-best-practices.html)。
+- **反模式 2：区域 vCPU 配额紧贴峰值在用算力**。旧机排空未销毁前的重叠期直接触发 `VcpuLimitExceeded` 把补机拖成 24 分钟串行队列 [[16]](https://docs.aws.amazon.com/servicequotas/latest/userguide/intro.html)。2021 年 Slack 复工瘫痪即呈现了节点替换供给滞后引发的亚稳态过载（见 [PM-13](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/)）。
+- **反模式 3：混淆 Savings Plan/RI 与物理容量预留（ODCR）**。前者只是计费折扣，不锁物理机架；大促期要防 ICE 必须配合 ODCR [[18]](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-reservations.html)。
 
 ### 回归 SRE 正传
 
@@ -372,7 +372,7 @@ $$C_{\text{res,ODCR}} = 1{,}810.0\text{ 美元/h}\;(\text{4h 差额 }2{,}440\tex
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「来电 5 分钟，K8s/DNS/Vault/Registry 四组互相卡死，2,400 台通电宿主机疯狂重试连 API 和制品库。前 5 分钟先砍哪条环，如何拉起入度为零的自举起点？」
-- **常见卡点**：试图在死锁组件间临时关 TLS 或手工拷证书混拉，既毁安全基线又被 2,400 节点惊群打死；迷信热态好用的系统冷启能「最终收敛」，忽略热态只是靠内存缓存着旧 DNS、证书与镜像掩盖了环路 [[18]](https://aws.amazon.com/builders-library/avoiding-fallback-in-distributed-systems/)。
+- **常见卡点**：试图在死锁组件间临时关 TLS 或手工拷证书混拉，既毁安全基线又被 2,400 节点惊群打死；迷信热态好用的系统冷启能「最终收敛」，忽略热态只是靠内存缓存着旧 DNS、证书与镜像掩盖了环路 [[20]](https://aws.amazon.com/builders-library/avoiding-fallback-in-distributed-systems/)。
 - **观测信号与第一动作**：
   1. 先锁死非种子节点入群通道（网络/准入层只放行 5% 种子节点 120 台与 Tier 0 主机），拦住 36,000 次 LIST 与 10,066.33 Gbit 拉取风暴。
   2. 启动入度为零的 **Tier 0 物理自举底座**（不依赖任何 K8s/外部 DNS/OIDC/中心制品库，核心镜像全部预先烘焙在宿主机 Golden Image，0 秒网络拉取）：静态 IP + `/etc/hosts` 与本地静态种子 CoreDNS（3.0 min）→ 硬件 HSM / Shamir 分片离线解封与静态根 CA / 种子 Vault（6.0 min）→ 裸金属 3 节点 etcd 多数派从不可变快照恢复（8.0 min）。Tier 0 合计 17.0 分钟破环。
@@ -390,7 +390,7 @@ $$C_{\text{res,ODCR}} = 1{,}810.0\text{ 美元/h}\;(\text{4h 差额 }2{,}440\tex
 - **根治架构**：
   - 防火墙级单向依赖锁死：给全平台服务标注 `tier: 0..3`，在安全组与 NetworkPolicy 物理封死 Tier 0 主机访问 Tier 1/2/3 的出向端口，谁偷偷加了反向依赖在测试环境第一秒即报错阻断。
   - Golden Image 月度预烘焙：Tier 0/1 全部静态 Pod 清单、二进制与镜像随月度 OS 镜像离线烘焙，并同步至区域内无鉴权只读引导机。
-  - 季度空白隔离区真机冷启动演练：每季度在空白隔离 VPC 从裸金属与快照实跑 `Tier 0 → Tier 3` 编排脚本，实测各段耗时与关键路径裕度，超时退化作为 P1 阻塞发布 [[20]](https://aws.amazon.com/message/41926/)。
+  - 季度空白隔离区真机冷启动演练：每季度在空白隔离 VPC 从裸金属与快照实跑 `Tier 0 → Tier 3` 编排脚本，实测各段耗时与关键路径裕度，超时退化作为 P1 阻塞发布 [[21]](https://aws.amazon.com/message/41926/)。
 
 ### 快速量级估算
 
@@ -426,7 +426,7 @@ $$\text{RTO}_{\text{serial}} = 17.0 + 18.0 + 354.53 + 17.30 \approx 406.82\text{
 
 ### 致命反模式
 
-- **反模式 1：以热态正常推定冷启动也能自然拉起**。热态缓存掩盖了底层依赖环；2017 年 AWS S3 大中断中，大规模索引子系统冷重启耗时远超热态乐观预期，且状态页自身依赖受损区域一并失灵（见 [PM-06](https://zyaochen.github.io/outage-anatomy/06-aws-s3-2017-typo-restart/)）[[20]](https://aws.amazon.com/message/41926/)。
+- **反模式 1：以热态正常推定冷启动也能自然拉起**。热态缓存掩盖了底层依赖环；2017 年 AWS S3 大中断中，大规模索引子系统冷重启耗时远超热态乐观预期，且状态页自身依赖受损区域一并失灵（见 [PM-06](https://zyaochen.github.io/outage-anatomy/06-aws-s3-2017-typo-restart/)）[[21]](https://aws.amazon.com/message/41926/)。
 - **反模式 2：来电后一次性放开全量计算节点注册与外部流量**。36,000 并发 LIST 与 10 Tbit 拉取风暴会二次击穿控制面，全冷缓存接 100% 流量立刻引发数据库雪崩。
 - **反模式 3：把单库恢复带宽墙留到灾难现场临时解决**。8 TiB 单流 354.53 分钟受限于物理吞吐，必须在架构设计期即锁死 16 分片并行恢复能力。
 
@@ -440,27 +440,47 @@ $$\text{RTO}_{\text{serial}} = 17.0 + 18.0 + 354.53 + 17.30 \approx 406.82\text{
 
 ## 参考文献
 
-[1] HashiCorp Documentation, *Terraform State*, [链接](https://developer.hashicorp.com/terraform/language/state)
-[2] HashiCorp Documentation, *The lifecycle Meta-Argument*, [链接](https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle)
-[3] HashiCorp Documentation, *Terraform Module Refactoring (`moved` and `import`)*, [链接](https://developer.hashicorp.com/terraform/language/modules/develop/refactoring)
-[4] Open Policy Agent (OPA), *Using OPA with Terraform*, [链接](https://www.openpolicyagent.org/docs/latest/terraform/)
-[5] Google Cloud Blog, *Details of Google Cloud VMware Engine (GCVE) Incident* (2024), [链接](https://cloud.google.com/blog/products/infrastructure/details-of-google-cloud-gcve-incident)
-[6] Google SRE Book, *Chapter 8: Release Engineering*, [链接](https://sre.google/sre-book/release-engineering/)
-[7] Google SRE Book, *Chapter 15: Emergency Response*, [链接](https://sre.google/sre-book/emergency-response/)
-[8] Argo CD Documentation, *Automated Sync Policy and Self-Heal*, [链接](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
-[9] Kubernetes Documentation, *Garbage Collection (kubelet Image GC)*, [链接](https://kubernetes.io/docs/concepts/architecture/garbage-collection/)
-[10] CNCF Dragonfly Documentation, *P2P-based Image and File Distribution System*, [链接](https://d7y.io/docs/)
-[11] AWS Builders' Library, *Automating safe, hands-off deployments*, [链接](https://aws.amazon.com/builders-library/automating-safe-hands-off-deployments/)
-[12] Kubernetes Documentation, *Version Skew Policy*, [链接](https://kubernetes.io/releases/version-skew-policy/)
-[13] Kubernetes Documentation, *Pod Disruptions and PodDisruptionBudget*, [链接](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
-[14] Kubernetes Documentation, *Kubernetes Deprecation Policy*, [链接](https://kubernetes.io/docs/reference/using-api/deprecation-policy/)
-[15] AWS EC2 Documentation, *Best practices for EC2 Spot Instances*, [链接](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-best-practices.html)
-[16] AWS EC2 Documentation, *On-Demand Capacity Reservations*, [链接](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-reservations.html)
-[17] AWS Documentation, *What is Service Quotas?*, [链接](https://docs.aws.amazon.com/servicequotas/latest/userguide/intro.html)
-[18] AWS Builders' Library, *Avoiding fallback in distributed systems*, [链接](https://aws.amazon.com/builders-library/avoiding-fallback-in-distributed-systems/)
-[19] Kubernetes Documentation, *API Priority and Fairness*, [链接](https://kubernetes.io/docs/concepts/cluster-administration/flow-control/)
-[20] Amazon Web Services, *Summary of the Amazon S3 Service Disruption in the Northern Virginia (US-EAST-1) Region* (2017), [链接](https://aws.amazon.com/message/41926/)
-[21] Meta Engineering, *More details about the October 4 outage* (2021), [链接](https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/)
+[1] HashiCorp Documentation, *Terraform State* [https://developer.hashicorp.com/terraform/language/state](https://developer.hashicorp.com/terraform/language/state)
+
+[2] HashiCorp Documentation, *Terraform Module Refactoring (`moved` and `import`)* [https://developer.hashicorp.com/terraform/language/modules/develop/refactoring](https://developer.hashicorp.com/terraform/language/modules/develop/refactoring)
+
+[3] HashiCorp Documentation, *The lifecycle Meta-Argument* [https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle](https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle)
+
+[4] Open Policy Agent (OPA), *Using OPA with Terraform* [https://www.openpolicyagent.org/docs/latest/terraform/](https://www.openpolicyagent.org/docs/latest/terraform/)
+
+[5] Google Cloud Blog, *Details of Google Cloud VMware Engine (GCVE) Incident* (2024) [https://cloud.google.com/blog/products/infrastructure/details-of-google-cloud-gcve-incident](https://cloud.google.com/blog/products/infrastructure/details-of-google-cloud-gcve-incident)
+
+[6] Google SRE Book, *Chapter 8: Release Engineering* [https://sre.google/sre-book/release-engineering/](https://sre.google/sre-book/release-engineering/)
+
+[7] Argo CD Documentation, *Automated Sync Policy and Self-Heal* [https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
+
+[8] Kubernetes Documentation, *Garbage Collection (kubelet Image GC)* [https://kubernetes.io/docs/concepts/architecture/garbage-collection/](https://kubernetes.io/docs/concepts/architecture/garbage-collection/)
+
+[9] Google SRE Book, *Chapter 15: Emergency Response* [https://sre.google/sre-book/emergency-response/](https://sre.google/sre-book/emergency-response/)
+
+[10] CNCF Dragonfly Documentation, *P2P-based Image and File Distribution System* [https://d7y.io/docs/](https://d7y.io/docs/)
+
+[11] Meta Engineering, *More details about the October 4 outage* (2021) [https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/](https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/)
+
+[12] Kubernetes Documentation, *Version Skew Policy* [https://kubernetes.io/releases/version-skew-policy/](https://kubernetes.io/releases/version-skew-policy/)
+
+[13] Kubernetes Documentation, *Pod Disruptions and PodDisruptionBudget* [https://kubernetes.io/docs/concepts/workloads/pods/disruptions/](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/)
+
+[14] Kubernetes Documentation, *Kubernetes Deprecation Policy* [https://kubernetes.io/docs/reference/using-api/deprecation-policy/](https://kubernetes.io/docs/reference/using-api/deprecation-policy/)
+
+[15] AWS Builders' Library, *Automating safe, hands-off deployments* [https://aws.amazon.com/builders-library/automating-safe-hands-off-deployments/](https://aws.amazon.com/builders-library/automating-safe-hands-off-deployments/)
+
+[16] AWS Documentation, *What is Service Quotas?* [https://docs.aws.amazon.com/servicequotas/latest/userguide/intro.html](https://docs.aws.amazon.com/servicequotas/latest/userguide/intro.html)
+
+[17] AWS EC2 Documentation, *Best practices for EC2 Spot Instances* [https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-best-practices.html](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-best-practices.html)
+
+[18] AWS EC2 Documentation, *On-Demand Capacity Reservations* [https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-reservations.html](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-reservations.html)
+
+[19] Kubernetes Documentation, *API Priority and Fairness* [https://kubernetes.io/docs/concepts/cluster-administration/flow-control/](https://kubernetes.io/docs/concepts/cluster-administration/flow-control/)
+
+[20] AWS Builders' Library, *Avoiding fallback in distributed systems* [https://aws.amazon.com/builders-library/avoiding-fallback-in-distributed-systems/](https://aws.amazon.com/builders-library/avoiding-fallback-in-distributed-systems/)
+
+[21] Amazon Web Services, *Summary of the Amazon S3 Service Disruption in the Northern Virginia (US-EAST-1) Region* (2017) [https://aws.amazon.com/message/41926/](https://aws.amazon.com/message/41926/)
 
 ---
 

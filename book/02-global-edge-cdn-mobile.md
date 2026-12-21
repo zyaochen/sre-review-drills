@@ -43,7 +43,7 @@
 - **常见卡点**：初级工程师常被日常 35.56% 的源站空闲率麻痹，误以为「能扛 4.5 万、平时才 1.6 万」足以备用保护；或慌乱中触发 10 分钟才能就绪的源站扩容，甚至在双商间来回切权重制造二次冷启。
 - **观测信号与第一动作**：
   1. 锁定三组信号：CDN-B 实时命中率曲线（确认冷启后从 96% 跌至 72%，把回源推至 112,000 RPS）；源站入口按 URL 聚合的并发重复回源度（确认 180 个 POP 对 Top 200 热键发起同步惊群）；源站排队延迟与连接池占比。
-  2. 第一刀直落边缘回源闸口：立刻在 CDN-B 边缘对回源总速率设置硬令牌桶上限 $`32{,}000\text{ RPS}`$（71.11% 利用率，稳低于 80% 红线），优先放行 Tier-0 结算与核心商品详情；对 Tier-1/2 溢出未命中请求强制启用 RFC 5861 `stale-if-error` 与 `stale-while-revalidate` 返回旧快照 [[5]](https://datatracker.ietf.org/doc/html/rfc5861)；若尚未全量切完，立即将切流暂停在第一波（60% 流量 = 240,000 RPS），待 3 分钟热键填充后再推满。
+  2. 第一刀直落边缘回源闸口：立刻在 CDN-B 边缘对回源总速率设置硬令牌桶上限 $`32{,}000\text{ RPS}`$（71.11% 利用率，稳低于 80% 红线），优先放行 Tier-0 结算与核心商品详情；对 Tier-1/2 溢出未命中请求强制启用 RFC 5861 `stale-if-error` 与 `stale-while-revalidate` 返回旧快照 [[2]](https://datatracker.ietf.org/doc/html/rfc5861)；若尚未全量切完，立即将切流暂停在第一波（60% 流量 = 240,000 RPS），待 3 分钟热键填充后再推满。
 
 #### 第二轮（5–20 min · 定量取舍）
 
@@ -120,8 +120,8 @@ $$\text{Top }1\% = \frac{H(1{,}000)}{H(100{,}000)} = 61.91\%, \qquad \text{Top }
 
 - **拓扑与基线规模**：多租户 SaaS 与门户平台前置 200 个边缘 CDN POP，全站峰值 $`Q_{\text{total}} = 120{,}000\text{ RPS}`$，常态命中率 $`h_{\text{warm}} = 92\%`$（回源 $`9{,}600\text{ RPS}`$）。源站物理上限 $`C_{\text{origin}} = 30{,}000\text{ RPS}`$（80% 安全水位 $`24{,}000\text{ RPS}`$），日常利用率 $`32.00\%`$。
 - **双线安全事故突发**：SOC 与客服同时报出两起边缘缓存灾难：
-  1. **未入键头缓存投毒**：公共落地页（$`500\text{ RPS}`$，`s-maxage=3600` 秒）的缓存键仅含 `(scheme, host, path)`，却透传客户端可控的 `X-Forwarded-Host` 给源站拼装 `<script src>` [[7]](https://portswigger.net/web-security/web-cache-poisoning)，攻击者已将恶意脚本页面投毒写入 200 个 POP。
-  2. **Web Cache Deception 串页**：边缘存在一条遗留规则，凡 `.css/.js` 结尾路径强制忽略源站缓存头缓存 1 小时；但后端路由对 `/account/profile/x.css` 宽松截断后缀，直接返回已登录用户的个人资料 HTML（含邮箱与账单摘要，200 OK）[[8]](https://portswigger.net/web-security/web-cache-deception)，导致多租户账户资料被边缘公开串页。
+  1. **未入键头缓存投毒**：公共落地页（$`500\text{ RPS}`$，`s-maxage=3600` 秒）的缓存键仅含 `(scheme, host, path)`，却透传客户端可控的 `X-Forwarded-Host` 给源站拼装 `<script src>` [[5]](https://portswigger.net/web-security/web-cache-poisoning)，攻击者已将恶意脚本页面投毒写入 200 个 POP。
+  2. **Web Cache Deception 串页**：边缘存在一条遗留规则，凡 `.css/.js` 结尾路径强制忽略源站缓存头缓存 1 小时；但后端路由对 `/account/profile/x.css` 宽松截断后缀，直接返回已登录用户的个人资料 HTML（含邮箱与账单摘要，200 OK）[[6]](https://portswigger.net/web-security/web-cache-deception)，导致多租户账户资料被边缘公开串页。
 - **现场争议**：安全负责人要求 1 分钟内全站执行 Purge-All（`/*`）清空所有缓存；前端提议立刻对全站追加 `Vary: User-Agent, Cookie, X-Tenant-Id` 以彻底防串页。
 
 ![边缘缓存投毒止血必须区分 PII 硬清与非敏感软清](assets/02-global-edge-cdn-mobile/fig-03.svg)
@@ -135,27 +135,27 @@ $$\text{Top }1\% = \frac{H(1{,}000)}{H(100{,}000)} = 61.91\%, \qquad \text{Top }
 - **观测信号与第一动作**：
   1. 锁定三组信号：提取污染响应的 `Age`、`X-Cache` 与 `Surrogate-Key` 锁定波及切片（确认仅占全站 3% 即 3,600 RPS）；定位边缘生效的 Cache Key 规则与 `.css/.js` 强制缓存 Override 规则；确认源站可用安全余量（14,400 RPS）。
   2. 严格执行「先堵口 → 再精准硬清 → Epoch 盐备用保护慢 POP」三步曲：
-     - 0–90 秒堵口：在边缘立即剥离不可信 `X-Forwarded-Host` / `X-Original-URL` 头，下线按后缀覆写 `Cache-Control` 的规则，强制尊重源站 `private, no-store` 且校验响应 MIME 类型 [[6]](https://datatracker.ietf.org/doc/html/rfc9111)。
-     - 90–150 秒精准硬清：否决全站 Purge-All（会打爆源站至 102,000 RPS），改为按 `Surrogate-Key` 对受波及的 3% 切片执行 Hard Purge（物理删除、禁 `stale-while-revalidate`）[[10]](https://docs.fastly.com/en/guides/working-with-surrogate-keys) [[11]](https://developers.cloudflare.com/cache/how-to/purge-cache/)，净增回源仅 3,312 RPS，源站总负载仅升至 12,912 RPS（43.04%）。
+     - 0–90 秒堵口：在边缘立即剥离不可信 `X-Forwarded-Host` / `X-Original-URL` 头，下线按后缀覆写 `Cache-Control` 的规则，强制尊重源站 `private, no-store` 且校验响应 MIME 类型 [[7]](https://datatracker.ietf.org/doc/html/rfc9111)。
+     - 90–150 秒精准硬清：否决全站 Purge-All（会打爆源站至 102,000 RPS），改为按 `Surrogate-Key` 对受波及的 3% 切片执行 Hard Purge（物理删除、禁 `stale-while-revalidate`）[[8]](https://docs.fastly.com/en/guides/working-with-surrogate-keys) [[9]](https://developers.cloudflare.com/cache/how-to/purge-cache/)，净增回源仅 3,312 RPS，源站总负载仅升至 12,912 RPS（43.04%）。
      - 备用保护滞后 POP：对污染落地页同步递增边缘内部 Cache-Key Epoch 版本盐（`v1 -> v2`），瞬间逻辑绕过 2 个因断连滞后 180 秒的掉队 POP，将原本会继续外泄的 900 次毒响应直接归零。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「前端坚持上线 `Vary: User-Agent, Cookie, X-Tenant-Id`，运营推广链接还带 25 种 `utm_*` 参数。算出这个方案的源站代价，并给出不降命中率的缓存键归一化约定。」
 - **方案对照**：
-  - 拆穿 `Vary` 键爆炸：依据 RFC 9111，共享缓存会把 `Vary` 指定的每个请求头原始值并入二次查找键 [[6]](https://datatracker.ietf.org/doc/html/rfc9111)。仅公网 4,000 种原始 `User-Agent` 叠加 25 种 `utm_*` 参数就让键空间膨胀 100,000 倍；再加每人唯一的 `Cookie`，命中率立刻从 92% 跌破 12%，持续回源飙至 105,600 RPS（源站极限的 352.00%），等同拆掉全站 CDN。
-  - 最小白名单归一化约定 [[9]](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/controlling-the-cache-key.html)：
+  - 拆穿 `Vary` 键爆炸：依据 RFC 9111，共享缓存会把 `Vary` 指定的每个请求头原始值并入二次查找键 [[7]](https://datatracker.ietf.org/doc/html/rfc9111)。仅公网 4,000 种原始 `User-Agent` 叠加 25 种 `utm_*` 参数就让键空间膨胀 100,000 倍；再加每人唯一的 `Cookie`，命中率立刻从 92% 跌破 12%，持续回源飙至 105,600 RPS（源站极限的 352.00%），等同拆掉全站 CDN。
+  - 最小白名单归一化约定 [[10]](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/controlling-the-cache-key.html)：
     1. 鉴权强隔离：含 `Cookie` 或 `Authorization` 的账户页强制返回 `Cache-Control: private, no-store`，严禁试图靠 `Vary: Cookie` 进共享缓存。
     2. 低基数折叠：边缘计算缓存键前把 4,000 种 UA 折叠为 3 档设备桶（`desktop / mobile / tablet`），合法租户身份经白名单校验后入键，仅保留 2–3 个必需查询参数并按字典序排序，剔除全部 `utm_*` 追踪参数。
-    3. 未入键头零信任：凡未显式进入 Cache Key 的请求头，边缘回源前一律剥离或禁止源站用于拼装响应与跳转链接 [[7]](https://portswigger.net/web-security/web-cache-poisoning)。
+    3. 未入键头零信任：凡未显式进入 Cache Key 的请求头，边缘回源前一律剥离或禁止源站用于拼装响应与跳转链接 [[5]](https://portswigger.net/web-security/web-cache-poisoning)。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「如何用平台工程保护机制确保未来数百名研发变更路由或 CDN 规则时，既不再引入串页漏洞，也不会有人半夜误触全站 Purge-All？」
 - **根治架构**：
-  - 无 Cookie 静态域分离与严格路由匹配：公开静态资产迁至独立无 Cookie 域名，主业务域彻底禁用后缀强制缓存规则；后端关闭宽松路径截断，对 `/account/profile/x.css` 返回标准 404 [[8]](https://portswigger.net/web-security/web-cache-deception)。
+  - 无 Cookie 静态域分离与严格路由匹配：公开静态资产迁至独立无 Cookie 域名，主业务域彻底禁用后缀强制缓存规则；后端关闭宽松路径截断，对 `/account/profile/x.css` 返回标准 404 [[6]](https://portswigger.net/web-security/web-cache-deception)。
   - 边缘写入前不变量钩子：写入共享缓存前自动校验两项红线——响应带 `Set-Cookie` 或请求带会话 Cookie 且无显式 `Surrogate-Control: public` 时拒绝入库；静态后缀 URL 返回 `text/html` 时拒绝入库并触发安全告警。
-  - 分级 Purge 控制面与规则灰度校验：禁用单人全站 Purge-All 按钮（设双人审批与源站余量熔断），强制全站打标 `tenant/route/asset` 三层 `Surrogate-Key`；CI 集成未入键头与后缀欺骗自动化探测，且借鉴 Cloudflare 2019 WAF 正则事故教训 [[2]](https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/)，边缘规则变更必须经灰度 POP 与 CPU 耗时校验机制。
+  - 分级 Purge 控制面与规则灰度校验：禁用单人全站 Purge-All 按钮（设双人审批与源站余量熔断），强制全站打标 `tenant/route/asset` 三层 `Surrogate-Key`；CI 集成未入键头与后缀欺骗自动化探测，且借鉴 Cloudflare 2019 WAF 正则事故教训 [[11]](https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/)，边缘规则变更必须经灰度 POP 与 CPU 耗时校验机制。
 
 ### 快速量级估算
 
@@ -189,9 +189,9 @@ $$E_{\text{straggler}} = 500 \times \frac{2}{200} \times 180 = 900\text{ 次残�
 
 ### 致命反模式
 
-- **反模式 1：先 Purge 后堵漏洞，或对 PII 泄露使用 Soft Purge**。漏洞未封清缓存只会 1 秒重毒；Soft Purge 在异步回源期间继续对外派发他人隐私页面，扩大合规事故 [[10]](https://docs.fastly.com/en/guides/working-with-surrogate-keys)。
+- **反模式 1：先 Purge 后堵漏洞，或对 PII 泄露使用 Soft Purge**。漏洞未封清缓存只会 1 秒重毒；Soft Purge 在异步回源期间继续对外派发他人隐私页面，扩大合规事故 [[8]](https://docs.fastly.com/en/guides/working-with-surrogate-keys)。
 - **反模式 2：恐慌按下全站 Purge-All 或追加 `Vary: User-Agent, Cookie`**。两者都会瞬间掀翻 92% 边缘护盾，把 10 万+ RPS 砸垮 3 万上限源站，将 3% 切片故障升级为全站宕机。
-- **反模式 3：仅凭 URL 文件后缀在边缘强行覆写源站缓存头**。后端路由宽容解析与边缘后缀正则的语义错位，是 Web Cache Deception 串页的经典根因 [[8]](https://portswigger.net/web-security/web-cache-deception)。
+- **反模式 3：仅凭 URL 文件后缀在边缘强行覆写源站缓存头**。后端路由宽容解析与边缘后缀正则的语义错位，是 Web Cache Deception 串页的经典根因 [[6]](https://portswigger.net/web-security/web-cache-deception)。
 
 ### 回归 SRE 正传
 
@@ -219,8 +219,8 @@ $$E_{\text{straggler}} = 500 \times \frac{2}{200} \times 180 = 900\text{ 次残�
 - **主持人追问**：「服务端 5xx、全球流量甚至原有 RUM 面板全绿，你前 5 分钟怎么坐实是 ISP-M 到 CDN-A 的公网断链而非 App 崩溃？面对业务方要求全球切备 CDN-B，为什么必须顶住压力？」
 - **常见卡点**：被「服务端 5xx 恒为 0」的幸存者偏差困在微服务日志里空转；或顺从恐慌把全球 50 万 RPS 切往 CDN-B，以 28% 冷未命中向 45k 上限源站砸出 140,000 RPS（311.11%），亲手把 0.80% 用户的局部黑洞变成 100% 全球雪崩。
 - **观测信号与第一动作**：
-  1. 锁定三组跨视角信号：查带外第三方 BGP Looking Glass 与运营商合成拨测（坐实 ISP-M → CDN-A 95% 超时而 ISP-M → CDN-B 100% 正常）；下钻 `(Country, ASN)` 维度边缘接入 QPS 环比（ISP-M 切片瞬间跌去 95%）；读带外回传的 W3C Navigation Timing 分段计时 [[14]](https://www.w3.org/TR/navigation-timing-2/)（锁定阻塞在 `domainLookup` / `connect`，排除应用层闪退）。
-  2. 执行手术刀级局部逃逸：坚决否决全球切商，依托支持 EDNS0 Client Subnet（RFC 7871 [[13]](https://datatracker.ietf.org/doc/html/rfc7871)）的 GSLB 与移动端 HTTP-DNS 策略，仅把 ISP-M 的 ASN 前缀（或最宽放至 Country-X 整国）切向 CDN-B。单 ISP 局部切流仅增 1,120 RPS 源站冷未命中（占源站上限 2.49%），切整国也仅增 2,800 RPS（6.22%），2 分钟救活 80 万受灾用户且全球零扰动。
+  1. 锁定三组跨视角信号：查带外第三方 BGP Looking Glass 与运营商合成拨测（坐实 ISP-M → CDN-A 95% 超时而 ISP-M → CDN-B 100% 正常）；下钻 `(Country, ASN)` 维度边缘接入 QPS 环比（ISP-M 切片瞬间跌去 95%）；读带外回传的 W3C Navigation Timing 分段计时 [[13]](https://www.w3.org/TR/navigation-timing-2/)（锁定阻塞在 `domainLookup` / `connect`，排除应用层闪退）。
+  2. 执行手术刀级局部逃逸：坚决否决全球切商，依托支持 EDNS0 Client Subnet（RFC 7871 [[14]](https://datatracker.ietf.org/doc/html/rfc7871)）的 GSLB 与移动端 HTTP-DNS 策略，仅把 ISP-M 的 ASN 前缀（或最宽放至 Country-X 整国）切向 CDN-B。单 ISP 局部切流仅增 1,120 RPS 源站冷未命中（占源站上限 2.49%），切整国也仅增 2,800 RPS（6.22%），2 分钟救活 80 万受灾用户且全球零扰动。
 
 #### 第二轮（5–20 min · 定量取舍）
 
@@ -301,18 +301,18 @@ $$Q_{\text{ISP}} = 1{,}120.0\text{ RPS}\;(\text{占源站上限 }2.49\%), \quad 
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「原始抖动在 21:00:15 已恢复，8 分钟后后端依然 80% 报错死锁、重启无果。前 5 分钟怎么定性『亚稳态』，在老版本 App 来不及发版的前提下怎么一刀把系统拽出泥潭？」
-- **常见卡点**：死盯已消失的原始根因或反复滚动重启后端 Pod，忽视了 OSDI 2022 论文揭示的亚稳态维持机理——触发因素移除后，重试与队列积压正反馈仍会无限期锁死系统 [[18]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)；或只敢小幅限流 20%，根本压不穿 820k 到 112k 的退坑深渊。
+- **常见卡点**：死盯已消失的原始根因或反复滚动重启后端 Pod，忽视了 OSDI 2022 论文揭示的亚稳态维持机理——触发因素移除后，重试与队列积压正反馈仍会无限期锁死系统 [[16]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)；或只敢小幅限流 20%，根本压不穿 820k 到 112k 的退坑深渊。
 - **观测信号与第一动作**：
   1. 锁定三组证据：入口新建用户会话稳定但后端 QPS 飙至 820,230 RPS（坐实 8.20 倍纯重试放大）；按 `X-Retry-Attempt` 拆解确认 87% 以上为重试包，且网关每 500 ms 出现剧烈脉冲锯齿；核实原始下游依赖已全绿。
-  2. 第一刀「双层斩重试 + 边缘深度 429 除颤」：立刻在 API 网关层动态关闭内部重试（$`r_{\text{gw}} = 0`$），瞬间砍去 2.44 倍乘法因子；同步在最外层边缘对非核心读接口与重试流量直接返回静态 `HTTP 429` 附 `Retry-After: 10`，将透传后端的流量一次性深度弃载至少 86.35%（压回 112,000 RPS 安全线以下）。待队列清空 30 秒、失败率回落至 1% 以下后，再分波放开闸门 [[18]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
+  2. 第一刀「双层斩重试 + 边缘深度 429 除颤」：立刻在 API 网关层动态关闭内部重试（$`r_{\text{gw}} = 0`$），瞬间砍去 2.44 倍乘法因子；同步在最外层边缘对非核心读接口与重试流量直接返回静态 `HTTP 429` 附 `Retry-After: 10`，将透传后端的流量一次性深度弃载至少 86.35%（压回 112,000 RPS 安全线以下）。待队列清空 30 秒、失败率回落至 1% 以下后，再分波放开闸门 [[16]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「移动端坚称弱网不能取消重试。请定量算清：（1）两层叠加在 35% 与 80% 失败率下的精确倍率；（2）20 万端固定 500 ms 重传为什么会把网关压垮 25 倍；（3）如何既保弱网体验又把最坏放大锁死在 1.10 倍以内？」
 - **方案对照**：
   - 多跳乘积算术：单层 $`r`$ 次重试的期望尝试倍数为 $`(1-p^{r+1})/(1-p)`$。$`p=35\%`$ 时，端 1.5304x × 网关 1.4725x × 手刷 1.25x = 2.8169x，瞬间将 281,685.8 RPS 砸穿 140k 后端（201.20%）；饱和后 $`p`$ 攀至 80%，仅机器两层就达 $`3.3616 \times 2.4400 = 8.2023\times`$（820,230.4 RPS = 585.88%），永久锁死。
-  - 同步惊群 vs Full Jitter：200,000 台终端同时超时后固定 500 ms 重传，落在 50 ms 时钟脉冲窗内瞬峰高达 4,000,000 RPS（网关上限 25.0 倍）；改用指数退避加 Full Jitter（如 $`\text{Uniform}(0, 2.0\text{ s})`$）[[16]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)，重传被摊平至 100,000 RPS，瞬峰直降 40 倍。
-  - 兼顾体验与安全的黄金约定：取消网关内层重试（全链路仅单层重试），客户端启用 10% 重试令牌桶预算（单机地铁偶发丢包照常成功，全站共因故障时最坏总负载锁死 110,000 RPS = 78.57% < 80% 安全线），并叠加 Google SRE `K=2` 端侧自适应拒载 [[17]](https://sre.google/sre-book/handling-overload/)——通过率 50% 以上零误伤（0%），跌至 30% 时本地拒载 39.96%，跌至 15% 时本地拒载 69.93%。
+  - 同步惊群 vs Full Jitter：200,000 台终端同时超时后固定 500 ms 重传，落在 50 ms 时钟脉冲窗内瞬峰高达 4,000,000 RPS（网关上限 25.0 倍）；改用指数退避加 Full Jitter（如 $`\text{Uniform}(0, 2.0\text{ s})`$）[[17]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)，重传被摊平至 100,000 RPS，瞬峰直降 40 倍。
+  - 兼顾体验与安全的黄金约定：取消网关内层重试（全链路仅单层重试），客户端启用 10% 重试令牌桶预算（单机地铁偶发丢包照常成功，全站共因故障时最坏总负载锁死 110,000 RPS = 78.57% < 80% 安全线），并叠加 Google SRE `K=2` 端侧自适应拒载 [[18]](https://sre.google/sre-book/handling-overload/)——通过率 50% 以上零误伤（0%），跌至 30% 时本地拒载 39.96%，跌至 15% 时本地拒载 69.93%。
 
 #### 第三轮（长期 · 架构根治）
 
@@ -358,8 +358,8 @@ $$D_{\text{exit}} = 1 - \frac{112{,}000}{820{,}230.4} = 86.35\%, \qquad \text{�
 
 ### 致命反模式
 
-- **反模式 1：客户端、网关、RPC 各自开启看似克制的 2–4 次重试**。跨层串联按乘法而非加法放大，15 秒毛刺即可引爆 8.20 倍永久亚稳态 [[18]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
-- **反模式 2：采用固定延迟或无抖动退避**。同步超时终端会在同一毫秒集体拍打网关制造 25 倍脉冲波，必须强制叠加 Full Jitter 打散相位 [[16]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)。
+- **反模式 1：客户端、网关、RPC 各自开启看似克制的 2–4 次重试**。跨层串联按乘法而非加法放大，15 秒毛刺即可引爆 8.20 倍永久亚稳态 [[16]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
+- **反模式 2：采用固定延迟或无抖动退避**。同步超时终端会在同一毫秒集体拍打网关制造 25 倍脉冲波，必须强制叠加 Full Jitter 打散相位 [[17]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)。
 - **反模式 3：亚稳态锁死时只小幅限流 10%–20% 或滚动重启后端**。重启只会进一步削减在线算力，小幅限流跨不过 86.35% 退坑门槛，必须边缘深度快败一次性清空队列。
 
 ### 回归 SRE 正传
@@ -461,26 +461,45 @@ $$\text{Cost}_{\text{warm}} = 14{,}400 \times 0.08 \times 35 = 1{,}152.0 \times 
 
 ## 参考文献
 
-[1] Fastly Blog, *Summary of June 8 outage* (2021), [链接](https://www.fastly.com/blog/summary-of-june-8-outage)
-[2] Cloudflare Blog, *Details of the Cloudflare outage on July 2, 2019* (2019), [链接](https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/)
-[3] AWS CloudFront Documentation, *Use Amazon CloudFront Origin Shield*, [链接](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/origin-shield.html)
-[4] Fastly Documentation, *Request collapsing*, [链接](https://docs.fastly.com/en/guides/request-collapsing)
-[5] IETF RFC 5861, *HTTP Cache-Control Extensions for Stale Content*, [链接](https://datatracker.ietf.org/doc/html/rfc5861)
-[6] IETF RFC 9111, *HTTP Caching*, [链接](https://datatracker.ietf.org/doc/html/rfc9111)
-[7] PortSwigger Web Security Academy, *Web cache poisoning*, [链接](https://portswigger.net/web-security/web-cache-poisoning)
-[8] PortSwigger Web Security Academy, *Web cache deception*, [链接](https://portswigger.net/web-security/web-cache-deception)
-[9] AWS CloudFront Documentation, *Controlling the cache key*, [链接](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/controlling-the-cache-key.html)
-[10] Fastly Documentation, *Working with surrogate keys*, [链接](https://docs.fastly.com/en/guides/working-with-surrogate-keys)
-[11] Cloudflare Documentation, *Purge cache*, [链接](https://developers.cloudflare.com/cache/how-to/purge-cache/)
-[12] IETF RFC 7908, *Problem Definition and Classification of BGP Route Leaks*, [链接](https://datatracker.ietf.org/doc/html/rfc7908)
-[13] IETF RFC 7871, *Client Subnet in DNS Queries*, [链接](https://datatracker.ietf.org/doc/html/rfc7871)
-[14] W3C Recommendation, *Navigation Timing Level 2*, [链接](https://www.w3.org/TR/navigation-timing-2/)
-[15] MDN Web Docs, *Navigator: sendBeacon() method*, [链接](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/sendBeacon)
-[16] AWS Builders' Library, *Timeouts, retries, and backoff with jitter*, [链接](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
-[17] Google SRE Book, *Chapter 21: Handling Overload*, [链接](https://sre.google/sre-book/handling-overload/)
-[18] Lexiang Huang et al., *Metastable Failures in the Wild* (OSDI 2022), [链接](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)
-[19] IETF RFC 9000, *QUIC: A UDP-Based Multiplexed and Secure Transport*, [链接](https://datatracker.ietf.org/doc/html/rfc9000)
-[20] IETF RFC 8216, *HTTP Live Streaming*, [链接](https://datatracker.ietf.org/doc/html/rfc8216)
+[1] Fastly Blog, *Summary of June 8 outage* (2021) [https://www.fastly.com/blog/summary-of-june-8-outage](https://www.fastly.com/blog/summary-of-june-8-outage)
+
+[2] IETF RFC 5861, *HTTP Cache-Control Extensions for Stale Content* [https://datatracker.ietf.org/doc/html/rfc5861](https://datatracker.ietf.org/doc/html/rfc5861)
+
+[3] AWS CloudFront Documentation, *Use Amazon CloudFront Origin Shield* [https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/origin-shield.html](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/origin-shield.html)
+
+[4] Fastly Documentation, *Request collapsing* [https://docs.fastly.com/en/guides/request-collapsing](https://docs.fastly.com/en/guides/request-collapsing)
+
+[5] PortSwigger Web Security Academy, *Web cache poisoning* [https://portswigger.net/web-security/web-cache-poisoning](https://portswigger.net/web-security/web-cache-poisoning)
+
+[6] PortSwigger Web Security Academy, *Web cache deception* [https://portswigger.net/web-security/web-cache-deception](https://portswigger.net/web-security/web-cache-deception)
+
+[7] IETF RFC 9111, *HTTP Caching* [https://datatracker.ietf.org/doc/html/rfc9111](https://datatracker.ietf.org/doc/html/rfc9111)
+
+[8] Fastly Documentation, *Working with surrogate keys* [https://docs.fastly.com/en/guides/working-with-surrogate-keys](https://docs.fastly.com/en/guides/working-with-surrogate-keys)
+
+[9] Cloudflare Documentation, *Purge cache* [https://developers.cloudflare.com/cache/how-to/purge-cache/](https://developers.cloudflare.com/cache/how-to/purge-cache/)
+
+[10] AWS CloudFront Documentation, *Controlling the cache key* [https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/controlling-the-cache-key.html](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/controlling-the-cache-key.html)
+
+[11] Cloudflare Blog, *Details of the Cloudflare outage on July 2, 2019* (2019) [https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/](https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/)
+
+[12] IETF RFC 7908, *Problem Definition and Classification of BGP Route Leaks* [https://datatracker.ietf.org/doc/html/rfc7908](https://datatracker.ietf.org/doc/html/rfc7908)
+
+[13] W3C Recommendation, *Navigation Timing Level 2* [https://www.w3.org/TR/navigation-timing-2/](https://www.w3.org/TR/navigation-timing-2/)
+
+[14] IETF RFC 7871, *Client Subnet in DNS Queries* [https://datatracker.ietf.org/doc/html/rfc7871](https://datatracker.ietf.org/doc/html/rfc7871)
+
+[15] MDN Web Docs, *Navigator: sendBeacon() method* [https://developer.mozilla.org/en-US/docs/Web/API/Navigator/sendBeacon](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/sendBeacon)
+
+[16] Lexiang Huang et al., *Metastable Failures in the Wild* (OSDI 2022) [https://www.usenix.org/conference/osdi22/presentation/huang-lexiang](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)
+
+[17] AWS Builders' Library, *Timeouts, retries, and backoff with jitter* [https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
+
+[18] Google SRE Book, *Chapter 21: Handling Overload* [https://sre.google/sre-book/handling-overload/](https://sre.google/sre-book/handling-overload/)
+
+[19] IETF RFC 9000, *QUIC: A UDP-Based Multiplexed and Secure Transport* [https://datatracker.ietf.org/doc/html/rfc9000](https://datatracker.ietf.org/doc/html/rfc9000)
+
+[20] IETF RFC 8216, *HTTP Live Streaming* [https://datatracker.ietf.org/doc/html/rfc8216](https://datatracker.ietf.org/doc/html/rfc8216)
 
 ---
 

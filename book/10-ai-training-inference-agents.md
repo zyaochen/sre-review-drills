@@ -30,7 +30,7 @@
 
 以下为本次超大规模训练集群评审的推演场景与示意参数（所有数值均可由 `calc/10.py` 复算）：
 
-- **训练拓扑与故障基线**：平台在 16,384 张 80 GiB H100（2,048 台 8 卡机，机内 NVLink、机间 8×400 Gbps RDMA）上预训练 405B 稠密 LLM，采用强同步 3D 并行（TP=8、PP=16、DP=128），单步基线 $`t_{\text{step}} = 4.0\text{ s}`$。参照公开万卡中断密度（Meta Llama 3 在 16,384 卡上 54 天 419 次非预期中断，均值 3.09 h [[1]](https://arxiv.org/abs/2407.21783)），设定作业级 MTBF $`M = 3.0\text{ h} = 180.0\text{ min}`$ [[4]](https://arxiv.org/abs/2410.21680)。
+- **训练拓扑与故障基线**：平台在 16,384 张 80 GiB H100（2,048 台 8 卡机，机内 NVLink、机间 8×400 Gbps RDMA）上预训练 405B 稠密 LLM，采用强同步 3D 并行（TP=8、PP=16、DP=128），单步基线 $`t_{\text{step}} = 4.0\text{ s}`$。参照公开万卡中断密度（Meta Llama 3 在 16,384 卡上 54 天 419 次非预期中断，均值 3.09 h [[1]](https://arxiv.org/abs/2407.21783)），设定作业级 MTBF $`M = 3.0\text{ h} = 180.0\text{ min}`$ [[2]](https://arxiv.org/abs/2410.21680)。
 - **Checkpoint 与重启约束**：完整训练状态（权重、梯度与 AdamW FP32 优化器状态）合计 $`S_{\text{ckpt}} = 6{,}480\text{ GiB}`$。当前同步写共享 PFS，在 2,048 节点并发下有效带宽 $`B_{\text{pfs}} = 36\text{ GiB/s}`$，单次同步阻塞 $`\delta_{\text{sync}} = 180\text{ s} = 3.0\text{ min}`$。因无热备池，每次故障定界、补位、重建 NCCL 并重载快照耗时 $`R_{\text{cold}} = 15.0\text{ min}`$。
 - **SLO 与冲突**：运营要求 ETTR $`\ge 92.0\%`$，但当前 60 分钟同步快照实测仅 72.53%。算法建议缩到 5 分钟减少回滚，存储主张拉长到 90 分钟；同时反复出现单卡降频令单步从 4.0 s 拖慢 40% 至 5.6 s，值班因作业未退出常忍到次日处理。
 
@@ -50,16 +50,16 @@
 
 - **主持人加压**：「调到数学最优点 29.86 分钟后 ETTR 也才 76.22%，距 92% 差近 16 个百分点。现在预算封顶不能十倍扩 PFS，算法又禁止动态缩减 DP 并行度（防破坏收敛与拓扑对齐），CFO 还质疑保留 2% 热备机（41 台、328 卡）是闲置浪费。现场算清：只做软件异步 Checkpoint 不买热备能不能过 92%？如果买热备，怎么用算力产出说服 CFO？」
 - **方案对照**：
-  - 单腿异步（无热备）：用 CheckFreq / PyTorch DCP 两阶段异步快照 [[5]](https://www.usenix.org/conference/fast21/presentation/mohan) [[6]](https://docs.pytorch.org/docs/stable/distributed.checkpoint.html) 将阻塞压至 $`\delta_{\text{async}} = 0.10\text{ min}`$（最优周期 5.90 min，取 6.0 min 防 3 min 后台刷盘重叠）。但 $`R_{\text{cold}} = 15.0\text{ min}`$ 令 ETTR 仅达 89.26%，仍不达标。
-  - 异步 + 2% 热备池：常备 41 台预检热备机（328 卡）把重启压至 $`R_{\text{warm}} = 5.0\text{ min}`$ [[4]](https://arxiv.org/abs/2410.21680)，ETTR 跃至 94.08%（等效 15,414.2 卡，较 72.53% 基线净增 3,531.3 有效卡），328 备卡 ROI 高达 10.77 倍。
+  - 单腿异步（无热备）：用 CheckFreq / PyTorch DCP 两阶段异步快照 [[4]](https://www.usenix.org/conference/fast21/presentation/mohan) [[5]](https://docs.pytorch.org/docs/stable/distributed.checkpoint.html) 将阻塞压至 $`\delta_{\text{async}} = 0.10\text{ min}`$（最优周期 5.90 min，取 6.0 min 防 3 min 后台刷盘重叠）。但 $`R_{\text{cold}} = 15.0\text{ min}`$ 令 ETTR 仅达 89.26%，仍不达标。
+  - 异步 + 2% 热备池：常备 41 台预检热备机（328 卡）把重启压至 $`R_{\text{warm}} = 5.0\text{ min}`$ [[2]](https://arxiv.org/abs/2410.21680)，ETTR 跃至 94.08%（等效 15,414.2 卡，较 72.53% 基线净增 3,531.3 有效卡），328 备卡 ROI 高达 10.77 倍。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「明年集群扩到 65,536 卡后作业 MTBF 会线性跌至 45 分钟，且会出现不报 Xid、不降频但静默翻转浮点位导致 Loss 尖峰的 SDC 坏卡。这套容错体系会撞上哪三堵新墙，怎么提前重构？」
 - **根治架构**：
-  - 三级快照与对等内存恢复：65K 卡每 45 分钟中断一次，8,192 台齐读中心 PFS 会压垮存储。长期落地 L1 相邻节点主机内存对等镜像（仅 RDMA 单播缺失分片）、L2 本地 NVMe RAID0、L3 异步归档中心 PFS [[3]](https://arxiv.org/abs/2402.15627) [[6]](https://docs.pytorch.org/docs/stable/distributed.checkpoint.html)。
+  - 三级快照与对等内存恢复：65K 卡每 45 分钟中断一次，8,192 台齐读中心 PFS 会压垮存储。长期落地 L1 相邻节点主机内存对等镜像（仅 RDMA 单播缺失分片）、L2 本地 NVMe RAID0、L3 异步归档中心 PFS [[3]](https://arxiv.org/abs/2402.15627) [[5]](https://docs.pytorch.org/docs/stable/distributed.checkpoint.html)。
   - 自动踢卡与离线隔离池：把 28.0 分钟盈亏线固化为自动策略；被踢节点强制进 Quarantine 跑黄金张量 SDC 校验、HBM 与 NCCL 压测后方可回流 [[1]](https://arxiv.org/abs/2407.21783)。
-  - 异步写请求合并锁：为 `async_save` 加互斥锁与 DRAM 水位检查，杜绝重叠入队引发 OOM 或通信组死锁 [[6]](https://docs.pytorch.org/docs/stable/distributed.checkpoint.html)。
+  - 异步写请求合并锁：为 `async_save` 加互斥锁与 DRAM 水位检查，杜绝重叠入队引发 OOM 或通信组死锁 [[5]](https://docs.pytorch.org/docs/stable/distributed.checkpoint.html)。
 
 ### 快速量级估算
 
@@ -69,7 +69,7 @@
 
 $$\text{ETTR}(\tau, \delta, R, M) = \frac{\frac{\tau}{\tau + \delta}\cdot M - \frac{\tau}{2}}{M + R}$$
 
-令分子对 $`\tau`$ 导数为零得精确最优点，并对照 Young（1974）与 Daly（2006）高阶公式 [[2]](https://doi.org/10.1016/j.future.2004.11.016)：
+令分子对 $`\tau`$ 导数为零得精确最优点，并对照 Young（1974）与 Daly（2006）高阶公式 [[6]](https://doi.org/10.1016/j.future.2004.11.016)：
 
 $$\tau_{\text{Young}} = \sqrt{2\delta M} = 32.86\text{ min}, \qquad \tau^* = \sqrt{2\delta M} - \delta = 29.86\text{ min}$$
 
@@ -103,8 +103,8 @@ $$T_{\text{be}} = \frac{C_{\text{swap}}}{w} = \frac{8.0}{0.2857} = 28.0\text{ mi
 
 ### 致命反模式
 
-- **反模式 1：把精力耗在死调同步 Checkpoint 周期以期跨过 92% 红线**。在 3 分钟写停顿与 15 分钟冷重启下，同步路线的数学极限锁死在 76.22%，脱离异步落盘与热备机池的任何参数微调均无济于事 [[2]](https://doi.org/10.1016/j.future.2004.11.016)。
-- **反模式 2：启用异步快照却不加单飞互斥锁与主机内存校验机制**。一旦 PFS 短暂抖动令后台刷盘超 6 分钟，重叠触发的 `async_save` 会瞬间耗尽宿主机锁页 DRAM 触发 OOM，或导致多线程通信原语交错死锁 [[6]](https://docs.pytorch.org/docs/stable/distributed.checkpoint.html)。
+- **反模式 1：把精力耗在死调同步 Checkpoint 周期以期跨过 92% 红线**。在 3 分钟写停顿与 15 分钟冷重启下，同步路线的数学极限锁死在 76.22%，脱离异步落盘与热备机池的任何参数微调均无济于事 [[6]](https://doi.org/10.1016/j.future.2004.11.016)。
+- **反模式 2：启用异步快照却不加单飞互斥锁与主机内存校验机制**。一旦 PFS 短暂抖动令后台刷盘超 6 分钟，重叠触发的 `async_save` 会瞬间耗尽宿主机锁页 DRAM 触发 OOM，或导致多线程通信原语交错死锁 [[5]](https://docs.pytorch.org/docs/stable/distributed.checkpoint.html)。
 - **反模式 3：按微服务直觉容忍轻微降频慢卡「等白天窗口再换」**。强同步训练里 1 张慢卡等效关停 4,681 张正常 H100，容忍 8 小时白烧 37,449 卡时，远超 8 分钟热换成本 [[1]](https://arxiv.org/abs/2407.21783) [[3]](https://arxiv.org/abs/2402.15627)。
 
 ### 回归 SRE 正传
@@ -121,8 +121,8 @@ $$T_{\text{be}} = \frac{C_{\text{swap}}}{w} = \frac{8.0}{0.2857} = 28.0\text{ mi
 
 以下为本次 AI 算力网络评审的推演场景与示意参数（所有数值均可由 `calc/10.py` 复算）：
 
-- **无损以太网拓扑**：4,096 卡集群（512 台 8 卡机，每台 8×400 Gbps RoCEv2）采用轨道优化 Clos [[8]](https://engineering.fb.com/2024/08/05/data-center-engineering/roce-network-distributed-ai-training-at-scale/)，64 台 128 口 Leaf（64 下行 + 64 上行）与 64 台 64 口 Spine 1:1 全互联。单口 $`C = 400\text{ Gbps} = 50\text{ GB/s}`$，载荷 4 KiB，最大帧 $`\text{MTU} = 4{,}200\text{ B}`$。AllReduce 与 MoE All-to-All [[10]](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html) 共用 Queue 3。
-- **变更与异常**：网络侧为追求「零丢包」将 PFC XOFF 压低至 $`T_{\text{xoff}} = 1.5\text{ MiB}`$，却保留 ECN [[9]](https://datatracker.ietf.org/doc/html/rfc3168) $`K_{\min} = 2.0\text{ MiB}`$、$`K_{\max} = 6.0\text{ MiB}`$ [[7]](https://conferences.sigcomm.org/sigcomm/2015/pdf/papers/p523.pdf)，并关闭 PFC Watchdog。此后每逢 MoE 16:1 Incast，邻轨无关千卡作业瞬间卡死而大盘丢包为 0；另一次单条 Spine-Leaf 链路出现 $`10^{-4}`$ 丢包（BGP 全绿），令 4,096 卡通信步时暴涨数倍。
+- **无损以太网拓扑**：4,096 卡集群（512 台 8 卡机，每台 8×400 Gbps RoCEv2）采用轨道优化 Clos [[7]](https://engineering.fb.com/2024/08/05/data-center-engineering/roce-network-distributed-ai-training-at-scale/)，64 台 128 口 Leaf（64 下行 + 64 上行）与 64 台 64 口 Spine 1:1 全互联。单口 $`C = 400\text{ Gbps} = 50\text{ GB/s}`$，载荷 4 KiB，最大帧 $`\text{MTU} = 4{,}200\text{ B}`$。AllReduce 与 MoE All-to-All [[8]](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html) 共用 Queue 3。
+- **变更与异常**：网络侧为追求「零丢包」将 PFC XOFF 压低至 $`T_{\text{xoff}} = 1.5\text{ MiB}`$，却保留 ECN [[9]](https://datatracker.ietf.org/doc/html/rfc3168) $`K_{\min} = 2.0\text{ MiB}`$、$`K_{\max} = 6.0\text{ MiB}`$ [[10]](https://conferences.sigcomm.org/sigcomm/2015/pdf/papers/p523.pdf)，并关闭 PFC Watchdog。此后每逢 MoE 16:1 Incast，邻轨无关千卡作业瞬间卡死而大盘丢包为 0；另一次单条 Spine-Leaf 链路出现 $`10^{-4}`$ 丢包（BGP 全绿），令 4,096 卡通信步时暴涨数倍。
 - **时延参数**：300 m 光纤加 FEC 与流水线反应 $`t_{\text{react}} = 6.0\ \mu\text{s}`$；DCQCN 完整链路 RTT $`12.0\ \mu\text{s}`$；RoCEv2 Go-Back-N RTO $`t_{\text{rto}} = 4.0\text{ ms}`$。
 
 ![XOFF 低于 ECN 起点会让 PFC 在 2.1 微秒内越过 DCQCN 并沿三跳锁死无关通信组](assets/10-ai-training-inference-agents/fig-03.svg)
@@ -132,7 +132,7 @@ $$T_{\text{be}} = \frac{C_{\text{swap}}}{w} = \frac{8.0}{0.2857} = 28.0\text{ mi
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「MoE 一跑 All-to-All，隔壁完全不共享 GPU 与 Leaf 口的千卡作业就 NCCL 超时卡死。交换机大盘丢包率为 0，全网带宽利用率跌到 8%。你前 5 分钟先查哪三组硬件计数器，当场下哪两条止血指令？」
-- **常见卡点**：熟悉 TCP 排障的工程师见到「零丢包 + 吞吐归零」容易误判为应用死锁或驱动异常，忽视无损以太网里零丢包叠加静默恰恰是 PFC PAUSE 风暴与受害流阻塞（Victim Flow）的典型指纹 [[7]](https://conferences.sigcomm.org/sigcomm/2015/pdf/papers/p523.pdf)。
+- **常见卡点**：熟悉 TCP 排障的工程师见到「零丢包 + 吞吐归零」容易误判为应用死锁或驱动异常，忽视无损以太网里零丢包叠加静默恰恰是 PFC PAUSE 风暴与受害流阻塞（Victim Flow）的典型指纹 [[10]](https://conferences.sigcomm.org/sigcomm/2015/pdf/papers/p523.pdf)。
 - **观测信号与第一动作**：
   1. 锁定三组计数器：交换机与 NIC 的 `rx_prio3_pause`/`tx_prio3_pause` 及占空比（回溯反压根端口）；交换机 `ecn_marked_packets` 与网卡 CNP 计数（坐实 ECN=0、PFC 暴增）；光模块 DOM 光功率、Pre-FEC BER 与 CRC 错包。
   2. 第一动作双轨止血：立刻重开 PFC Watchdog（`detection_time = 200 ms`，`restoration_time = 400 ms`，动作 `drop`）打破死锁；同步下调 ECN 区间（$`K_{\min} = 256\text{ KiB}`$、$`K_{\max} = 1{,}024\text{ KiB}`$、$`T_{\text{xon}} = 1{,}024\text{ KiB}`$、$`T_{\text{xoff}} = 2{,}048\text{ KiB}`$），把控速权交还 DCQCN。
@@ -142,13 +142,13 @@ $$T_{\text{be}} = \frac{C_{\text{swap}}}{w} = \frac{8.0}{0.2857} = 28.0\text{ mi
 - **主持人加压**：「网络架构师追问三个数字：第一，XOFF 只比 K_min 低 0.5 MiB，为何能让 DCQCN 彻底失效并在不到 0.1 ms 内波及邻轨？第二，把 XOFF 调到 2.0 MiB 时每端口至少要留多少无损 Headroom？第三，单条链路万分之一（$`10^{-4}`$）丢包在 Web 集群里毫无感知，为何在 RoCEv2 上必须秒级摘链？」
 - **方案对照**：
   - 微秒尺度失配与三跳扩散：16:1 Incast 净入队 $`750\text{ GB/s}`$，2.10 μs 即填满 1.5 MiB（远快于 12.0 μs DCQCN RTT）。$`T_{\text{xoff}} < K_{\min}`$ 令交换机未打 ECN 标即发最长 83.88 μs PAUSE 帧，发送端无 CNP 降速，解停复炸；上游 31.46 μs/跳，三跳 94.37 μs 冻死邻轨。调正 $`K_{\min} = 256\text{ KiB}`$ 后 0.35 μs 标 ECN，按 6.0 μs 反应时间（最小在途 304.2 KB）取 2 倍余量定 640.0 KiB Headroom。
-  - Go-Back-N 5.88 倍劣化：16 MiB 分块（4,096 包，健康 0.336 ms）在 $`10^{-4}`$ 丢包下损块率 33.61%，期望 0.4096 次 4.0 ms RTO 把耗时拖至 1.974 ms（慢 5.88 倍）。同步通信等待最慢 ECMP 路径，一根脏光纤拖垮 4,096 卡 [[8]](https://engineering.fb.com/2024/08/05/data-center-engineering/roce-network-distributed-ai-training-at-scale/)，须按 Pre-FEC BER > $`10^{-6}`$ 自动摘链。
+  - Go-Back-N 5.88 倍劣化：16 MiB 分块（4,096 包，健康 0.336 ms）在 $`10^{-4}`$ 丢包下损块率 33.61%，期望 0.4096 次 4.0 ms RTO 把耗时拖至 1.974 ms（慢 5.88 倍）。同步通信等待最慢 ECMP 路径，一根脏光纤拖垮 4,096 卡 [[7]](https://engineering.fb.com/2024/08/05/data-center-engineering/roce-network-distributed-ai-training-at-scale/)，须按 Pre-FEC BER > $`10^{-6}`$ 自动摘链。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「即便参数全调准，5 元组 ECMP 静态哈希加全局 PFC 在万卡 MoE 场景下仍会遇到大象流极化与跨轨反压隐患。未来两年网络架构该怎么演进？」
 - **根治架构**：
-  - 逐包喷洒（Packet Spraying）与乱序容忍（Selective Repeat / UEC）：用交换机自适应路由 / 逐包喷洒把少量 400G 大象流摊平到 64 条 Spine 上行，并在网卡侧启用乱序接收与选择性重传，从传输层根治 Go-Back-N 劣化并削弱对全局 PFC 的强依赖 [[8]](https://engineering.fb.com/2024/08/05/data-center-engineering/roce-network-distributed-ai-training-at-scale/)。
+  - 逐包喷洒（Packet Spraying）与乱序容忍（Selective Repeat / UEC）：用交换机自适应路由 / 逐包喷洒把少量 400G 大象流摊平到 64 条 Spine 上行，并在网卡侧启用乱序接收与选择性重传，从传输层根治 Go-Back-N 劣化并削弱对全局 PFC 的强依赖 [[7]](https://engineering.fb.com/2024/08/05/data-center-engineering/roce-network-distributed-ai-training-at-scale/)。
   - 轨道亲和与多业务队列物理分池：确保 DP AllReduce 尽量在同 Rail 单跳 Leaf 内完整链路，并将集合通信、Checkpoint 存储写入与推理 KV 传输拆进不同 DSCP/TC 队列，禁止存储突发倒灌计算网。
   - 光层预测性自动引流：建立秒级 OSFP DOM 与 Pre-FEC/Post-FEC BER 遥测，劣化初期即由控制面自动下发 BGP Graceful Shutdown 移出 ECMP 转发组并派单清洁更换。
 
@@ -192,9 +192,9 @@ $$t_{\text{degraded}} = 0.336 + 0.4096 \times 4.0 = 1.974\text{ ms}\;(5.88\times
 
 ### 致命反模式
 
-- **反模式 1：以「零丢包」为单一目标关闭 PFC Watchdog 并压低 XOFF**。永不丢包意味着允许一个异常网卡用 PAUSE 帧把全网无限期冻死；Watchdog 是把全网死锁降级为单流重传的保险丝，生产禁止关闭 [[7]](https://conferences.sigcomm.org/sigcomm/2015/pdf/papers/p523.pdf)。
+- **反模式 1：以「零丢包」为单一目标关闭 PFC Watchdog 并压低 XOFF**。永不丢包意味着允许一个异常网卡用 PAUSE 帧把全网无限期冻死；Watchdog 是把全网死锁降级为单流重传的保险丝，生产禁止关闭 [[10]](https://conferences.sigcomm.org/sigcomm/2015/pdf/papers/p523.pdf)。
 - **反模式 2：将集合通信与 Checkpoint 存储写入放进同一 PFC 队列**。数千节点快照突发在存储侧引发的背压会沿无损队列倒灌计算交换机，制造难以归因的周期性训练毛刺。
-- **反模式 3：只按 Link Up/Down 与分钟级均值丢包监控 400G 光链路**。$`10^{-4}`$ 丢包在常规均值图上几乎为零，却在 Go-Back-N 下将分块拖慢 5.88 倍 [[8]](https://engineering.fb.com/2024/08/05/data-center-engineering/roce-network-distributed-ai-training-at-scale/)，必须把 Pre-FEC BER 抬升直接接入自动摘链。
+- **反模式 3：只按 Link Up/Down 与分钟级均值丢包监控 400G 光链路**。$`10^{-4}`$ 丢包在常规均值图上几乎为零，却在 Go-Back-N 下将分块拖慢 5.88 倍 [[7]](https://engineering.fb.com/2024/08/05/data-center-engineering/roce-network-distributed-ai-training-at-scale/)，必须把 Pre-FEC BER 抬升直接接入自动摘链。
 
 ### 回归 SRE 正传
 
@@ -221,17 +221,17 @@ $$t_{\text{degraded}} = 0.336 + 0.4096 \times 4.0 = 1.974\text{ ms}\;(5.88\times
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「长文档占比刚涨到 25%，集群零 OOM、GPU 利用率 98%，但流式打字频繁卡住 2–3 秒，TPOT P99 飙到 2,300 ms，有效生成吞吐腰斩。你前 5 分钟看引擎哪三个指标定界，立刻下什么止血配置？」
-- **常见卡点**：初级工程师见 GPU 98% 利用率便喊扩容，或误判为网关流式缓冲卡顿，未区分「算力密集型长 Prefill 阻塞访存密集型 Decode」与「KV 显存溢出后不断踢出活跃序列再重算 Prefill 的空转」 [[11]](https://arxiv.org/abs/2309.06180) [[13]](https://arxiv.org/abs/2403.02310)。
+- **常见卡点**：初级工程师见 GPU 98% 利用率便喊扩容，或误判为网关流式缓冲卡顿，未区分「算力密集型长 Prefill 阻塞访存密集型 Decode」与「KV 显存溢出后不断踢出活跃序列再重算 Prefill 的空转」 [[11]](https://arxiv.org/abs/2309.06180) [[12]](https://arxiv.org/abs/2403.02310)。
 - **观测信号与第一动作**：
   1. 锁定三组指标：`kv_cache_usage_perc` 与每秒抢占次数 `num_preemptions_total`（区分 Recompute 与 Swap，10 GiB 单条序列经 PCIe 换出同样阻塞数百毫秒）；按是否含长 Prefill 拆分的单步迭代延迟（确认 2,293.8 ms 毛刺来源）；排队长度与输入长度分桶。
-  2. 第一动作三管齐下：立即在引擎启用 Chunked Prefill（如 `max_num_batched_tokens = 1,024`–`2,048` [[13]](https://arxiv.org/abs/2403.02310)），把 32K Prompt 切块穿插在 Decode 之间，立刻消除 2 秒卡顿；开启 85% KV 水位准入保护切断抢占重算循环；并将 32K 长文路由隔离到独立实例子池保住 90% 短对话体验。
+  2. 第一动作三管齐下：立即在引擎启用 Chunked Prefill（如 `max_num_batched_tokens = 1,024`–`2,048` [[12]](https://arxiv.org/abs/2403.02310)），把 32K Prompt 切块穿插在 Decode 之间，立刻消除 2 秒卡顿；开启 85% KV 水位准入保护切断抢占重算循环；并将 32K 长文路由隔离到独立实例子池保住 90% 短对话体验。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「现场用硬数字回答三个评审问题：第一，PagedAttention 相比连续预留省出几倍并发？第二，现有 25 Gbps 网卡能否撑住 32 实例做 PD 分离，传一条 32K KV 要多久？第三，即便将来上了 400G RDMA，若平均输入翻倍至 8K、输出减半至 256，静态 16P:16D 会怎样？」
 - **方案对照**：
   - PagedAttention 收益：320.0 KiB/tok、160 GiB 池容 524,288 Token。连续预留每槽 10.0 GiB 仅 16 并发（84.38% 碎片）；16-Token 页块碎片 0.16%，有效并发升 6.38x 至 102 路 [[11]](https://arxiv.org/abs/2309.06180)。
-  - 否决 25G 网卡 PD 分离：40 RPS × 4,096 tok/s 需 50.0 GiB/s（429.50 Gbps）跨池 KV 带宽，16 台 P 节点均摊 26.84 Gbps 直接击穿 25G 网卡；单条 32K KV（10 GiB）走 25G 需 3,436.0 ms（2.3x 击穿 TTFT），400G RDMA 仅 214.7 ms [[12]](https://arxiv.org/abs/2401.09670)。
+  - 否决 25G 网卡 PD 分离：40 RPS × 4,096 tok/s 需 50.0 GiB/s（429.50 Gbps）跨池 KV 带宽，16 台 P 节点均摊 26.84 Gbps 直接击穿 25G 网卡；单条 32K KV（10 GiB）走 25G 需 3,436.0 ms（2.3x 击穿 TTFT），400G RDMA 仅 214.7 ms [[13]](https://arxiv.org/abs/2401.09670)。
   - 静态配比漂移：输入翻倍至 8K、输出减半至 256 时需求偏移至 31P : 7D，静态 16P 负载 191.1% 雪崩。短期无 RDMA 走 Chunked Prefill + 长短隔离；上 400G RDMA 后改动态角色弹性 PD 池 [[14]](https://arxiv.org/abs/2407.00079)。
 
 #### 第三轮（长期 · 架构根治）
@@ -283,7 +283,7 @@ $$t_{\text{xfer,25G}} = 3{,}436.0\text{ ms}, \qquad t_{\text{xfer,400G}} = 214.7
 
 ### 致命反模式
 
-- **反模式 1：无视网卡速率盲目跟风落地 PD 分离**。25 Gbps 网卡传输 10 GiB KV 耗时 3.44 秒，直接击穿 TTFT SLO [[12]](https://arxiv.org/abs/2401.09670)。
+- **反模式 1：无视网卡速率盲目跟风落地 PD 分离**。25 Gbps 网卡传输 10 GiB KV 耗时 3.44 秒，直接击穿 TTFT SLO [[13]](https://arxiv.org/abs/2401.09670)。
 - **反模式 2：混布池只按 QPS 限流且忽视 KV 抢占计数**。显存过载后引擎把 98% 算力耗在反复 Recompute 抢占，GPU 利用率假绿而有效生成率归零。
 - **反模式 3：静态写死 P:D 配比且无混合溢出池**。业务输入输出比翻倍即把 P 池逼至 191.1% 排队，同时半数 D 池闲置 [[14]](https://arxiv.org/abs/2407.00079)。
 
@@ -302,7 +302,7 @@ $$t_{\text{xfer,25G}} = 3{,}436.0\text{ ms}, \qquad t_{\text{xfer,400G}} = 214.7
 以下为本次大模型弹性扩容与发布质量校验机制评审的推演场景与示意参数（所有数值均可由 `calc/10.py` 复算）：
 
 - **冷启动瓶颈**：70B BF16 权重加镜像 $`W = 140.0\text{ GiB}`$（存量 20 台），突发需扩 $`M = 40`$ 台（共 $`5{,}600\text{ GiB}`$）。当前直连中心对象存储拉取，共享出口 $`B_{\text{reg}} = 40\text{ Gbps}`$，落盘后初始化 $`t_{\text{init}} = 45.0\text{ s}`$。
-- **量化与静默退化**：拟切 FP8（70 GiB）并升内核，TTFT 降至 520 ms、5xx 仅 0.02%，跑 100 条烟测即申全量。对照 2025 年 Anthropic 三起绕过 5xx 的静默事故 [[17]](https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues)，本场景 FP8 截断令代码/JSON 通过率从 $`p_0 = 90.0\%`$ 暗跌至 $`p_1 = 88.0\%`$（-2.0 pp）。
+- **量化与静默退化**：拟切 FP8（70 GiB）并升内核，TTFT 降至 520 ms、5xx 仅 0.02%，跑 100 条烟测即申全量。对照 2025 年 Anthropic 三起绕过 5xx 的静默事故 [[15]](https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues)，本场景 FP8 截断令代码/JSON 通过率从 $`p_0 = 90.0\%`$ 暗跌至 $`p_1 = 88.0\%`$（-2.0 pp）。
 - **约束**：高峰 80 RPS，金丝雀 5%（4 RPS）× 25% 自动单测 = 1.0 eval/s。要求 40 机冷启动 < 60 s，并以 $`\alpha = 0.05`$、80% 功效拦截 $`\ge 2.0`$ pp 退化。
 
 ![百 GB 权重扩容靠 P2P 破 20 分钟墙，静默退化校验靠大样本序贯检验与 KL 探针](assets/10-ai-training-inference-agents/fig-05.svg)
@@ -315,22 +315,22 @@ $$t_{\text{xfer,25G}} = 3{,}436.0\text{ ms}, \qquad t_{\text{xfer,400G}} = 214.7
 - **常见卡点**：传统运维容易调大拉取重试雪上加霜；面对 5xx 仅 0.02% 的质量投诉则陷入等客户复现或手试几条提示词的低效拉扯。
 - **观测信号与第一动作**：
   1. 锁定信号：对象存储出口带宽/503、Init 下载速率与 HPA 扩容波次；按模型版本、内核哈希与节点分桶的 JSON 解析失败率、提前 EOS 比例与黄金题偏移。
-  2. 第一动作：冻结 HPA 并撤销第二波 40 个 Pending Pod，集中 40 Gbps 喂给首批节点；对 FP8 与 BF16 并行跑 50 道确定性黄金探针比对 Top-K Logprob KL 散度，秒级坐实漂移并切回 0% [[17]](https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues)。
+  2. 第一动作：冻结 HPA 并撤销第二波 40 个 Pending Pod，集中 40 Gbps 喂给首批节点；对 FP8 与 BF16 并行跑 50 道确定性黄金探针比对 Top-K Logprob KL 散度，秒级坐实漂移并切回 0% [[15]](https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues)。
 
 #### 第二轮（5–20 min · 定量取舍）
 
 - **主持人加压**：「团队反驳三点：第一，直接把对象存储出口买到 400 Gbps 不就解决冷启动了吗？第二，100 条冒烟测试半年没报错，凭什么要跑 64 分钟、7,678 条样本？第三，每 10 分钟偷看一次固定 p 值提前放行行不行？」
 - **方案对照**：
-  - 中心扩带宽 vs P2P 直载：5,600 GiB 走 40 Gbps 需 1,202.6 s 拉取 + 45 s 初始化 = 20.79 分钟；十倍扩至 400 Gbps 仍需 165.3 s 且日常闲置。改用 CNCF Dragonfly 类 P2P [[16]](https://d7y.io/)（20 热节点经 100G 东西向网卡做种，单端 8.0 GiB/s，17.5 s 拉齐）叠加 ServerlessLLM 内存直载（15.0 s [[15]](https://arxiv.org/abs/2401.14351)），冷启动压至 32.5 s（38.39x；FP8 70 GiB 仅 23.75 s）。
+  - 中心扩带宽 vs P2P 直载：5,600 GiB 走 40 Gbps 需 1,202.6 s 拉取 + 45 s 初始化 = 20.79 分钟；十倍扩至 400 Gbps 仍需 165.3 s 且日常闲置。改用 CNCF Dragonfly 类 P2P [[16]](https://d7y.io/)（20 热节点经 100G 东西向网卡做种，单端 8.0 GiB/s，17.5 s 拉齐）叠加 ServerlessLLM 内存直载（15.0 s [[17]](https://arxiv.org/abs/2401.14351)），冷启动压至 32.5 s（38.39x；FP8 70 GiB 仅 23.75 s）。
   - 统计功效与偷看陷阱：检出 90%→88%（-2.0 pp，$`\alpha=0.05`$，80% 功效）需 3,839 样本/组（共 7,678 条，63.98 min）。百条烟测标准误 0.0442，功效仅 6.58%（漏报 93.42%）。12 次朴素偷看将 Sidak 假阳性上界推至 45.96%，必须改用随时有效序贯检验 mSPRT [[18]](https://arxiv.org/abs/1512.04922)。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「除了量化，线上还存在单卡静默硬件错、上下文误路由与编译器缺陷。长期如何搭建绕不过去的发布与运行态质量免疫体系？」
 - **根治架构**：
-  - 本地 NVMe 权重热缓存 + 缓存感知调度 + SHA-256 不可变校验：优先把扩容 Pod 落到已缓存权重的宿主机 [[15]](https://arxiv.org/abs/2401.14351)，加载前强制校验分片哈希防半截权重上线。
+  - 本地 NVMe 权重热缓存 + 缓存感知调度 + SHA-256 不可变校验：优先把扩容 Pod 落到已缓存权重的宿主机 [[17]](https://arxiv.org/abs/2401.14351)，加载前强制校验分片哈希防半截权重上线。
   - 双层正交校验机制（50 题快探针 + 小时级 mSPRT）：分钟级确定性 Logprob KL 探针纳入 CI 准入并每 5 分钟逐卡逐路由巡检；小时级影子流量用 mSPRT 盯紧单测通过率、JSON 合法率与工具调用合规率 [[18]](https://arxiv.org/abs/1512.04922)。
-  - 四维正交变更隔离：禁止将「权重量化」「推理引擎」「CUDA/编译器」「网关路由」打包同发，每条 Trace 透传四元组版本指纹以支持 2 分钟归因与一键回退 [[17]](https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues)。
+  - 四维正交变更隔离：禁止将「权重量化」「推理引擎」「CUDA/编译器」「网关路由」打包同发，每条 Trace 透传四元组版本指纹以支持 2 分钟归因与一键回退 [[15]](https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues)。
 
 ### 快速量级估算
 
@@ -360,8 +360,8 @@ $$n = 100 \implies \text{SE} = \sqrt{\frac{0.1956}{100}} = 0.0442, \qquad \text{
 
 ### 致命反模式
 
-- **反模式 1：拿微服务 15 秒 HPA 周期驱动百 GB 模型冷启动**。20.79 分钟回源窗口内 HPA 持续追加新波次，用几十倍并发彻底打死对象存储与集群带宽 [[15]](https://arxiv.org/abs/2401.14351)。
-- **反模式 2：以 5xx 极低加「百条烟测」放行量化与内核升级**。5xx 对数值截断与路由失真全盲，百条烟测 93.42% 漏报率制造虚假绿灯 [[17]](https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues)。
+- **反模式 1：拿微服务 15 秒 HPA 周期驱动百 GB 模型冷启动**。20.79 分钟回源窗口内 HPA 持续追加新波次，用几十倍并发彻底打死对象存储与集群带宽 [[17]](https://arxiv.org/abs/2401.14351)。
+- **反模式 2：以 5xx 极低加「百条烟测」放行量化与内核升级**。5xx 对数值截断与路由失真全盲，百条烟测 93.42% 漏报率制造虚假绿灯 [[15]](https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues)。
 - **反模式 3：高频偷看固定样本 p 值且无序贯校正**。多重检验推高假阳性引发狼来了，最终迫使团队绕过校验机制 [[18]](https://arxiv.org/abs/1512.04922)。
 
 ### 回归 SRE 正传
@@ -378,8 +378,8 @@ $$n = 100 \implies \text{SE} = \sqrt{\frac{0.1956}{100}} = 0.0442, \qquad \text{
 
 以下为本次生产 Ops Agent 准入评审的推演场景与示意参数（所有数值均可由 `calc/10.py` 复算）：
 
-- **集群与既有控制环**：核心服务 $`N = 200`$ Pod（20 节点），高峰基线利用率 $`\rho_0 = 65.0\%`$，安全线 $`\rho_{\text{safe}} = 80.0\%`$，单 Pod 重启恢复窗 $`T_{\text{rec}} = 90\text{ s}`$；集群已跑 HPA（15 s 采样）、Cluster Autoscaler 与 Rollout 控制器 [[23]](https://kubernetes.io/docs/concepts/architecture/controller/)。
-- **Ops Agent 方案与故障**：新 Agent 获授命名空间 `kubectl` 写/删权限，仅靠 Prompt 约束「谨慎操作」，每 $`T_{\text{poll}} = 30\text{ s}`$ 见延迟 > 300 ms 即重启 15%（30 个）Pod。上游 DB 发生 45 s 锁毛刺（P99 50 → 450 ms）时，Agent 与 HPA 共振并冲击 API Server（与 2024 年 12 月 OpenAI K8s 控制面自锁同源 [[19]](https://status.openai.com/incidents/ctrsv3lwd797)）；未脱敏日志还引入间接提示词注入风险 [[21]](https://owasp.org/www-project-top-10-for-large-language-model-applications/)。
+- **集群与既有控制环**：核心服务 $`N = 200`$ Pod（20 节点），高峰基线利用率 $`\rho_0 = 65.0\%`$，安全线 $`\rho_{\text{safe}} = 80.0\%`$，单 Pod 重启恢复窗 $`T_{\text{rec}} = 90\text{ s}`$；集群已跑 HPA（15 s 采样）、Cluster Autoscaler 与 Rollout 控制器 [[19]](https://kubernetes.io/docs/concepts/architecture/controller/)。
+- **Ops Agent 方案与故障**：新 Agent 获授命名空间 `kubectl` 写/删权限，仅靠 Prompt 约束「谨慎操作」，每 $`T_{\text{poll}} = 30\text{ s}`$ 见延迟 > 300 ms 即重启 15%（30 个）Pod。上游 DB 发生 45 s 锁毛刺（P99 50 → 450 ms）时，Agent 与 HPA 共振并冲击 API Server（与 2024 年 12 月 OpenAI K8s 控制面自锁同源 [[20]](https://status.openai.com/incidents/ctrsv3lwd797)）；未脱敏日志还引入间接提示词注入风险 [[21]](https://owasp.org/www-project-top-10-for-large-language-model-applications/)。
 
 ![生产 Ops Agent 必须靠控制面硬状态机与全局配额锁死爆炸半径](assets/10-ai-training-inference-agents/fig-06.svg)
 
@@ -390,7 +390,7 @@ $$n = 100 \implies \text{SE} = \sqrt{\frac{0.1956}{100}} = 0.0442, \qquad \text{
 - **主持人追问**：「上游数据库 45 秒毛刺在 14:01 就恢复了，业务却在 14:02 全站 503 且 `kubectl` 开始 429 超时。前 5 分钟靠哪三组信号抓出是自愈 Agent 打死了生产，第一刀怎么切？」
 - **常见卡点**：值班人员习惯先查代码发布或再查数据库，忽略 K8s 审计日志里的自动化删除流；发现 Agent 失控后又试图发消息或改 Prompt 劝停，未从凭证层物理断电。
 - **观测信号与第一动作**：
-  1. 锁定信号：K8s Audit Log 按 ServiceAccount 聚合的 `delete pod`/`evict` 速率（立刻抓出 Agent 写风暴）；同时 `Terminating`/`ContainerCreating` 的不可用 Pod 总数叠加 HPA 扩容事件；API Server APF 队列与 etcd 写入延迟 [[19]](https://status.openai.com/incidents/ctrsv3lwd797)。
+  1. 锁定信号：K8s Audit Log 按 ServiceAccount 聚合的 `delete pod`/`evict` 速率（立刻抓出 Agent 写风暴）；同时 `Terminating`/`ContainerCreating` 的不可用 Pod 总数叠加 HPA 扩容事件；API Server APF 队列与 etcd 写入延迟 [[20]](https://status.openai.com/incidents/ctrsv3lwd797)。
   2. 第一动作硬断电：直接触发带外 Break-Glass Kill Switch 吊销 Agent 写 Token（锁入 L0 只读态），同步暂停自动发布与限速 HPA，等在途 90 个 Pod 走完 90 秒恢复窗回归 200 Pod 安全水位 [[22]](https://sre.google/sre-book/automation-at-google/)。
 
 #### 第二轮（5–20 min · 定量取舍）
@@ -398,15 +398,15 @@ $$n = 100 \implies \text{SE} = \sqrt{\frac{0.1956}{100}} = 0.0442, \qquad \text{
 - **主持人加压**：「团队申诉两点：第一，每次只重启 15%（30 Pod），剩 85% 够扛 65% 流量，怎么会崩？第二，换旗舰模型把单步准确率提到 99.5%（只错 0.5%），每天放开 20 次全自动写操作行不行？用硬数字击穿并给出精确配额。」
 - **方案对照**：
   - Little 定律击穿 15% 幻觉：每 30 s 重启 30 Pod 撞上 90 s 恢复窗，3 批同时在途致 90/200 Pod（45.0%）下线，幸存 110 Pod 承接 1.82x 流量，利用率冲至 118.18% 崩盘。
-  - 二项分布击穿 99.5% 幻想：日 20 次（月 600 次）写操作下，5% 误判令单日中招 64.15%、单月 100.00%（30 起）；即便 99.5% 准确率（0.5% 误判），月度误伤概率仍达 95.06%（3 起/月）[[20]](https://www.nist.gov/itl/ai-risk-management-framework)。
+  - 二项分布击穿 99.5% 幻想：日 20 次（月 600 次）写操作下，5% 误判令单日中招 64.15%、单月 100.00%（30 起）；即便 99.5% 准确率（0.5% 误判），月度误伤概率仍达 95.06%（3 起/月）[[23]](https://www.nist.gov/itl/ai-risk-management-framework)。
   - 精确硬配额：65% 守 80% 线允许总不可用上限 $`18.75\%`$（37 Pod）；扣留 10%（20 Pod）给自然故障/发布及缓冲后，Agent 硬顶为 5.0%（10 Pod 在途，速率数学上限 6.67/min，令牌桶锁 5 Pod/min + 180 s 冷却），最坏叠加（30 Pod 下线）幸存负载 76.47% $`\le 80\%`$。
 
 #### 第三轮（长期 · 架构根治）
 
 - **主持人追问**：「如何既保留 AI 提效，又杜绝多控制器共振并拦截日志/工单中的间接提示词注入？」
 - **根治架构**：
-  - L0–L3 权限下沉 IAM/RBAC 与 Admission 层：对齐 NIST AI RMF 与 OWASP Excessive Agency [[20]](https://www.nist.gov/itl/ai-risk-management-framework) [[21]](https://owasp.org/www-project-top-10-for-large-language-model-applications/)——L0 只读走独立低优 APF [[19]](https://status.openai.com/incidents/ctrsv3lwd797)；L1 单体可逆动作过全局令牌桶、PDB 与 120 s 自动回滚；L2 配置变更仅出 Dry-Run Diff 须人工签字；L3 破坏性、鉴权与控制面操作永久 Deny。
-  - 共享互斥租约（Controller Lease）：Agent 与 HPA、Cluster Autoscaler、Rollout 接入同一互斥锁与统一不可用预算池，业务控制器活跃期 Agent 自动退回 L0 [[23]](https://kubernetes.io/docs/concepts/architecture/controller/)。
+  - L0–L3 权限下沉 IAM/RBAC 与 Admission 层：对齐 NIST AI RMF 与 OWASP Excessive Agency [[23]](https://www.nist.gov/itl/ai-risk-management-framework) [[21]](https://owasp.org/www-project-top-10-for-large-language-model-applications/)——L0 只读走独立低优 APF [[20]](https://status.openai.com/incidents/ctrsv3lwd797)；L1 单体可逆动作过全局令牌桶、PDB 与 120 s 自动回滚；L2 配置变更仅出 Dry-Run Diff 须人工签字；L3 破坏性、鉴权与控制面操作永久 Deny。
+  - 共享互斥租约（Controller Lease）：Agent 与 HPA、Cluster Autoscaler、Rollout 接入同一互斥锁与统一不可用预算池，业务控制器活跃期 Agent 自动退回 L0 [[19]](https://kubernetes.io/docs/concepts/architecture/controller/)。
   - 强类型执行器与自动开路熔断：禁用 Shell 拼接防注入，出现 SLI 恶化、连续 2 次无效、触碰 PDB 或越权即撤销写 Token 开路，仅人类复核可复位 [[22]](https://sre.google/sre-book/automation-at-google/)。
 
 ### 快速量级估算
@@ -442,7 +442,7 @@ $$R_{\text{agent,max}} = \frac{10}{90} \times 60 = 6.67\text{ Pods/min}\;\righta
 ### 致命反模式
 
 - **反模式 1：靠 LLM System Prompt 充当生产安全围栏**。提示词易受注意力衰减与间接提示词注入绕过；未落在 IAM/RBAC/Admission 与令牌桶上的限制一律等同零防护 [[21]](https://owasp.org/www-project-top-10-for-large-language-model-applications/)。
-- **反模式 2：无互斥协议直接向已有 HPA/Rollout 集群叠套自愈 Agent**。探测周期短于恢复时延（30 s < 90 s）必然引发多环相位滞后共振 [[22]](https://sre.google/sre-book/automation-at-google/) [[23]](https://kubernetes.io/docs/concepts/architecture/controller/)。
+- **反模式 2：无互斥协议直接向已有 HPA/Rollout 集群叠套自愈 Agent**。探测周期短于恢复时延（30 s < 90 s）必然引发多环相位滞后共振 [[22]](https://sre.google/sre-book/automation-at-google/) [[19]](https://kubernetes.io/docs/concepts/architecture/controller/)。
 - **反模式 3：按单次批比例限流而不控全局在途不可用数**。单次 15% 看似保守，三波叠加即打掉 45% 集群，必须绑定全局在途状态锁、PDB 与 SLI 恶化自动开路熔断。
 
 ### 回归 SRE 正传
@@ -455,29 +455,51 @@ $$R_{\text{agent,max}} = \frac{10}{90} \times 60 = 6.67\text{ Pods/min}\;\righta
 
 ## 参考文献
 
-[1] Meta Llama Team, *The Llama 3 Herd of Models* (arXiv:2407.21783, 2024), [链接](https://arxiv.org/abs/2407.21783)
-[2] J. T. Daly, *A higher order estimate of the optimum checkpoint interval for restart dumps* (Future Generation Computer Systems, 22(3):303–312, 2006), [链接](https://doi.org/10.1016/j.future.2004.11.016)
-[3] Ziheng Jiang et al., *MegaScale: Scaling Large Language Model Training to More Than 10,000 GPUs* (USENIX NSDI 2024, arXiv:2402.15627), [链接](https://arxiv.org/abs/2402.15627)
-[4] Apostolos Kokolis et al., *Revisiting Reliability in Large-Scale Machine Learning Research Clusters* (arXiv:2410.21680, 2024; HPCA 2025), [链接](https://arxiv.org/abs/2410.21680)
-[5] Jayashree Mohan et al., *CheckFreq: Frequent, Fine-Grained DNN Checkpointing* (USENIX FAST 2021), [链接](https://www.usenix.org/conference/fast21/presentation/mohan)
-[6] PyTorch Documentation, *Distributed Checkpoint (`torch.distributed.checkpoint`)*, [链接](https://docs.pytorch.org/docs/stable/distributed.checkpoint.html)
-[7] Yibo Zhu et al., *Congestion Control for Large-Scale RDMA Deployments (DCQCN)* (ACM SIGCOMM 2015), [链接](https://conferences.sigcomm.org/sigcomm/2015/pdf/papers/p523.pdf)
-[8] Adithya Gangidi et al. (Meta), *RDMA over Ethernet for Distributed AI Training at Meta Scale* (ACM SIGCOMM 2024, DOI: 10.1145/3651890.3672233; Meta Engineering companion post), [链接](https://engineering.fb.com/2024/08/05/data-center-engineering/roce-network-distributed-ai-training-at-scale/)
-[9] IETF RFC 3168, *The Addition of Explicit Congestion Notification (ECN) to IP*, [链接](https://datatracker.ietf.org/doc/html/rfc3168)
-[10] NVIDIA Documentation, *NCCL User Guide*, [链接](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html)
-[11] Woosuk Kwon et al., *Efficient Memory Management for Large Language Model Serving with PagedAttention (vLLM)* (ACM SOSP 2023, arXiv:2309.06180), [链接](https://arxiv.org/abs/2309.06180)
-[12] Yinmin Zhong et al., *DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving* (USENIX OSDI 2024, arXiv:2401.09670), [链接](https://arxiv.org/abs/2401.09670)
-[13] Amey Agrawal et al., *Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve* (USENIX OSDI 2024, arXiv:2403.02310), [链接](https://arxiv.org/abs/2403.02310)
-[14] Ruoyu Qin et al., *Mooncake: A KVCache-centric Disaggregated Architecture for LLM Serving* (USENIX FAST 2025, arXiv:2407.00079), [链接](https://arxiv.org/abs/2407.00079)
-[15] Yao Fu et al., *ServerlessLLM: Low-Latency Serverless Inference for Large Language Models* (USENIX OSDI 2024, arXiv:2401.14351), [链接](https://arxiv.org/abs/2401.14351)
-[16] CNCF Dragonfly, *P2P-based Image and File Distribution System*, [链接](https://d7y.io/)
-[17] Anthropic Engineering, *A postmortem of three recent issues* (2025), [链接](https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues)
-[18] Ramesh Johari et al., *Always Valid Inference: Bringing Sequential Analysis to A/B Testing (mSPRT)* (arXiv:1512.04922), [链接](https://arxiv.org/abs/1512.04922)
-[19] OpenAI Status, *Postmortem of December 11, 2024 Outage*, [链接](https://status.openai.com/incidents/ctrsv3lwd797)
-[20] NIST, *Artificial Intelligence Risk Management Framework (AI RMF 1.0)* (2023), [链接](https://www.nist.gov/itl/ai-risk-management-framework)
-[21] OWASP, *Top 10 for Large Language Model Applications*, [链接](https://owasp.org/www-project-top-10-for-large-language-model-applications/)
-[22] Google SRE Book, *Chapter 7: The Evolution of Automation at Google*, [链接](https://sre.google/sre-book/automation-at-google/)
-[23] Kubernetes Documentation, *Controllers*, [链接](https://kubernetes.io/docs/concepts/architecture/controller/)
+[1] Meta Llama Team, *The Llama 3 Herd of Models* (arXiv:2407.21783, 2024) [https://arxiv.org/abs/2407.21783](https://arxiv.org/abs/2407.21783)
+
+[2] Apostolos Kokolis et al., *Revisiting Reliability in Large-Scale Machine Learning Research Clusters* (arXiv:2410.21680, 2024; HPCA 2025) [https://arxiv.org/abs/2410.21680](https://arxiv.org/abs/2410.21680)
+
+[3] Ziheng Jiang et al., *MegaScale: Scaling Large Language Model Training to More Than 10,000 GPUs* (USENIX NSDI 2024, arXiv:2402.15627) [https://arxiv.org/abs/2402.15627](https://arxiv.org/abs/2402.15627)
+
+[4] Jayashree Mohan et al., *CheckFreq: Frequent, Fine-Grained DNN Checkpointing* (USENIX FAST 2021) [https://www.usenix.org/conference/fast21/presentation/mohan](https://www.usenix.org/conference/fast21/presentation/mohan)
+
+[5] PyTorch Documentation, *Distributed Checkpoint (`torch.distributed.checkpoint`)* [https://docs.pytorch.org/docs/stable/distributed.checkpoint.html](https://docs.pytorch.org/docs/stable/distributed.checkpoint.html)
+
+[6] J. T. Daly, *A higher order estimate of the optimum checkpoint interval for restart dumps* (Future Generation Computer Systems, 22(3):303–312, 2006) [https://doi.org/10.1016/j.future.2004.11.016](https://doi.org/10.1016/j.future.2004.11.016)
+
+[7] Adithya Gangidi et al. (Meta), *RDMA over Ethernet for Distributed AI Training at Meta Scale* (ACM SIGCOMM 2024, DOI: 10.1145/3651890.3672233; Meta Engineering companion post) [https://engineering.fb.com/2024/08/05/data-center-engineering/roce-network-distributed-ai-training-at-scale/](https://engineering.fb.com/2024/08/05/data-center-engineering/roce-network-distributed-ai-training-at-scale/)
+
+[8] NVIDIA Documentation, *NCCL User Guide* [https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html)
+
+[9] IETF RFC 3168, *The Addition of Explicit Congestion Notification (ECN) to IP* [https://datatracker.ietf.org/doc/html/rfc3168](https://datatracker.ietf.org/doc/html/rfc3168)
+
+[10] Yibo Zhu et al., *Congestion Control for Large-Scale RDMA Deployments (DCQCN)* (ACM SIGCOMM 2015) [https://conferences.sigcomm.org/sigcomm/2015/pdf/papers/p523.pdf](https://conferences.sigcomm.org/sigcomm/2015/pdf/papers/p523.pdf)
+
+[11] Woosuk Kwon et al., *Efficient Memory Management for Large Language Model Serving with PagedAttention (vLLM)* (ACM SOSP 2023, arXiv:2309.06180) [https://arxiv.org/abs/2309.06180](https://arxiv.org/abs/2309.06180)
+
+[12] Amey Agrawal et al., *Taming Throughput-Latency Tradeoff in LLM Inference with Sarathi-Serve* (USENIX OSDI 2024, arXiv:2403.02310) [https://arxiv.org/abs/2403.02310](https://arxiv.org/abs/2403.02310)
+
+[13] Yinmin Zhong et al., *DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving* (USENIX OSDI 2024, arXiv:2401.09670) [https://arxiv.org/abs/2401.09670](https://arxiv.org/abs/2401.09670)
+
+[14] Ruoyu Qin et al., *Mooncake: A KVCache-centric Disaggregated Architecture for LLM Serving* (USENIX FAST 2025, arXiv:2407.00079) [https://arxiv.org/abs/2407.00079](https://arxiv.org/abs/2407.00079)
+
+[15] Anthropic Engineering, *A postmortem of three recent issues* (2025) [https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues](https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues)
+
+[16] CNCF Dragonfly, *P2P-based Image and File Distribution System* [https://d7y.io/](https://d7y.io/)
+
+[17] Yao Fu et al., *ServerlessLLM: Low-Latency Serverless Inference for Large Language Models* (USENIX OSDI 2024, arXiv:2401.14351) [https://arxiv.org/abs/2401.14351](https://arxiv.org/abs/2401.14351)
+
+[18] Ramesh Johari et al., *Always Valid Inference: Bringing Sequential Analysis to A/B Testing (mSPRT)* (arXiv:1512.04922) [https://arxiv.org/abs/1512.04922](https://arxiv.org/abs/1512.04922)
+
+[19] Kubernetes Documentation, *Controllers* [https://kubernetes.io/docs/concepts/architecture/controller/](https://kubernetes.io/docs/concepts/architecture/controller/)
+
+[20] OpenAI Status, *Postmortem of December 11, 2024 Outage* [https://status.openai.com/incidents/ctrsv3lwd797](https://status.openai.com/incidents/ctrsv3lwd797)
+
+[21] OWASP, *Top 10 for Large Language Model Applications* [https://owasp.org/www-project-top-10-for-large-language-model-applications/](https://owasp.org/www-project-top-10-for-large-language-model-applications/)
+
+[22] Google SRE Book, *Chapter 7: The Evolution of Automation at Google* [https://sre.google/sre-book/automation-at-google/](https://sre.google/sre-book/automation-at-google/)
+
+[23] NIST, *Artificial Intelligence Risk Management Framework (AI RMF 1.0)* (2023) [https://www.nist.gov/itl/ai-risk-management-framework](https://www.nist.gov/itl/ai-risk-management-framework)
 
 ---
 

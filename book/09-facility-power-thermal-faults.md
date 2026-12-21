@@ -30,9 +30,9 @@
 
 以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/09.py` 复算）：
 
-- **机厅供电基线**：核心机厅部署 $`40`$ 个混部机柜，名义 2N 双路配电（A/B 路独立变压器、UPS 与列头柜）[[1]](https://research.google/pubs/power-provisioning-for-a-warehouse-sized-computer/) [[5]](https://uptimeinstitute.com/tiers)。每柜 A/B 智能 PDU 断路器额定 $`20.0\text{ kW}`$；按 NEC 80% 连续负载规约，单路安全上限 $`16.0\text{ kW}`$（全厅 $`640.0\text{ kW}`$），对应 2N 静态稳定单路红线仅 $`8.0\text{ kW}`$（40.0%）。
+- **机厅供电基线**：核心机厅部署 $`40`$ 个混部机柜，名义 2N 双路配电（A/B 路独立变压器、UPS 与列头柜）[[1]](https://research.google/pubs/power-provisioning-for-a-warehouse-sized-computer/) [[2]](https://uptimeinstitute.com/tiers)。每柜 A/B 智能 PDU 断路器额定 $`20.0\text{ kW}`$；按 NEC 80% 连续负载规约，单路安全上限 $`16.0\text{ kW}`$（全厅 $`640.0\text{ kW}`$），对应 2N 静态稳定单路红线仅 $`8.0\text{ kW}`$（40.0%）。
 - **混部负载与绿灯盲区**：每柜 16 台 1+1 双电源服务器，稳态总交流功耗 $`22.00\text{ kW}`$（每路 $`11.00\text{ kW}`$、55.0%，全厅 $`880.0\text{ kW}`$），因告警设在 75% 日常全绿：Tier-0 有状态/网关 6 台 × 1.35 kW = $`8.10\text{ kW}`$；Tier-1 无状态计算 6 台 × 1.25 kW = $`7.50\text{ kW}`$；Tier-2 离线批处理 4 台 × 1.60 kW = $`6.40\text{ kW}`$。
-- **效率跌落与热脱扣**：双 PSU 半载效率 $`94\%`$，单路满载接管跌至 $`91\%`$ [[7]](https://research.google/pubs/the-datacenter-as-a-computer-an-introduction-to-the-design-of-warehouse-scale-machines-second-edition/)。本演练按高温已预热工况下的保守示意反时限脱扣曲线 $`t_{\text{trip}} = 120.0 / \left((I/I_n)^2 - 1\right)`$ 建模（注：常温冷态下常规 IEC 60898 / UL 489 塑壳断路器在 $`1.13 I_n`$ 约定 1 小时内不脱扣，此处取保守热态下界用于倒计时演练）。
+- **效率跌落与热脱扣**：双 PSU 半载效率 $`94\%`$，单路满载接管跌至 $`91\%`$ [[3]](https://research.google/pubs/the-datacenter-as-a-computer-an-introduction-to-the-design-of-warehouse-scale-machines-second-edition/)。本演练按高温已预热工况下的保守示意反时限脱扣曲线 $`t_{\text{trip}} = 120.0 / \left((I/I_n)^2 - 1\right)`$ 建模（注：常温冷态下常规 IEC 60898 / UL 489 塑壳断路器在 $`1.13 I_n`$ 约定 1 小时内不脱扣，此处取保守热态下界用于倒计时演练）。
 - **故障冲突**：10:02 设施巡检误触 A 路联锁致 40 柜 A 路全失，复电需 15 min。容量侧认为单路平时仅 55% 足以硬扛；SRE 警告数分钟内全厅 B 路将级联跳闸。
 
 ![2N 单路失电后必须先砍批处理再做 RAPL 封顶才能守住 80% 连续线](assets/09-facility-power-thermal-faults/fig-02.svg)
@@ -41,7 +41,7 @@
 
 #### 第一轮（0–5 min · 止血与定界）
 
-- **主持人追问**：「10:02:10，40 柜 B 路功率同时冲至 22.73 kW（113.63%），A 路复电需 15 min。你手握 Kubernetes 排空、Linux RAPL 封顶与带外 Redfish 接口 [[3]](https://docs.kernel.org/power/powercap/powercap.html) [[4]](https://github.com/DMTF/Redfish-Publications)。前 5 分钟看哪三组信号，第一刀怎么切，严禁做什么？」
+- **主持人追问**：「10:02:10，40 柜 B 路功率同时冲至 22.73 kW（113.63%），A 路复电需 15 min。你手握 Kubernetes 排空、Linux RAPL 封顶与带外 Redfish 接口 [[4]](https://docs.kernel.org/power/powercap/powercap.html) [[5]](https://github.com/DMTF/Redfish-Publications)。前 5 分钟看哪三组信号，第一刀怎么切，严禁做什么？」
 - **常见卡点**：跑 `kubectl drain` 逐台排空 160 台批处理耗时 5–10 min 且排空 IO 进一步抬高电流，未排完已跳闸；催促设施盲目强合中压开关诱发母线弧闪；或按 PDU 插口盲切误断 Tier-0 存储导致共识瓦解。
 - **观测信号与第一动作**：
   1. 锁三组信号：带外 PDU/列头柜抓取 40 柜 B 路逐相电流与过载排序（盯紧逼近 1.35x 峰值或三相不平衡的高危柜）；核验带外管理网与 Redfish 鉴权通道；确认同城他厅流量承接余量与 Tier-0 副本健康度。
@@ -56,9 +56,9 @@
 
 #### 第三轮（长期 · 架构根治）
 
-- **主持人追问**：「若业务仍需借超额订阅节省机房 CapEx，不愿把每柜死卡在单路 40%，参考 Meta Dynamo 经验 [[2]](https://research.facebook.com/publications/dynamo-facebooks-data-center-wide-power-management-system/)，如何设计可签字的受控超额订阅架构？」
+- **主持人追问**：「若业务仍需借超额订阅节省机房 CapEx，不愿把每柜死卡在单路 40%，参考 Meta Dynamo 经验 [[6]](https://research.facebook.com/publications/dynamo-facebooks-data-center-wide-power-management-system/)，如何设计可签字的受控超额订阅架构？」
 - **根治架构**：
-  - 两层功率配额与配电域调度：硬规定每柜 Tier-0 加不可降级 Tier-1 满足双路各 $`\le 40\%`$ 的静态稳定底线 [[16]](https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)；超卖额度仅配给带自动降载约定的 Tier-2 与可封顶 Tier-1，调度器将机柜配电域建模为一等反亲和维度。
+  - 两层功率配额与配电域调度：硬规定每柜 Tier-0 加不可降级 Tier-1 满足双路各 $`\le 40\%`$ 的静态稳定底线 [[7]](https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)；超卖额度仅配给带自动降载约定的 Tier-2 与可封顶 Tier-1，调度器将机柜配电域建模为一等反亲和维度。
   - 带外完整链路分级封顶环（对标 Dynamo）：在列头柜、母线与 PDU 采集秒级电流直连本地带外控制器，单路超 80% 持续 5 s 启 RAPL 渐进封顶、超 90% 持续 10 s 经 Redfish 下电 Tier-2、超 100% 持续 30 s 强切非核心；大盘 2N 单路红线回调至 40%。
   - 季度单路实载演练与三相治理：实测断电至降载收敛时延 $`< 10\text{ s}`$，压控三相不平衡度不超过 10%。
 
@@ -119,7 +119,7 @@ $$P_{B,\text{OptA}} = 15.60 \times 1.0330 = 16.11\text{ kW}\;(80.57\%), \qquad P
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「当前 $`t = 3.0\text{ min}`$，设施组申请再等 5 min 到 $`t = 8.0\text{ min}`$ 手动并机，业务担心切流造成 20 min 中断。满载空等 5 min 会发生什么？你的第一道指令是什么？」
-- **常见卡点**：轻信铭牌 15 min 或面板 SOC 百分比盲目放行 5 min。2023 年 Cloudflare PDX-04 断电事故中，柴发与倒换连环失手耗尽 UPS 引发控制面硬掉电正是前车之鉴 [[6]](https://blog.cloudflare.com/post-mortem-on-cloudflare-control-plane-and-analytics-outage/)（见 [PM-16](https://zyaochen.github.io/outage-anatomy/16-cloudflare-2023-pdx04-power/)）。拖到 $`t = 8.0\text{ min}`$ 仅余 1.94 min 硬截止，48 GiB 脏页刷盘中途断电将酿成长周期数据修复与级联雪崩 [[8]](https://sre.google/sre-book/addressing-cascading-failures/)。
+- **常见卡点**：轻信铭牌 15 min 或面板 SOC 百分比盲目放行 5 min。2023 年 Cloudflare PDX-04 断电事故中，柴发与倒换连环失手耗尽 UPS 引发控制面硬掉电正是前车之鉴 [[8]](https://blog.cloudflare.com/post-mortem-on-cloudflare-control-plane-and-analytics-outage/)（见 [PM-16](https://zyaochen.github.io/outage-anatomy/16-cloudflare-2023-pdx04-power/)）。拖到 $`t = 8.0\text{ min}`$ 仅余 1.94 min 硬截止，48 GiB 脏页刷盘中途断电将酿成长周期数据修复与级联雪崩 [[9]](https://sre.google/sre-book/addressing-cascading-failures/)。
 - **观测信号与第一动作**：
   1. 核三组硬读数：UPS 直流母线实时电压、电流与最新核容 SOH（不信虚高 SOC）；1 号柴发（700 kW）能否独立合闸带载；全厅非核心负载占比与带外 Redfish 下电通道就绪度。
   2. 立刻否决满载空等 5 min——满载安全线仅 8.95 min，减 5.50 min 停机预算，不归点（PONR）在 $`t = 3.45\text{ min}`$，此刻只剩 $`27.0\text{ s}`$。若无自动减载预案，27 s 内直接启切流与有序停机；若有秒级带外减载，15 s 内强砍 45% 非核心负荷至 632.5 kW 重置倒计时并归零本区流量权重备用保护。
@@ -184,9 +184,9 @@ $$T_{\text{total,hard}} = 2.0 + 0.7989 \times 21.27 = 19.00\text{ min}\;(+\,9.05
 
 以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/09.py` 复算）：
 
-- **双区混合热力学基线** [[12]](https://engineering.fb.com/2024/03/12/data-center-engineering/building-metas-genai-infrastructure/)：
+- **双区混合热力学基线** [[10]](https://engineering.fb.com/2024/03/12/data-center-engineering/building-metas-genai-infrastructure/)：
   - **Zone A（传统风冷区）**：100 柜 × 12 kW = $`1{,}200\text{ kW}`$。空气 $`3{,}000\text{ m}^3`$（$`\rho=1.18`$、$`c_p=1.005`$），冷冻水加蓄冷 $`25.0\text{ m}^3`$（$`\rho=997`$、$`c_p=4.184`$）。稳态进风 $`22.0\text{ }^\circ\text{C}`$，ASHRAE A1/A2 线 $`27 / 32\text{ }^\circ\text{C}`$，急停线 $`38.0\text{ }^\circ\text{C}`$，水泵与 CRAH 已接 UPS。
-  - **Zone B（冷板液冷 AI Pod）**：16 柜 × 80 kW = $`1{,}280\text{ kW}`$（每卡 700 W TDP 跑同步训练），液冷带走 75% 即 $`960.0\text{ kW}`$ [[9]](https://www.opencompute.org/projects/cooling-environments)。执行 OCP W32 标准：稳态供液 $`32.0\text{ }^\circ\text{C}`$，$`45.0\text{ }^\circ\text{C}`$ 降频，$`52.0\text{ }^\circ\text{C}`$ 硬件急停 [[10]](https://docs.nvidia.com/datacenter/dcgm/latest/user-guide/index.html) [[11]](https://www.kernel.org/doc/html/latest/driver-api/thermal/sysfs-api.html)。因未配蓄冷罐，CDU 二次侧总存液仅 $`0.60\text{ m}^3`$（600 L PG25，$`\rho=1{,}020`$、$`c_p=3.90`$）；若 CDU 泵停转，按保守下界示意计入 32 L 停滞液与 128 kg 紫铜冷板热容（$`c_p=0.385`$，实际 700 W 单卡冷板铜重通常在 0.3–1 kg，对应更宽但仍为秒级的失控窗口）。
+  - **Zone B（冷板液冷 AI Pod）**：16 柜 × 80 kW = $`1{,}280\text{ kW}`$（每卡 700 W TDP 跑同步训练），液冷带走 75% 即 $`960.0\text{ kW}`$ [[11]](https://www.opencompute.org/projects/cooling-environments)。执行 OCP W32 标准：稳态供液 $`32.0\text{ }^\circ\text{C}`$，$`45.0\text{ }^\circ\text{C}`$ 降频，$`52.0\text{ }^\circ\text{C}`$ 硬件急停 [[12]](https://docs.nvidia.com/datacenter/dcgm/latest/user-guide/index.html) [[13]](https://www.kernel.org/doc/html/latest/driver-api/thermal/sysfs-api.html)。因未配蓄冷罐，CDU 二次侧总存液仅 $`0.60\text{ m}^3`$（600 L PG25，$`\rho=1{,}020`$、$`c_p=3.90`$）；若 CDU 泵停转，按保守下界示意计入 32 L 停滞液与 128 kg 紫铜冷板热容（$`c_p=0.385`$，实际 700 W 单卡冷板铜重通常在 0.3–1 kg，对应更宽但仍为秒级的失控窗口）。
 - **故障冲突**：电压骤降致主冷机群跳闸，重启恢复冷量需 $`4.0\text{ min}`$（240 s）。园区架构师套用风冷经验要求保持训练满载别打断步速。
 
 ![80 kW 液冷机柜热逃逸以秒计数，必须分级功率封顶与暂停训练备用保护](assets/09-facility-power-thermal-faults/fig-04.svg)
@@ -196,7 +196,7 @@ $$T_{\text{total,hard}} = 2.0 + 0.7989 \times 21.27 = 19.00\text{ min}\;(+\,9.05
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「跳闸第 10 s，Zone A 稳在 22.1 °C，Zone B 供液已冲到 36.0 °C（斜率超 0.4 °C/s），距复冷还有 230 s。若训练满载续跑，第几秒降频、第几秒急停？为何人工响应必败？」
-- **常见卡点**：把「水比热容大」误解为「液冷比风冷更抗断冷」。风冷区靠 25 m³ 蓄冷拥有 107,843.9 kJ/K 总热容，而无蓄冷罐的液冷二次侧仅 600 L（2,386.8 kJ/K，低 45 倍）却吞下 960 kW 密度。Zone B 以 $`24.13\text{ }^\circ\text{C/min}`$ 飙升，$`32.3\text{ s}`$ 撞降频（同步 AllReduce 拖慢全集群，见 Meta Llama 3 统计 [[13]](https://arxiv.org/abs/2407.21783)），$`49.7\text{ s}`$ 硬件急停，远快于分钟级人工进场。
+- **常见卡点**：把「水比热容大」误解为「液冷比风冷更抗断冷」。风冷区靠 25 m³ 蓄冷拥有 107,843.9 kJ/K 总热容，而无蓄冷罐的液冷二次侧仅 600 L（2,386.8 kJ/K，低 45 倍）却吞下 960 kW 密度。Zone B 以 $`24.13\text{ }^\circ\text{C/min}`$ 飙升，$`32.3\text{ s}`$ 撞降频（同步 AllReduce 拖慢全集群，见 Meta Llama 3 统计 [[14]](https://arxiv.org/abs/2407.21783)），$`49.7\text{ s}`$ 硬件急停，远快于分钟级人工进场。
 - **观测信号与第一动作**：
   1. 锁三组秒级信号：冷机跳闸干接点与一次侧供温；CDU 供液温度、$`dT/dt`$ 及二次侧循环泵流量压差（防 3.7 s 停泵悬崖）；DCGM 上报的 GPU 功耗、结温与节流原因。
   2. BMS/CDU 经硬件干接点直连本地带外控制器自动两级降功：温升超 0.2 °C/s 或供液越 36 °C，5 s 内经 DCGM/Redfish 下发 50% 封顶（350 W/卡）；15 s 内冷源未复立即暂停训练切 12% 空载（115.2 kW），把续航延至 5.07 min 稳过 4.0 min 冷机重启，待供液回 34 °C 以下自动无损续训。
@@ -210,7 +210,7 @@ $$T_{\text{total,hard}} = 2.0 + 0.7989 \times 21.27 = 19.00\text{ min}\;(+\,9.05
 
 #### 第三轮（长期 · 架构根治）
 
-- **主持人追问**：「2023 年巴黎机房火灾源于水冷漏水波及电池室短路起火 [[14]](https://status.cloud.google.com/incidents/dS9ps52MUnxQfyDGPfkY)（见 [PM-17](https://zyaochen.github.io/outage-anatomy/17-gcp-paris-2023-water-fire/)）。迈向 80–120 kW 全液冷集群，如何构建设施与训练协同防线？」
+- **主持人追问**：「2023 年巴黎机房火灾源于水冷漏水波及电池室短路起火 [[15]](https://status.cloud.google.com/incidents/dS9ps52MUnxQfyDGPfkY)（见 [PM-17](https://zyaochen.github.io/outage-anatomy/17-gcp-paris-2023-water-fire/)）。迈向 80–120 kW 全液冷集群，如何构建设施与训练协同防线？」
 - **根治架构**：
   - 动力全 UPS 化与蓄冷前置审批：CRAH、冷冻水泵、CDU 泵与电动阀全入 2N UPS；50 kW 以上液冷 Pod 强配 1.5 倍冷机重启时长的蓄冷罐并审楼板承重。
   - 硬件级毫秒热保护回路与慢节点摘除：CDU 三模温压传感器经带外链路直连 DCGM/PowerCap 实现「5 s 封顶 → 15 s 异步内存 Checkpoint 暂停计算 → 复冷续跑」；训练框架自动热摘除局部过温降频的 Straggler。
@@ -264,7 +264,7 @@ $$V_{\text{buf,total}} = \frac{960.0 \times 360}{1{,}020 \times 3.90 \times 15} 
 以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/09.py` 复算）：
 
 - **申报的「七个九」蓝图**：支付平台全年 SLO $`99.995\%`$（预算 $`26.28\text{ min/yr}`$）。核心库双活部署在两家托管商的 Tier-III 机房 `DC-East` / `DC-West`（单区 99.982%，$`q_{\text{dc}}=1.8\times 10^{-4}`$，年停 $`94.61\text{ min}`$），间连运营商 A（19 km）与 B（26 km）两条裸纤（单路 99.900%，$`q_{\text{link}}=1.0\times 10^{-3}`$，年停 $`525.60\text{ min}`$），无第三仲裁区。提案按独立平方律宣称双毁仅 $`1.02\text{ s/yr}`$、双纤全断 $`0.526\text{ min/yr}`$。
-- **尽调挖出的两处隐藏共因**：两机房 110 kV 馈线在城北汇于同一座 `S-North 220 kV` 上级变电站，引入供电共因 $`\beta_{\text{pwr}} = 0.12`$ [[15]](https://aws.amazon.com/about-aws/global-infrastructure/regions_az/) [[17]](https://www.usenix.org/conference/osdi10/availability-globally-distributed-storage-systems)；运营商 B 虽标称 26 km（光传播 RTT $`0.255\text{ ms}`$ 异于 A 的 $`0.186\text{ ms}`$，折射率 $`1.468`$、光速 $`204{,}218.3\text{ km/s}`$），但跨江中段经二次转租与 A 共享同一座大桥的 1.8 km 过江暗管，引入光缆共因 $`\beta_{\text{fiber}} = 0.35`$。
+- **尽调挖出的两处隐藏共因**：两机房 110 kV 馈线在城北汇于同一座 `S-North 220 kV` 上级变电站，引入供电共因 $`\beta_{\text{pwr}} = 0.12`$ [[16]](https://aws.amazon.com/about-aws/global-infrastructure/regions_az/) [[17]](https://www.usenix.org/conference/osdi10/availability-globally-distributed-storage-systems)；运营商 B 虽标称 26 km（光传播 RTT $`0.255\text{ ms}`$ 异于 A 的 $`0.186\text{ ms}`$，折射率 $`1.468`$、光速 $`204{,}218.3\text{ km/s}`$），但跨江中段经二次转租与 A 共享同一座大桥的 1.8 km 过江暗管，引入光缆共因 $`\beta_{\text{fiber}} = 0.35`$。
 
 ![同城双机房共享变电站与过江管廊会让名义七个九坍缩为 99.963%](assets/09-facility-power-thermal-faults/fig-05.svg)
 
@@ -341,7 +341,7 @@ $$\text{RTT}_A(19\text{ km}) = 0.186\text{ ms}, \qquad \text{RTT}_B(26\text{ km}
 以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/09.py` 复算）：
 
 - **存储集群基线**：三副本块/对象集群（类 Ceph）含 120 节点、跨 10 个机柜（每柜 12 节点），共 $`16{,}384`$ 个 PG，机柜级三副本隔离。每节点 12 块 7.68 TB 企业级 SSD，全群 $`1{,}440`$ 盘、65% 满载（单盘 $`4.992\text{ TB}`$，三副本原始 $`7{,}188.48\text{ TB}`$、唯一数据 $`2{,}396.16\text{ TB}`$）。
-- **同步固件悬崖与重建墙**：三年前为压单价同批单一厂商采购并在 72 h 内集中上架。厂商今晨发紧急通告（类比 HPE SAS SSD 32,768 h 缺陷通告 [[18]](https://support.hpe.com/hpesc/public/docDisplay?docId=emr_na-a00092491en_us)）：固件 16 位有符号通电小时计数器满 $`32{,}768\text{ h}`$ 即永久变砖不可读。SMART 盘点最老盘已达 $`32{,}520\text{ h}`$，距首个变砖仅余 $`248\text{ h}`$（10.33 天），全群在随后 72 h 内集中过线。为护业务尾延迟，单盘安全重建上限 $`250\text{ MB/s}`$（$`0.90\text{ TB/h}`$，单盘 $`5.55\text{ h}`$），全群安全重建上限 $`40.0\text{ TB/h}`$（$`8.01\text{ 盘/h}`$）[[20]](https://docs.ceph.com/en/latest/rados/configuration/osd-config-ref/)。
+- **同步固件悬崖与重建墙**：三年前为压单价同批单一厂商采购并在 72 h 内集中上架。厂商今晨发紧急通告（类比 HPE SAS SSD 32,768 h 缺陷通告 [[18]](https://support.hpe.com/hpesc/public/docDisplay?docId=emr_na-a00092491en_us)）：固件 16 位有符号通电小时计数器满 $`32{,}768\text{ h}`$ 即永久变砖不可读。SMART 盘点最老盘已达 $`32{,}520\text{ h}`$，距首个变砖仅余 $`248\text{ h}`$（10.33 天），全群在随后 72 h 内集中过线。为护业务尾延迟，单盘安全重建上限 $`250\text{ MB/s}`$（$`0.90\text{ TB/h}`$，单盘 $`5.55\text{ h}`$），全群安全重建上限 $`40.0\text{ TB/h}`$（$`8.01\text{ 盘/h}`$）[[19]](https://docs.ceph.com/en/latest/rados/configuration/osd-config-ref/)。
 - **评审分歧**：补丁固件已出但刷写需复位盘控且有 0.5% 变砖风险；10 天内最多调货 80 块备件盘。研发主张「信跨机柜三副本边坏边重建」或只刷一半观望。
 
 ![单批次 SSD 逼近 32,768 小时悬崖必须抢先按故障域滚动刷固件而非等自愈](assets/09-facility-power-thermal-faults/fig-06.svg)
@@ -365,7 +365,7 @@ $$\text{RTT}_A(19\text{ km}) = 0.186\text{ ms}, \qquad \text{RTT}_B(26\text{ km}
 
 #### 第三轮（长期 · 架构根治）
 
-- **主持人追问**：「Google FAST 2016 已实证 SSD 批次与老化相关性 [[19]](https://www.usenix.org/conference/fast16/technical-sessions/presentation/schroeder)，HPE 32,768 h 悬崖亦反复重演。如何顶住采购『单批便宜 5%』压力长期根治？」
+- **主持人追问**：「Google FAST 2016 已实证 SSD 批次与老化相关性 [[20]](https://www.usenix.org/conference/fast16/technical-sessions/presentation/schroeder)，HPE 32,768 h 悬崖亦反复重演。如何顶住采购『单批便宜 5%』压力长期根治？」
 - **根治架构**：
   - 三厂商分域混排与 CRUSH 硬绑定：三个故障域分别采购不同主控与 NAND 厂商（或跨季度批次与上架年），CRUSH 强绑同一 PG 三副本落至三异构域，用 3%–5% 价差永久消除同步时钟炸弹。
   - 固件 N/N-1 错峰与通电边界预警：禁全群一次拉齐最新固件；每日 SMART 巡检订阅厂商公告，对逼近 $`2^{15}=32{,}768`$、$`40{,}000`$ 小时整型边界批次提前 60 天预警。
@@ -410,26 +410,45 @@ $$T_{\text{upgrade}} = 24.0 + 10 \times 2.0 + 12.0 = 56.0\text{ h}\;(\text{余 }
 
 ## 参考文献
 
-[1] Fan, Weber, and Barroso. Power Provisioning for a Warehouse-Sized Computer, ISCA 2007 (https://research.google/pubs/power-provisioning-for-a-warehouse-sized-computer/)
-[2] Wu et al. Dynamo: Facebook's Data Center-Wide Power Management System, ISCA 2016 (https://research.facebook.com/publications/dynamo-facebooks-data-center-wide-power-management-system/)
-[3] Linux Kernel Documentation. Power Capping Framework (https://docs.kernel.org/power/powercap/powercap.html)
-[4] DMTF. Redfish Open Standard Publications (https://github.com/DMTF/Redfish-Publications)
-[5] Uptime Institute. Tier Classification System (https://uptimeinstitute.com/tiers)
-[6] Cloudflare Blog. Post-mortem on Cloudflare Control Plane and Analytics Outage (https://blog.cloudflare.com/post-mortem-on-cloudflare-control-plane-and-analytics-outage/)
-[7] Barroso, Clidaras, and Hölzle. The Datacenter as a Computer (2nd Edition) (https://research.google/pubs/the-datacenter-as-a-computer-an-introduction-to-the-design-of-warehouse-scale-machines-second-edition/)
-[8] Google SRE Book. Chapter 22: Addressing Cascading Failures (https://sre.google/sre-book/addressing-cascading-failures/)
-[9] Open Compute Project (OCP). Cooling Environments Project (https://www.opencompute.org/projects/cooling-environments)
-[10] NVIDIA Documentation. Data Center GPU Manager (DCGM) User Guide (https://docs.nvidia.com/datacenter/dcgm/latest/user-guide/index.html)
-[11] Linux Kernel Documentation. Generic Thermal Sysfs Driver Interface (https://www.kernel.org/doc/html/latest/driver-api/thermal/sysfs-api.html)
-[12] Meta Engineering. Building Meta's GenAI Infrastructure (https://engineering.fb.com/2024/03/12/data-center-engineering/building-metas-genai-infrastructure/)
-[13] Meta AI. The Llama 3 Herd of Models, arXiv:2407.21783 (https://arxiv.org/abs/2407.21783)
-[14] Google Cloud Service Health. Incident Report: europe-west9 (Paris) Water Leak and Fire (2023) (https://status.cloud.google.com/incidents/dS9ps52MUnxQfyDGPfkY)
-[15] AWS Global Infrastructure. Regions and Availability Zones (https://aws.amazon.com/about-aws/global-infrastructure/regions_az/)
-[16] AWS Builders' Library. Static Stability Using Availability Zones (https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)
-[17] Ford et al. Availability in Globally Distributed Storage Systems, OSDI 2010 (https://www.usenix.org/conference/osdi10/availability-globally-distributed-storage-systems)
-[18] HPE Support. Customer Bulletin a00092491en_us: SAS SSD 32,768-Hour Firmware Failure (https://support.hpe.com/hpesc/public/docDisplay?docId=emr_na-a00092491en_us)
-[19] Schroeder, Lagisetty, and Merchant. Flash Reliability in Production, USENIX FAST 2016 (https://www.usenix.org/conference/fast16/technical-sessions/presentation/schroeder)
-[20] Ceph Documentation. OSD Configuration Reference (https://docs.ceph.com/en/latest/rados/configuration/osd-config-ref/)
+[1] Fan, Weber, and Barroso. Power Provisioning for a Warehouse-Sized Computer, ISCA 2007 [https://research.google/pubs/power-provisioning-for-a-warehouse-sized-computer/](https://research.google/pubs/power-provisioning-for-a-warehouse-sized-computer/)
+
+[2] Uptime Institute. Tier Classification System [https://uptimeinstitute.com/tiers](https://uptimeinstitute.com/tiers)
+
+[3] Barroso, Clidaras, and Hölzle. The Datacenter as a Computer (2nd Edition) [https://research.google/pubs/the-datacenter-as-a-computer-an-introduction-to-the-design-of-warehouse-scale-machines-second-edition/](https://research.google/pubs/the-datacenter-as-a-computer-an-introduction-to-the-design-of-warehouse-scale-machines-second-edition/)
+
+[4] Linux Kernel Documentation. Power Capping Framework [https://docs.kernel.org/power/powercap/powercap.html](https://docs.kernel.org/power/powercap/powercap.html)
+
+[5] DMTF. Redfish Open Standard Publications [https://github.com/DMTF/Redfish-Publications](https://github.com/DMTF/Redfish-Publications)
+
+[6] Wu et al. Dynamo: Facebook's Data Center-Wide Power Management System, ISCA 2016 [https://research.facebook.com/publications/dynamo-facebooks-data-center-wide-power-management-system/](https://research.facebook.com/publications/dynamo-facebooks-data-center-wide-power-management-system/)
+
+[7] AWS Builders' Library. Static Stability Using Availability Zones [https://aws.amazon.com/builders-library/static-stability-using-availability-zones/](https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)
+
+[8] Cloudflare Blog. Post-mortem on Cloudflare Control Plane and Analytics Outage [https://blog.cloudflare.com/post-mortem-on-cloudflare-control-plane-and-analytics-outage/](https://blog.cloudflare.com/post-mortem-on-cloudflare-control-plane-and-analytics-outage/)
+
+[9] Google SRE Book. Chapter 22: Addressing Cascading Failures [https://sre.google/sre-book/addressing-cascading-failures/](https://sre.google/sre-book/addressing-cascading-failures/)
+
+[10] Meta Engineering. Building Meta's GenAI Infrastructure [https://engineering.fb.com/2024/03/12/data-center-engineering/building-metas-genai-infrastructure/](https://engineering.fb.com/2024/03/12/data-center-engineering/building-metas-genai-infrastructure/)
+
+[11] Open Compute Project (OCP). Cooling Environments Project [https://www.opencompute.org/projects/cooling-environments](https://www.opencompute.org/projects/cooling-environments)
+
+[12] NVIDIA Documentation. Data Center GPU Manager (DCGM) User Guide [https://docs.nvidia.com/datacenter/dcgm/latest/user-guide/index.html](https://docs.nvidia.com/datacenter/dcgm/latest/user-guide/index.html)
+
+[13] Linux Kernel Documentation. Generic Thermal Sysfs Driver Interface [https://www.kernel.org/doc/html/latest/driver-api/thermal/sysfs-api.html](https://www.kernel.org/doc/html/latest/driver-api/thermal/sysfs-api.html)
+
+[14] Meta AI. The Llama 3 Herd of Models, arXiv:2407.21783 [https://arxiv.org/abs/2407.21783](https://arxiv.org/abs/2407.21783)
+
+[15] Google Cloud Service Health. Incident Report: europe-west9 (Paris) Water Leak and Fire (2023) [https://status.cloud.google.com/incidents/dS9ps52MUnxQfyDGPfkY](https://status.cloud.google.com/incidents/dS9ps52MUnxQfyDGPfkY)
+
+[16] AWS Global Infrastructure. Regions and Availability Zones [https://aws.amazon.com/about-aws/global-infrastructure/regions_az/](https://aws.amazon.com/about-aws/global-infrastructure/regions_az/)
+
+[17] Ford et al. Availability in Globally Distributed Storage Systems, OSDI 2010 [https://www.usenix.org/conference/osdi10/availability-globally-distributed-storage-systems](https://www.usenix.org/conference/osdi10/availability-globally-distributed-storage-systems)
+
+[18] HPE Support. Customer Bulletin a00092491en_us: SAS SSD 32,768-Hour Firmware Failure [https://support.hpe.com/hpesc/public/docDisplay?docId=emr_na-a00092491en_us](https://support.hpe.com/hpesc/public/docDisplay?docId=emr_na-a00092491en_us)
+
+[19] Ceph Documentation. OSD Configuration Reference [https://docs.ceph.com/en/latest/rados/configuration/osd-config-ref/](https://docs.ceph.com/en/latest/rados/configuration/osd-config-ref/)
+
+[20] Schroeder, Lagisetty, and Merchant. Flash Reliability in Production, USENIX FAST 2016 [https://www.usenix.org/conference/fast16/technical-sessions/presentation/schroeder](https://www.usenix.org/conference/fast16/technical-sessions/presentation/schroeder)
 
 ---
 

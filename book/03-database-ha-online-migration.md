@@ -30,7 +30,7 @@
 
 以下为本次数据库高可用评审的推演场景与示意参数（所有数值均可由 `calc/03.py` 复算）：
 
-- **拓扑与复制基线**：核心交易库采用 MySQL 8.4 一主两从架构，跨同城三可用区部署：主库 `DB-P`（AZ-A），高配从库 `DB-S1`（AZ-B）与 `DB-S2`（AZ-C），全集群开启 GTID [[2]](https://dev.mysql.com/doc/refman/8.4/en/replication-gtids.html) 与增强半同步复制（`rpl_semi_sync_source_wait_point = AFTER_SYNC`，等待至少 1 个从库落盘中继日志后提交）。但运维为防跨区抖动阻塞主库提交，将默认的 10,000 ms 超时人为压低至 `rpl_semi_sync_source_timeout = 1000 ms` [[1]](https://dev.mysql.com/doc/refman/8.4/en/replication-semisync.html)。
+- **拓扑与复制基线**：核心交易库采用 MySQL 8.4 一主两从架构，跨同城三可用区部署：主库 `DB-P`（AZ-A），高配从库 `DB-S1`（AZ-B）与 `DB-S2`（AZ-C），全集群开启 GTID [[1]](https://dev.mysql.com/doc/refman/8.4/en/replication-gtids.html) 与增强半同步复制（`rpl_semi_sync_source_wait_point = AFTER_SYNC`，等待至少 1 个从库落盘中继日志后提交）。但运维为防跨区抖动阻塞主库提交，将默认的 10,000 ms 超时人为压低至 `rpl_semi_sync_source_timeout = 1000 ms` [[2]](https://dev.mysql.com/doc/refman/8.4/en/replication-semisync.html)。
 - **写入负载与 SLO 约定**：晚高峰总写入 $`W = 6{,}400\text{ TPS}`$，平均单事务 Binlog 载荷 $`4\text{ KiB}`$，生成速率 $`R_{\text{gen}} = 25.0\text{ MiB/s}`$。其中 5%（$`320\text{ TPS}`$）为交易下单事务，客单价均值 $`\$50`$，等效交易额流速 $`\$16{,}000/\text{s}`$（$`\$960{,}000/\text{min}`$），其余 95% 为库存预扣、状态流转与审计写入。写可用性 SLO 为 99.95%（30 天月度错误预算 $`21.6\text{ min}`$），容灾目标 $`\text{RTO} \le 60\text{ s}`$ 且 $`\text{RPO} = 0`$。
 - **故障现场**：20:10:00 跨区微突发叠加结算批任务导致 `DB-S1` 应答超 1,000 ms，`DB-P` 静默退化为异步复制，跨区有效传输跌至 $`21.25\text{ MiB/s}`$。持续 120 s 后，20:12:00 AZ-A 配电中断，`DB-P` 硬断电失联。日志最新的 `DB-S1` 显示 `Seconds_Behind_Source = 96 s`：其中 I/O 线程距断电时刻有 $`18.0\text{ s}`$（$`450.0\text{ MiB}`$）未送达，其余 $`78.0\text{ s}`$（$`1{,}950.0\text{ MiB}`$）已落盘在本地 NVMe 中继日志待 SQL 线程回放。单线程回放速率 $`15.0\text{ MiB/s}`$，开启 `WRITESET` 16 并发可达 $`65.0\text{ MiB/s}`$。
 
@@ -44,7 +44,7 @@
 - **常见卡点**：初级工程师常把 `Seconds_Behind_Source = 96 s` 整体当成「将丢失 96 秒数据」，从而陷入两个极端——要么死等捞盘拖垮全站，要么为赶 60 秒 RTO 执行 `RESET REPLICA` 清空本地未回放中继日志，人为销毁本可零损失追平的数据。
 - **观测信号与第一动作**：
   1. 锁定三组定界信号：比对 `DB-S1` 与 `DB-S2` 的 `Retrieved_Gtid_Set`（已落盘本地中继日志上界）和 `Executed_Gtid_Set`（已回放进度），拆分 18 秒未传缺口与 78 秒本地待回放积压；确认 `DB-S1` 并行复制参数与剩余中继日志字节数；核实 AZ-A 抢修 ETA 与代理路由。
-  2. 第一道命令三条线并行：严禁 `RESET REPLICA`；网关立即读写降级，读保留走缓存与 `DB-S2`，核心写返回显式可重试过载码；在 `DB-S1` 拉满 `WRITESET` 16 并发全速回放 $`1{,}950.0\text{ MiB}`$ 本地日志（开写前恢复双一刷盘）；代理与 VIP 层立即围栏 AZ-A 旧主 `DB-P` 并撤销写凭据 [[2]](https://dev.mysql.com/doc/refman/8.4/en/replication-gtids.html)。
+  2. 第一道命令三条线并行：严禁 `RESET REPLICA`；网关立即读写降级，读保留走缓存与 `DB-S2`，核心写返回显式可重试过载码；在 `DB-S1` 拉满 `WRITESET` 16 并发全速回放 $`1{,}950.0\text{ MiB}`$ 本地日志（开写前恢复双一刷盘）；代理与 VIP 层立即围栏 AZ-A 旧主 `DB-P` 并撤销写凭据 [[1]](https://dev.mysql.com/doc/refman/8.4/en/replication-gtids.html)。
 
 #### 第二轮（5–20 min · 定量取舍）
 
@@ -59,7 +59,7 @@
 
 - **主持人追问**：「本次根因是半同步遇 1 秒抖动静默退化异步。若业务真要求单 AZ 故障下严格 RPO=0 且 RTO ≤ 60 秒，如何在架构、参数与演练层彻底封死静默退化？」
 - **根治架构**：
-  - 消除半同步退化：将 `rpl_semi_sync_source_timeout` 调至极大值 [[1]](https://dev.mysql.com/doc/refman/8.4/en/replication-semisync.html)，同时升级为三可用区多数派同步提交（Group Replication / Raft 共识，或配双同步候选备库确保单 AZ 失联仍可 ACK [[4]](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html)）。
+  - 消除半同步退化：将 `rpl_semi_sync_source_timeout` 调至极大值 [[2]](https://dev.mysql.com/doc/refman/8.4/en/replication-semisync.html)，同时升级为三可用区多数派同步提交（Group Replication / Raft 共识，或配双同步候选备库确保单 AZ 失联仍可 ACK [[4]](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html)）。
   - 固化并行回放与围栏：强制开启 `WRITESET` 并行复制、`replica_preserve_commit_order = ON` 与启动默认 `super_read_only = ON`；对半同步退化及 I/O 延迟 > 1 s 配 P0 告警并联动入口写限流，每季度高峰期实测模拟 AZ 断电切主。
 
 ### 快速量级估算
@@ -97,8 +97,8 @@ $$\text{RTO}_{\text{single}} = \frac{1{,}950.0}{15.0} + 15.0 = 145.0\text{ s}, \
 ### 致命反模式
 
 - **反模式 1：为追表面 RTO 执行 `RESET REPLICA` 强切**。该操作把已落盘在本地 NVMe 的 78 秒中继日志一并销毁，令丢失事务从 11.5 万笔暴增至 61.4 万笔（5.33 倍放大），把 30 秒即可无损追平的数据永久抹去。
-- **反模式 2：把人为压低至 1 秒超时的半同步当成严格 RPO=0 保障**。单次 1 秒抖动即触发静默异步降级 [[1]](https://dev.mysql.com/doc/refman/8.4/en/replication-semisync.html)，只在风平浪静时满足承诺，却在故障前夕悄然失效。
-- **反模式 3：旧主复活后直接重挂进集群或盲目跳过 GTID**。未送达的 18 秒游离事务已形成独立分叉历史，直接并网会污染复制拓扑并在后续反切时反向覆盖新订单 [[2]](https://dev.mysql.com/doc/refman/8.4/en/replication-gtids.html) [[3]](https://github.blog/news-insights/company-news/oct21-post-incident-analysis/)。
+- **反模式 2：把人为压低至 1 秒超时的半同步当成严格 RPO=0 保障**。单次 1 秒抖动即触发静默异步降级 [[2]](https://dev.mysql.com/doc/refman/8.4/en/replication-semisync.html)，只在风平浪静时满足承诺，却在故障前夕悄然失效。
+- **反模式 3：旧主复活后直接重挂进集群或盲目跳过 GTID**。未送达的 18 秒游离事务已形成独立分叉历史，直接并网会污染复制拓扑并在后续反切时反向覆盖新订单 [[1]](https://dev.mysql.com/doc/refman/8.4/en/replication-gtids.html) [[3]](https://github.blog/news-insights/company-news/oct21-post-incident-analysis/)。
 
 ### 回归 SRE 正传
 
@@ -276,7 +276,7 @@ $$N_{\text{zombie}} = 2 \times \frac{8{,}000}{200} \times 30 = 2{,}400\text{ 条
 以下为本次共识元数据集群评审的推演场景与示意参数（所有数值均可由 `calc/03.py` 复算）：
 
 - **共识拓扑与约定**：5 节点 etcd / Raft 集群（`N1..N5`，法定多数派 $`Q = 3`$），跨同城三可用区部署（AZ-A `N1, N2`，AZ-B `N3, N4`，AZ-C `N5`），支撑 K8s 控制面与分布式锁服务（写请求 $`1{,}500\text{ RPS}`$），可用性 SLO 99.99%（30 天月度错误预算 $`4.32\text{ min}`$）。
-- **协议与磁盘基线**：跨区 RTT $`2\text{ ms}`$，健康本地 NVMe 的 WAL `fsync` P99 为 $`8\text{ ms}`$（满足 etcd 官方 $`< 10\text{ ms}`$ 推荐 [[12]](https://etcd.io/docs/v3.5/op-guide/hardware/)）。心跳 `heartbeat-interval = 100 ms`，选主超时 `election-timeout = 1,000 ms`（随机区间 `[1000, 2000] ms` [[11]](https://raft.github.io/raft.pdf) [[13]](https://etcd.io/docs/v3.5/tuning/)），但因历史配置关闭了 `Pre-Vote` 与 `CheckQuorum`。
+- **协议与磁盘基线**：跨区 RTT $`2\text{ ms}`$，健康本地 NVMe 的 WAL `fsync` P99 为 $`8\text{ ms}`$（满足 etcd 官方 $`< 10\text{ ms}`$ 推荐 [[11]](https://etcd.io/docs/v3.5/op-guide/hardware/)）。心跳 `heartbeat-interval = 100 ms`，选主超时 `election-timeout = 1,000 ms`（随机区间 `[1000, 2000] ms` [[12]](https://raft.github.io/raft.pdf) [[13]](https://etcd.io/docs/v3.5/tuning/)），但因历史配置关闭了 `Pre-Vote` 与 `CheckQuorum`。
 - **灰慢盘故障现场**：从节点 `N5` 位于混部宿主机，同机日志归档容器打满共享 NVMe 队列深度（或老化 SSD 触发 fail-slow 垃圾回收 [[14]](https://www.usenix.org/system/files/conference/fast18/fast18-gunawi.pdf)），令 `N5` 的 `wal_fsync_duration_seconds` P99 飙至 $`1{,}400\text{ ms}`$（击穿 1,000 ms 选主超时）。`N1..N4` 硬件全绿，但 `N5` 每分钟出现 12 次超 1,000 ms 刷盘停顿，每次引发的全集群切主与 Watch 重连导致 $`1.8\text{ s}`$ 写中断。
 
 ![未开 Pre-Vote 时单节点慢盘可用高任期投票打垮整个五节点多数派](assets/03-database-ha-online-migration/fig-05.svg)
@@ -286,7 +286,7 @@ $$N_{\text{zombie}} = 2 \times \frac{8{,}000}{200} \times 30 = 2{,}400\text{ 条
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「集群每分钟切主十几次、K8s API 大量超时，但 4 台节点监控全绿、仅从节点 `N5` 磁盘延迟偏高。研发困惑：五节点多数派是 3，4 台健康为何会被 1 台慢盘从节点拖垮？前 5 分钟先查哪三个指标，最快怎么止血？」
-- **常见卡点**：工程师常误把多数派等同于「单节点任意异常自动屏蔽」，或把精力浪费在排查跨区网络丢包。按原始 Raft 规范，任何节点收到更高 `Term` 的 `RequestVote` 时，即便当前 Leader 与其余 3 台节点通信完全正常，也必须立刻退位为 Follower [[11]](https://raft.github.io/raft.pdf)。`N5` 因 1,400 ms 刷盘停顿错过心跳，递增 `Term` 至 `T+1` 群发拉票，虽因日志落后赢不了选主，却足以反复把健康主节点 `N1` 逼下台。
+- **常见卡点**：工程师常误把多数派等同于「单节点任意异常自动屏蔽」，或把精力浪费在排查跨区网络丢包。按原始 Raft 规范，任何节点收到更高 `Term` 的 `RequestVote` 时，即便当前 Leader 与其余 3 台节点通信完全正常，也必须立刻退位为 Follower [[12]](https://raft.github.io/raft.pdf)。`N5` 因 1,400 ms 刷盘停顿错过心跳，递增 `Term` 至 `T+1` 群发拉票，虽因日志落后赢不了选主，却足以反复把健康主节点 `N1` 逼下台。
 - **观测信号与第一动作**：
   1. 锁定三组铁证：横向比对五节点 `etcd_disk_wal_fsync_duration_seconds` P99（`N1..N4` 均 3–8 ms，唯 `N5` 达 1,400 ms）；对照 `etcd_server_leader_changes_seen_total` 与日志中 `received RequestVote with higher term from N5` 的时间戳；查看宿主机 `iostat -x` 与 cgroups v2 `io.pressure`（PSI）坐实共享盘拥塞或 SSD 降速。
   2. 第一刀直切病灶：立刻隔离停服或摘除 `N5` 成员，让健康 4 节点在 3 秒内恢复稳态（4 节点多数派仍为 3，彻底切断高任期噪音广播），随后清理噪声容器并在独立 NVMe 宿主机以 Learner 方式补齐第 5 节点。
@@ -303,7 +303,7 @@ $$N_{\text{zombie}} = 2 \times \frac{8{,}000}{200} \times 30 = 2{,}400\text{ 条
 
 - **主持人追问**：「如何从物理存储、内核调度、共识协议与自愈控制器四层根治 fail-slow 慢盘？」
 - **根治架构**：
-  - 专用物理盘与内核 I/O 隔离：WAL 目录独占带掉电保护的企业级 NVMe，严禁与业务日志、镜像层或 Compaction 混部 [[12]](https://etcd.io/docs/v3.5/op-guide/hardware/)；配合 cgroups v2 `io.weight` 与实时优先级 `ionice -c1 -n0` 备用保护。
+  - 专用物理盘与内核 I/O 隔离：WAL 目录独占带掉电保护的企业级 NVMe，严禁与业务日志、镜像层或 Compaction 混部 [[11]](https://etcd.io/docs/v3.5/op-guide/hardware/)；配合 cgroups v2 `io.weight` 与实时优先级 `ionice -c1 -n0` 备用保护。
   - 协议配置基线固化：IaC 模板全量锁定 `--pre-vote=true`，按 $`T_{\text{election}} \ge 10 \times \text{RTT}`$、$`\ge 10 \times T_{\text{heartbeat}}`$ 且 $`\ge 5 \times \text{fsync}_{P99}`$ 校验（当前 8 ms 基线下 1,000 ms 已具备 125 倍裕度 [[13]](https://etcd.io/docs/v3.5/tuning/)）。
   - 慢盘自动感知与替换：对比五节点 `wal_fsync` 分位数差分，Leader 慢盘自动和平让位，Follower 持续慢盘超 5 分钟自动触发 Learner 替换摘除 [[14]](https://www.usenix.org/system/files/conference/fast18/fast18-gunawi.pdf)。
 
@@ -335,9 +335,9 @@ $$\text{Margin}_{\text{healthy}} = \frac{1{,}000}{8} = 125.0\times, \qquad \text
 
 ### 致命反模式
 
-- **反模式 1：误以为多数派天然免疫单节点 Fail-Slow 灰故障**。共识容错模型针对宕机停止设计 [[11]](https://raft.github.io/raft.pdf)，生产中比直接死机更危险的是「慢到错过心跳却仍能发出高任期拉票」的慢盘节点 [[14]](https://www.usenix.org/system/files/conference/fast18/fast18-gunawi.pdf)。
+- **反模式 1：误以为多数派天然免疫单节点 Fail-Slow 灰故障**。共识容错模型针对宕机停止设计 [[12]](https://raft.github.io/raft.pdf)，生产中比直接死机更危险的是「慢到错过心跳却仍能发出高任期拉票」的慢盘节点 [[14]](https://www.usenix.org/system/files/conference/fast18/fast18-gunawi.pdf)。
 - **反模式 2：暴力放大 `election-timeout` 掩盖存储尾延迟**。把超时拉到 10 秒虽压住抖动告警，却在真实主节点断电时制造长达 20 秒的控制面真空，诱发全局租约雪崩 [[13]](https://etcd.io/docs/v3.5/tuning/)。
-- **反模式 3：把 Raft WAL 与容器日志、镜像或 Compaction 混部在同一块 SSD**。顺序大写入打满 NVMe 写缓冲会让小块 `fsync` 尾延迟放大百倍，直接击穿元数据控制面生命线 [[12]](https://etcd.io/docs/v3.5/op-guide/hardware/)。
+- **反模式 3：把 Raft WAL 与容器日志、镜像或 Compaction 混部在同一块 SSD**。顺序大写入打满 NVMe 写缓冲会让小块 `fsync` 尾延迟放大百倍，直接击穿元数据控制面生命线 [[11]](https://etcd.io/docs/v3.5/op-guide/hardware/)。
 
 ### 回归 SRE 正传
 
@@ -353,7 +353,7 @@ $$\text{Margin}_{\text{healthy}} = \frac{1{,}000}{8} = 125.0\times, \qquad \text
 
 以下为本次灾难恢复演练评审的推演场景与示意参数（所有数值均可由 `calc/03.py` 复算）：
 
-- **数据库与备份现状**：核心资产 PostgreSQL 17 主库物理容量 $`6.0\text{ TiB}`$（$`6{,}144\text{ GiB}`$，即 $`6{,}291{,}456\text{ MiB}`$），采用一主两从流复制（AZ-B 同步备库、AZ-C 异步读库），尚未部署延迟从库或存储级块快照。冷备策略为每日 02:00 用 `pgBackRest` 做物理全备至对象存储（`zstd` 压缩比 2.5 倍，压缩后 $`2{,}457.6\text{ GiB}`$），并持续归档 16 MiB WAL 段 [[16]](https://www.postgresql.org/docs/current/continuous-archiving.html) [[19]](https://pgbackrest.org/user-guide.html)。
+- **数据库与备份现状**：核心资产 PostgreSQL 17 主库物理容量 $`6.0\text{ TiB}`$（$`6{,}144\text{ GiB}`$，即 $`6{,}291{,}456\text{ MiB}`$），采用一主两从流复制（AZ-B 同步备库、AZ-C 异步读库），尚未部署延迟从库或存储级块快照。冷备策略为每日 02:00 用 `pgBackRest` 做物理全备至对象存储（`zstd` 压缩比 2.5 倍，压缩后 $`2{,}457.6\text{ GiB}`$），并持续归档 16 MiB WAL 段 [[15]](https://www.postgresql.org/docs/current/continuous-archiving.html) [[16]](https://pgbackrest.org/user-guide.html)。
 - **写入负载与硬约定**：日间平均 WAL 生成速率 $`R_{\text{gen}} = 60\text{ MiB/s}`$（$`210.94\text{ GiB/h}`$）。SLA 约定承诺：发生逻辑误删时须守住 $`\text{RTO} \le 30\text{ min}`$ 与 $`\text{RPO} \le 1\text{ min}`$。
 - **灾难现场**：16:00:00（距 02:00 全备已过 14 小时，累积 $`2{,}953.125\text{ GiB}`$、共 $`189{,}000`$ 个 WAL 段），一条缺少环境校验的清理脚本在生产主库执行了 `DROP SCHEMA public CASCADE;`。物理流复制在 50 ms 内将误删同步至全部两台热备从库 [[17]](https://www.postgresql.org/docs/current/warm-standby.html)，三份在线副本瞬间全灭，必须精确回溯至 `15:59:55`。
 - **物理恢复速率边界**：默认单流对象存储拉取解压全备速率 $`150\text{ MiB/s}`$（原始等效），同步拉取加单线程 `startup` 回放 WAL 速率 $`80\text{ MiB/s}`$；即便是 25 Gbps 网卡 + NVMe RAID 配合 `pgBackRest --process-max=16` 并行恢复，全备等效上限 $`1{,}600\text{ MiB/s}`$，而开启异步 WAL 预取后受限于 PostgreSQL 单线程 `startup` 页应用瓶颈，WAL 回放上限封顶在 $`R_{\text{wal,opt}} = 220\text{ MiB/s}`$。另计定界、校验与切流固定运维耗时 $`T_{\text{ops}} = 5.0\text{ min}`$。
@@ -365,14 +365,14 @@ $$\text{Margin}_{\text{healthy}} = \frac{1{,}000}{8} = 125.0\times, \qquad \text
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「16:00:10 三台在线库全空了。业务 VP 催问：合同写 30 分钟 RTO，你们有每日全备加连续 WAL，16:30 前能开服吧？前 5 分钟先冻结哪两件事防二次灾难，并如何用 30 秒心算向 VP 报出真实恢复耗时？」
-- **常见卡点**：初级工程师顺口承诺「半小时恢复」，并在原主库原地覆盖拉备——忘了保护尚未归档进 S3 的最后 5 秒活跃本地 WAL，更低估了 6 TiB 拷贝与 14 小时单线程回放的物理耗时（2017 年 GitLab.com 误删生产 PostgreSQL 数据目录后，五道备份防线在高压下接连失效并停服约 18 小时，正是未经实测恢复速度的典型教训 [[15]](https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/)）。
+- **常见卡点**：初级工程师顺口承诺「半小时恢复」，并在原主库原地覆盖拉备——忘了保护尚未归档进 S3 的最后 5 秒活跃本地 WAL，更低估了 6 TiB 拷贝与 14 小时单线程回放的物理耗时（2017 年 GitLab.com 误删生产 PostgreSQL 数据目录后，五道备份防线在高压下接连失效并停服约 18 小时，正是未经实测恢复速度的典型教训 [[18]](https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/)）。
 - **观测信号与第一动作**：
-  1. 冻结现场：网关停写并杀死清理脚本；严禁原地覆写原盘，在独立高速 NVMe 宿主机建恢复沙箱，抢先拷贝锁定原主库 `pg_wal` 最后一段未归档活跃 WAL，并用 `pg_waldump` 锁定 `DROP SCHEMA` 前的精确 `LSN` 与 `recovery_target_time = '15:59:55'` [[16]](https://www.postgresql.org/docs/current/continuous-archiving.html)。
+  1. 冻结现场：网关停写并杀死清理脚本；严禁原地覆写原盘，在独立高速 NVMe 宿主机建恢复沙箱，抢先拷贝锁定原主库 `pg_wal` 最后一段未归档活跃 WAL，并用 `pg_waldump` 锁定 `DROP SCHEMA` 前的精确 `LSN` 与 `recovery_target_time = '15:59:55'` [[15]](https://www.postgresql.org/docs/current/continuous-archiving.html)。
   2. 30 秒心算上报：单流冷备 11.65 h + 14 h WAL 回放 10.50 h = 22.15 h（超标 44.3 倍）；即使拉满 `pgBackRest` 16 并发拷贝（65.54 min）+ 异步预取满速回放（229.09 min），总耗时仍达 4.91 h（294.63 min）。第一时间坦诚报出 5 小时真实预期，让业务即刻启静态备用保护与外部止损。
 
 #### 第二轮（5–20 min · 定量取舍）
 
-- **主持人加压**：「CTO 要求明年守死 30 分钟 RTO。基建组拟买 100 Gbps 网卡把全备压至 10 min；DBA 拟配 4 小时延迟从库（`recovery_min_apply_delay = 4h`） [[18]](https://www.postgresql.org/docs/current/runtime-config-replication.html)。请证明两方案为何均超标，并给出分层正解。」
+- **主持人加压**：「CTO 要求明年守死 30 分钟 RTO。基建组拟买 100 Gbps 网卡把全备压至 10 min；DBA 拟配 4 小时延迟从库（`recovery_min_apply_delay = 4h`） [[19]](https://www.postgresql.org/docs/current/runtime-config-replication.html)。请证明两方案为何均超标，并给出分层正解。」
 - **方案对照**：
   - 证伪百 G 网卡：即便全备拷贝压成 0 分钟，14 h 的 2,953.125 GiB WAL 撞上 PostgreSQL 单线程 `startup` 220 MiB/s 墙，仅回放仍需 $`229.09\text{ min}`$（3.82 h），堆网络带宽无效。
   - 证伪 4 小时延迟从库：延迟从库零拷贝但受加速比 $`220 / 60 = 3.6667\times`$ 约束。扣 5 min 切流后回放预算 25.0 min（1,500 s），故最大允许延迟 $`D_{\max} = 1{,}500 \times (220 / 60) = 91.67\text{ min}`$；设 4 小时仅回放就需 65.45 min，依然击穿 30 min 红线。
@@ -383,7 +383,7 @@ $$\text{Margin}_{\text{healthy}} = \frac{1{,}000}{8} = 125.0\times, \qquad \text
 
 #### 第三轮（长期 · 架构根治）
 
-- **主持人追问**：「GitLab 2017 年事故证明未经验证的备份等于没有备份 [[15]](https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/) [[20]](https://sre.google/sre-book/data-integrity/)。如何建立防误删前置拦截与自动化恢复演练完整链路，确保 23 分钟的纸面数字在实战中真正兑现？」
+- **主持人追问**：「GitLab 2017 年事故证明未经验证的备份等于没有备份 [[18]](https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/) [[20]](https://sre.google/sre-book/data-integrity/)。如何建立防误删前置拦截与自动化恢复演练完整链路，确保 23 分钟的纸面数字在实战中真正兑现？」
 - **根治架构**：
   - 权限收口与周级恢复演练：回收生产业务账号的 `DROP`/`TRUNCATE` 权限，迁移工具强校验实例指纹；每周在沙箱对小时级 CoW 快照与 S3 冷备各跑一次自动 PITR 并核验行数、校验和与实测 RTO，一旦实测 RTO 逼近 27 min（30 min 红线的 90%）即自动缩短快照间隔（如由 1 h 加密至 30 min）[[20]](https://sre.google/sre-book/data-integrity/)。
   - 延迟从库专项监控：紧盯延迟从库本地 `pg_wal` 磁盘余量（90 min 常规占 316.4 GiB，至少预留 1 TiB 以上防写满断链）与实时流复制健康度。
@@ -421,7 +421,7 @@ $$\text{RTO}_{\text{cow,1h}} = 2.0 + \frac{3{,}600 \times 60}{220 \times 60} + 5
 ### 致命反模式
 
 - **反模式 1：把高可用流复制热备当成防误删备份**。流复制应对的是硬件与可用区故障，对逻辑误删则是毫秒级放大器 [[17]](https://www.postgresql.org/docs/current/warm-standby.html)，缺乏延迟隔离与只读时间点快照的高可用集群遇一次笔误即全军覆没。
-- **反模式 2：只盯备份任务是否绿灯，从不实测全量恢复耗时**。全备写入成功不代表能在 30 分钟内拉起 6 TiB 数据加 14 小时 WAL [[15]](https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/) [[20]](https://sre.google/sre-book/data-integrity/)，未经恢复演练验证的 RTO 合同纯属纸面合规。
+- **反模式 2：只盯备份任务是否绿灯，从不实测全量恢复耗时**。全备写入成功不代表能在 30 分钟内拉起 6 TiB 数据加 14 小时 WAL [[18]](https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/) [[20]](https://sre.google/sre-book/data-integrity/)，未经恢复演练验证的 RTO 合同纯属纸面合规。
 - **反模式 3：盲目拉长延迟从库窗口却不核算追平速率与本地 WAL 空间**。给写密集库配 6–12 小时延迟从库不仅会因单线程回放失守 RTO，还极易撑爆本地 `pg_wal` 分区导致复制静默中断。
 
 ### 回归 SRE 正传
@@ -434,26 +434,45 @@ $$\text{RTO}_{\text{cow,1h}} = 2.0 + \frac{3{,}600 \times 60}{220 \times 60} + 5
 
 ## 参考文献
 
-[1] MySQL 8.4 Reference Manual, *Semisynchronous Replication*, [链接](https://dev.mysql.com/doc/refman/8.4/en/replication-semisync.html)
-[2] MySQL 8.4 Reference Manual, *Replication with Global Transaction Identifiers (GTIDs)*, [链接](https://dev.mysql.com/doc/refman/8.4/en/replication-gtids.html)
-[3] GitHub Engineering, *October 21 post-incident analysis* (2018), [链接](https://github.blog/news-insights/company-news/oct21-post-incident-analysis/)
-[4] AWS Documentation, *Amazon RDS Multi-AZ Deployments*, [链接](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html)
-[5] MySQL 8.4 Reference Manual, *Metadata Locking*, [链接](https://dev.mysql.com/doc/refman/8.4/en/metadata-locking.html)
-[6] MySQL 8.4 Reference Manual, *InnoDB and Online DDL*, [链接](https://dev.mysql.com/doc/refman/8.4/en/innodb-online-ddl.html)
-[7] GitHub Open Source, *gh-ost: GitHub's online schema migration for MySQL*, [链接](https://github.com/github/gh-ost)
-[8] Stripe Engineering, *Online Migrations at Scale*, [链接](https://stripe.com/blog/online-migrations)
-[9] Vitess Documentation, *VReplication*, [链接](https://vitess.io/docs/reference/vreplication/vreplication/)
-[10] Martin Kleppmann, *How to do distributed locking* (2016), [链接](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)
-[11] Diego Ongaro & John Ousterhout, *In Search of an Understandable Consensus Algorithm* (USENIX ATC 2014), [链接](https://raft.github.io/raft.pdf)
-[12] etcd v3.5 Documentation, *Hardware recommendations*, [链接](https://etcd.io/docs/v3.5/op-guide/hardware/)
-[13] etcd v3.5 Documentation, *Tuning*, [链接](https://etcd.io/docs/v3.5/tuning/)
-[14] Haryadi S. Gunawi et al., *Fail-Slow at Scale: Evidence of Hardware Performance Faults in Large Production Systems* (USENIX FAST 2018), [链接](https://www.usenix.org/system/files/conference/fast18/fast18-gunawi.pdf)
-[15] GitLab Engineering, *Postmortem of database outage of January 31* (2017), [链接](https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/)
-[16] PostgreSQL Documentation, *Continuous Archiving and Point-in-Time Recovery (PITR)*, [链接](https://www.postgresql.org/docs/current/continuous-archiving.html)
-[17] PostgreSQL Documentation, *High Availability, Load Balancing, and Replication*, [链接](https://www.postgresql.org/docs/current/warm-standby.html)
-[18] PostgreSQL Documentation, *Replication Runtime Configuration*, [链接](https://www.postgresql.org/docs/current/runtime-config-replication.html)
-[19] pgBackRest Documentation, *User Guide*, [链接](https://pgbackrest.org/user-guide.html)
-[20] Google SRE Book, *Chapter 26: Data Integrity: What You Read Is What You Wrote*, [链接](https://sre.google/sre-book/data-integrity/)
+[1] MySQL 8.4 Reference Manual, *Replication with Global Transaction Identifiers (GTIDs)* [https://dev.mysql.com/doc/refman/8.4/en/replication-gtids.html](https://dev.mysql.com/doc/refman/8.4/en/replication-gtids.html)
+
+[2] MySQL 8.4 Reference Manual, *Semisynchronous Replication* [https://dev.mysql.com/doc/refman/8.4/en/replication-semisync.html](https://dev.mysql.com/doc/refman/8.4/en/replication-semisync.html)
+
+[3] GitHub Engineering, *October 21 post-incident analysis* (2018) [https://github.blog/news-insights/company-news/oct21-post-incident-analysis/](https://github.blog/news-insights/company-news/oct21-post-incident-analysis/)
+
+[4] AWS Documentation, *Amazon RDS Multi-AZ Deployments* [https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.html)
+
+[5] MySQL 8.4 Reference Manual, *Metadata Locking* [https://dev.mysql.com/doc/refman/8.4/en/metadata-locking.html](https://dev.mysql.com/doc/refman/8.4/en/metadata-locking.html)
+
+[6] MySQL 8.4 Reference Manual, *InnoDB and Online DDL* [https://dev.mysql.com/doc/refman/8.4/en/innodb-online-ddl.html](https://dev.mysql.com/doc/refman/8.4/en/innodb-online-ddl.html)
+
+[7] GitHub Open Source, *gh-ost: GitHub's online schema migration for MySQL* [https://github.com/github/gh-ost](https://github.com/github/gh-ost)
+
+[8] Stripe Engineering, *Online Migrations at Scale* [https://stripe.com/blog/online-migrations](https://stripe.com/blog/online-migrations)
+
+[9] Vitess Documentation, *VReplication* [https://vitess.io/docs/reference/vreplication/vreplication/](https://vitess.io/docs/reference/vreplication/vreplication/)
+
+[10] Martin Kleppmann, *How to do distributed locking* (2016) [https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)
+
+[11] etcd v3.5 Documentation, *Hardware recommendations* [https://etcd.io/docs/v3.5/op-guide/hardware/](https://etcd.io/docs/v3.5/op-guide/hardware/)
+
+[12] Diego Ongaro & John Ousterhout, *In Search of an Understandable Consensus Algorithm* (USENIX ATC 2014) [https://raft.github.io/raft.pdf](https://raft.github.io/raft.pdf)
+
+[13] etcd v3.5 Documentation, *Tuning* [https://etcd.io/docs/v3.5/tuning/](https://etcd.io/docs/v3.5/tuning/)
+
+[14] Haryadi S. Gunawi et al., *Fail-Slow at Scale: Evidence of Hardware Performance Faults in Large Production Systems* (USENIX FAST 2018) [https://www.usenix.org/system/files/conference/fast18/fast18-gunawi.pdf](https://www.usenix.org/system/files/conference/fast18/fast18-gunawi.pdf)
+
+[15] PostgreSQL Documentation, *Continuous Archiving and Point-in-Time Recovery (PITR)* [https://www.postgresql.org/docs/current/continuous-archiving.html](https://www.postgresql.org/docs/current/continuous-archiving.html)
+
+[16] pgBackRest Documentation, *User Guide* [https://pgbackrest.org/user-guide.html](https://pgbackrest.org/user-guide.html)
+
+[17] PostgreSQL Documentation, *High Availability, Load Balancing, and Replication* [https://www.postgresql.org/docs/current/warm-standby.html](https://www.postgresql.org/docs/current/warm-standby.html)
+
+[18] GitLab Engineering, *Postmortem of database outage of January 31* (2017) [https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/](https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/)
+
+[19] PostgreSQL Documentation, *Replication Runtime Configuration* [https://www.postgresql.org/docs/current/runtime-config-replication.html](https://www.postgresql.org/docs/current/runtime-config-replication.html)
+
+[20] Google SRE Book, *Chapter 26: Data Integrity: What You Read Is What You Wrote* [https://sre.google/sre-book/data-integrity/](https://sre.google/sre-book/data-integrity/)
 
 ---
 
