@@ -13,7 +13,7 @@
   - 在索引卷 [DRILL-11](./book/11-rubric-calibration-index.md) 收束 50 题 × 12 书能力矩阵、60 分钟五段式主持剧本、四维度跨领域评分校准表，以及 10 类高频致命反模式与评审必杀追问卡。
 - **不做什么**：
   - 不重复堆砌冗长的值班排障命令、监控规则模板或内核参数清单；落地细节通过 195 条题级回链直达十二卷 SRE 正传对应章节。
-  - 不逐分钟复原真实公开事故时间线，也不展开分布式协议的形式化证明；这两类主题分别归在编外姊妹卷 [世界级生产事故解剖录](https://zyaochen.github.io/outage-anatomy/) 与 [分布式算法演进录](https://zyaochen.github.io/distributed-algorithms/)。
+  - 不逐分钟复原真实公开事故时间线，也不展开分布式协议的形式化证明；这两类主题分别归在编外姊妹卷 世界级生产事故解剖录 与 分布式算法演进录。
 
 ## 全书 11 篇 50 题目录总表
 
@@ -62,30 +62,6 @@ python3 -m unittest discover -s docs-site
 pip install -r docs-site/requirements.txt
 mkdocs serve
 ```
-
-## SRE 正传十二书与编外体系
-
-本仓与《世界级生产事故解剖录》《分布式算法演进录》共同构成十二卷 SRE 正传之外的编外深度阅读体系：
-
-- **SRE 正传十二书**：
-  [SRE-RunBook](https://zyaochen.github.io/sre-runbook/) ·
-  [SRE-Network](https://zyaochen.github.io/sre-network/) ·
-  [SRE-System](https://zyaochen.github.io/sre-system/) ·
-  [SRE-Data](https://zyaochen.github.io/sre-data/) ·
-  [SRE-Security](https://zyaochen.github.io/sre-security/) ·
-  [SRE-Observability](https://zyaochen.github.io/sre-observability/) ·
-  [SRE-Control](https://zyaochen.github.io/sre-control/) ·
-  [SRE-Facility](https://zyaochen.github.io/sre-facility/) ·
-  [SRE-AI Infra](https://zyaochen.github.io/sre-ai-infra/) ·
-  [SRE-Runtime](https://zyaochen.github.io/sre-runtime/) ·
-  [SRE-Platform](https://zyaochen.github.io/sre-platform/) ·
-  [SRE-Edge](https://zyaochen.github.io/sre-edge/)
-- **编外体系**：
-  [分布式算法演进录](https://zyaochen.github.io/distributed-algorithms/)（算法演进与源码分叉） ·
-  [世界级生产事故解剖录](https://zyaochen.github.io/outage-anatomy/)（22 起公开事故跨层解剖） ·
-  **SRE 架构评审与故障推演**（本仓：50 题开放推演、算术复算与评审标尺） ·
-  [可靠性形式化验证与故障仿真](https://zyaochen.github.io/reliability-verification/)（9 套 TLA+ × 10 个 DES 仿真） ·
-  [生产故障现场取证与排障实录](https://zyaochen.github.io/sre-debugging-labs/)（18 案现场取证与 `tools/forensics.py`）
 
 ## 限制
 

@@ -286,13 +286,6 @@ def check_article(path, strict_links=True):
                     errors.append(f"演练 {num} missing '三档评估标尺'")
                 if "致命反模式" not in chunk:
                     errors.append(f"演练 {num} missing '致命反模式'")
-        sre_links = set(
-            re.findall(r"https://zyaochen\.github\.io/sre-[a-z-]+/[^\s)\]]*", body)
-        )
-        if len(sre_links) < 4:
-            errors.append(
-                f"only {len(sre_links)} unique SRE core-book links, need at least 4"
-            )
 
     # links to other articles must resolve; the footer links the index
     sink = errors if strict_links else warns

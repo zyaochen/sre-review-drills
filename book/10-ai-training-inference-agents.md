@@ -107,12 +107,6 @@ $$T_{\text{be}} = \frac{C_{\text{swap}}}{w} = \frac{8.0}{0.2857} = 28.0\text{ mi
 - **反模式 2：启用异步快照却不加单飞互斥锁与主机内存校验机制**。一旦 PFS 短暂抖动令后台刷盘超 6 分钟，重叠触发的 `async_save` 会瞬间耗尽宿主机锁页 DRAM 触发 OOM，或导致多线程通信原语交错死锁 [[5]](https://docs.pytorch.org/docs/stable/distributed.checkpoint.html)。
 - **反模式 3：按微服务直觉容忍轻微降频慢卡「等白天窗口再换」**。强同步训练里 1 张慢卡等效关停 4,681 张正常 H100，容忍 8 小时白烧 37,449 卡时，远超 8 分钟热换成本 [[1]](https://arxiv.org/abs/2407.21783) [[3]](https://arxiv.org/abs/2402.15627)。
 
-### 回归 SRE 正传
-
-- [AI-07｜检查点编排与有效训练时间算术：最优周期、异步持久化、恢复风暴与 ETTR 优化](https://zyaochen.github.io/sre-ai-infra/07-checkpoint-orchestration-ettr/)：深入推导 Young/Daly 模型、两阶段异步持久化与恢复风暴治理。
-- [AI-05｜大规模分布式训练容错：NCCL 挂起、弹性重配置、健康预检与坏卡自动隔离](https://zyaochen.github.io/sre-ai-infra/05-distributed-training-fault-tolerance/) 与 [AI-06｜掉队节点、降频与静默数据损坏：木桶效应放大、SDC 检出与在线巡检](https://zyaochen.github.io/sre-ai-infra/06-stragglers-silent-corruption/)：落地慢节点定界、自动踢卡与 SDC 巡检。
-- [CTL-19｜训练作业控制：慢节点检测、Checkpoint 间隔的 Young/Daly 公式与自动重启预算](https://zyaochen.github.io/sre-control/19-training-job-control/) 与 [FAC-18｜GPU 机群硬件故障统计：公开训练报告中的中断来源、故障率与备机比例](https://zyaochen.github.io/sre-facility/18-gpu-fleet-hardware-failures/)：对照硬件故障统计与备机比例建模。
-
 ---
 
 ## 演练 2 · 无损以太网 RoCEv2 PFC 死锁与单链路劣化拖垮全通信组：微秒反压与重传陷阱
@@ -195,12 +189,6 @@ $$t_{\text{degraded}} = 0.336 + 0.4096 \times 4.0 = 1.974\text{ ms}\;(5.88\times
 - **反模式 1：以「零丢包」为单一目标关闭 PFC Watchdog 并压低 XOFF**。永不丢包意味着允许一个异常网卡用 PAUSE 帧把全网无限期冻死；Watchdog 是把全网死锁降级为单流重传的保险丝，生产禁止关闭 [[10]](https://conferences.sigcomm.org/sigcomm/2015/pdf/papers/p523.pdf)。
 - **反模式 2：将集合通信与 Checkpoint 存储写入放进同一 PFC 队列**。数千节点快照突发在存储侧引发的背压会沿无损队列倒灌计算交换机，制造难以归因的周期性训练毛刺。
 - **反模式 3：只按 Link Up/Down 与分钟级均值丢包监控 400G 光链路**。$`10^{-4}`$ 丢包在常规均值图上几乎为零，却在 Go-Back-N 下将分块拖慢 5.88 倍 [[7]](https://engineering.fb.com/2024/08/05/data-center-engineering/roce-network-distributed-ai-training-at-scale/)，必须把 Pre-FEC BER 抬升直接接入自动摘链。
-
-### 回归 SRE 正传
-
-- [NET-19｜RDMA 与无损以太网：InfiniBand、RoCEv2、PFC 死锁、DCQCN 与轨道优化拓扑](https://zyaochen.github.io/sre-network/19-rdma-rocev2-pfc/)：系统拆解 DCQCN 状态机、Headroom 算术、PFC 死锁与 Watchdog 调优。
-- [NET-18｜AI 负载改写网络：集合通信原语、同步屏障与 Scale-Up/Scale-Out 双平面](https://zyaochen.github.io/sre-network/18-ai-collective-traffic/) 与 [NET-20｜万卡集群网络演进与运维：包喷洒、UEC、PD 分离 KV 网络、光模块闪断与慢节点定位](https://zyaochen.github.io/sre-network/20-gpu-fabric-sre/)：深入包喷洒、乱序接收与灰链路隔离。
-- [OBS-18｜万卡硬件与通信遥测：DCGM SM 有效利用率、毫秒级功率/PFC 微突发高频采样与训练慢节点（Straggler）定位](https://zyaochen.github.io/sre-observability/18-gpu-rdma-hardware-telemetry/)：建立微秒突发与光层误码高频遥测基线。
 
 ---
 
@@ -287,12 +275,6 @@ $$t_{\text{xfer,25G}} = 3{,}436.0\text{ ms}, \qquad t_{\text{xfer,400G}} = 214.7
 - **反模式 2：混布池只按 QPS 限流且忽视 KV 抢占计数**。显存过载后引擎把 98% 算力耗在反复 Recompute 抢占，GPU 利用率假绿而有效生成率归零。
 - **反模式 3：静态写死 P:D 配比且无混合溢出池**。业务输入输出比翻倍即把 P 池逼至 191.1% 排队，同时半数 D 池闲置 [[14]](https://arxiv.org/abs/2407.00079)。
 
-### 回归 SRE 正传
-
-- [AI-09｜推理服务的排队论与显存动力学：Continuous Batching、抢占抖动与重尾输出尾延迟](https://zyaochen.github.io/sre-ai-infra/09-inference-queueing-kv-memory/)：详解 PagedAttention、抢占重算亚稳态与 Chunked Prefill。
-- [AI-10｜Prefill 与 Decode 分离部署：PD 池配比算术、KV 传输拥塞与异构卡型分工](https://zyaochen.github.io/sre-ai-infra/10-prefill-decode-disaggregation/) 与 [AI-11｜KV Cache 分级复用与 Prefix-Aware 路由：RadixAttention、多级卸载与热键倾斜](https://zyaochen.github.io/sre-ai-infra/11-kv-cache-prefix-routing/)：落地动态 PD 配比与防倾斜前缀路由。
-- [DATA-20｜向量检索索引与推理 KV 存储池：HNSW/DiskANN 内存算术、过滤召回退化与跨机分布式 KV 缓存池](https://zyaochen.github.io/sre-data/20-vector-db-kv-store/)：深入跨机分布式 KV 池规划。
-
 ---
 
 ## 演练 4 · 百 GB 权重冷启动扩容与量化/路由变更静默精度退化校验：速度墙与统计盲区
@@ -363,12 +345,6 @@ $$n = 100 \implies \text{SE} = \sqrt{\frac{0.1956}{100}} = 0.0442, \qquad \text{
 - **反模式 1：拿微服务 15 秒 HPA 周期驱动百 GB 模型冷启动**。20.79 分钟回源窗口内 HPA 持续追加新波次，用几十倍并发彻底打死对象存储与集群带宽 [[17]](https://arxiv.org/abs/2401.14351)。
 - **反模式 2：以 5xx 极低加「百条烟测」放行量化与内核升级**。5xx 对数值截断与路由失真全盲，百条烟测 93.42% 漏报率制造虚假绿灯 [[15]](https://www.anthropic.com/engineering/a-postmortem-of-three-recent-issues)。
 - **反模式 3：高频偷看固定样本 p 值且无序贯校正**。多重检验推高假阳性引发狼来了，最终迫使团队绕过校验机制 [[18]](https://arxiv.org/abs/1512.04922)。
-
-### 回归 SRE 正传
-
-- [AI-12｜大模型冷启动、权重分发与推理自动伸缩：数十 GB 镜像拉取、P2P/RDMA 加载与队列信号扩缩](https://zyaochen.github.io/sre-ai-infra/12-model-weight-distribution-scaling/)：拆解 P2P 分发、流水线直载与队列扩缩。
-- [AI-15｜量化、推理引擎升级与线上质量漂移：FP8/INT4 数值退化、非确定性复现与发布评测校验](https://zyaochen.github.io/sre-ai-infra/15-quantization-drift-eval-gates/) 与 [CTL-15｜金丝雀的统计判定：样本量与功效、SPRT 与 mSPRT 序贯检验、多重比较与偷看问题](https://zyaochen.github.io/sre-control/15-canary-sequential-testing/)：推导统计功效与 mSPRT 工程实现。
-- [PM-22｜Anthropic 2025 静默劣化：上下文误路由、硬件异常与编译错误绕过 5xx 告警](https://zyaochen.github.io/outage-anatomy/22-anthropic-2025-silent-degrade/)：复盘三起绕过 5xx 的真实静默退化。
 
 ---
 
@@ -444,12 +420,6 @@ $$R_{\text{agent,max}} = \frac{10}{90} \times 60 = 6.67\text{ Pods/min}\;\righta
 - **反模式 1：靠 LLM System Prompt 充当生产安全围栏**。提示词易受注意力衰减与间接提示词注入绕过；未落在 IAM/RBAC/Admission 与令牌桶上的限制一律等同零防护 [[21]](https://owasp.org/www-project-top-10-for-large-language-model-applications/)。
 - **反模式 2：无互斥协议直接向已有 HPA/Rollout 集群叠套自愈 Agent**。探测周期短于恢复时延（30 s < 90 s）必然引发多环相位滞后共振 [[22]](https://sre.google/sre-book/automation-at-google/) [[19]](https://kubernetes.io/docs/concepts/architecture/controller/)。
 - **反模式 3：按单次批比例限流而不控全局在途不可用数**。单次 15% 看似保守，三波叠加即打掉 45% 集群，必须绑定全局在途状态锁、PDB 与 SLI 恶化自动开路熔断。
-
-### 回归 SRE 正传
-
-- [SRE-29｜Agent 运维完整链路工程：分级权限保护机制、可逆回滚、离线评测与防共振熔断](https://zyaochen.github.io/sre-runbook/29-agent-closed-loop-ops/)：给出 L0–L3 权限约定、可逆执行与防共振状态机。
-- [AI-18｜Agent 运行时可靠性与防失控：工具调用循环、步数/成本熔断、状态持久化与沙箱池化](https://zyaochen.github.io/sre-ai-infra/18-agent-runtime-reliability/) 与 [SEC-20｜AI 推理网关与 Agent 执行保护机制：间接提示词注入、工具最小权限、微虚机出口白名单与多租户防刷爆](https://zyaochen.github.io/sre-security/20-agent-sandbox-llm-guardrails/)：落地强类型执行沙箱、最小权限与注入防线。
-- [CTL-12｜协调循环与自动化爆炸半径：选主、reconcile 风暴、级联驱逐与速率限制](https://zyaochen.github.io/sre-control/12-reconcile-automation-blast-radius/) 与 [PM-21｜OpenAI 2024 集群瘫痪：遥测配置压垮 K8s 控制面与集群 DNS 失联](https://zyaochen.github.io/outage-anatomy/21-openai-2024-k8s-telemetry/)：剖析多控制器风暴与控制面自锁。
 
 ---
 

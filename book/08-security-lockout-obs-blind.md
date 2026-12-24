@@ -101,12 +101,6 @@ $$\text{vCPU}_{10\text{s}} = \frac{2{,}400{,}000}{10} \times 0.0028 = 672.0\text
 - **反模式 2：对齐整点续期（Zero-Jitter）叠加无上限重试**。所有工作负载对齐同一时刻触发续签会把 HSM 打至 8 倍过载，无退避重试随后把 CA 压垮成自发 DDoS。
 - **反模式 3：在东西向高并发微服务 mTLS 链路启用在线 OCSP Hard-Fail**。实时 OCSP 强校验把去中心化的双向握手强绑到单点 Responder 上，Responder 稍有抖动即引发全网新建连接自锁 [[5]](https://datatracker.ietf.org/doc/html/rfc6960)。
 
-### 回归 SRE 正传
-
-- [SEC-04｜全自动证书生命周期：ACME/cert-manager 续期水线、双证书平滑轮换、时钟偏置与过期事故复盘](https://zyaochen.github.io/sre-security/04-cert-rotation-outages/)：详解双根三阶段状态机、时钟补偿与过期自锁复盘。
-- [SEC-03｜内部 PKI 与吊销雪崩：根与中间 CA 离线分层、CRL 膨胀与 OCSP 软硬失败风暴](https://zyaochen.github.io/sre-security/03-pki-ca-revocation/)：剖析 HSM 签发边界与 OCSP 软硬失败取舍。
-- [SEC-07｜零信任网络与工作负载身份](https://zyaochen.github.io/sre-security/07-spiffe-zero-trust/) 与 [SEC-02｜TLS 1.3 与双向 mTLS 工程](https://zyaochen.github.io/sre-security/02-tls-mtls-handshake/)：落地 SDS 热重载、短周期 SVID 与握手 CPU 基线。
-
 ---
 
 ## 演练 2 · K8s 准入 Webhook 超时阻断集群自愈与扩缩容
@@ -182,12 +176,6 @@ $$L_{\text{cel,storm}} = 120 \times 0.0005 = 0.060\text{ 席位}, \qquad \frac{L
 - **反模式 2：在准入热路径同步调外部互联网服务且沿用默认 `timeoutSeconds: 10`**。外部网络一次 10 秒抖动即可通过 Little 定律 5 秒压垮全集群变更席位，连带受波及扩缩容与故障自愈。
 - **反模式 3：混沌演练只测快速返回 500 或 Connection Refused，不测 TCP 黑洞挂起**。快速失败在 2 ms 内释放席位，掩盖了满超时挂起引发的 600 席位雪崩，给评审制造虚假安全感。
 
-### 回归 SRE 正传
-
-- [SEC-15｜准入控制保护机制与防死锁设计：CEL 原生准入、failurePolicy 抉择与集群自锁复盘](https://zyaochen.github.io/sre-security/15-admission-webhook-resilience/)：系统拆解准入自举死锁、CEL 迁移与黑洞超时压测。
-- [SEC-14｜Kubernetes 控制面安全加固](https://zyaochen.github.io/sre-security/14-k8s-controlplane-security/) 与 [CTL-11｜Kubernetes 控制面过载：APF 优先级与公平性](https://zyaochen.github.io/sre-control/11-k8s-control-plane-overload/)：剖析认证鉴权链、APF 席位隔离与过载防护。
-- [PLT-11｜多租户平台隔离与噪声邻居治理](https://zyaochen.github.io/sre-platform/11-multi-tenancy-noisy-neighbors/)：落地多租户控制面配额边界。
-
 ---
 
 ## 演练 3 · 遭遇勒索或凭证泄露后的不可变保险库洁净室恢复
@@ -224,7 +212,7 @@ $$L_{\text{cel,storm}} = 120 \times 0.0005 = 0.060\text{ 席位}, \qquad \frac{L
 
 #### 第三轮（长期 · 架构根治）
 
-- **主持人追问**：「2024 年 Google Cloud 与 UniSuper 发生隐式参数误删整云连带双区共毁事故（见 [PM-15](https://zyaochen.github.io/outage-anatomy/15-gcp-unisuper-2024-deletion/)），最终靠异云独立备份绝处逢生。如何定量说服财务批复 WORM 保险库预算，并避免洁净室真用那天冷启失败？」
+- **主持人追问**：「2024 年 Google Cloud 与 UniSuper 发生隐式参数误删整云连带双区共毁事故，最终靠异云独立备份绝处逢生。如何定量说服财务批复 WORM 保险库预算，并避免洁净室真用那天冷启失败？」
 - **根治架构**：
   - 三重隔离保险库：设于独立计费、异云账号与独立身份体系（禁接企业主 SSO），采用单向拉取（Pull）叠加 S3 Object Lock Compliance 模式，即便根账号沦陷也无法在 30 天保留期内删改 [[11]](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html)。24 TiB 基线加每日 5% 增量 30 天总占 $`60.0\text{ TiB}`$，月费约 $`1{,}517.33\text{ 美元}`$，远低于百万美元级停机损失。
   - 季度断网洁净室盲测：每季度在断连主 IdP 与主云账号的沙箱实跑 Tier-0 自举、并行扫描与 WAL 回放，提前清零隐蔽的 Terraform 锁、镜像登录与 KMS 角色依赖。
@@ -265,12 +253,6 @@ $$K_{\text{probe}} = \lceil \log_2(72) \rceil = 7\text{ 轮}, \qquad V_{\text{va
 - **反模式 2：为追最短 RPO 将受感染操作系统与数据库整机快照一并恢复**。潜伏期内的 VM 与 IAM 策略被搬进洁净室，等于亲手复活持久化后门，切流后数小时即遭二次勒索 [[9]](https://csrc.nist.gov/pubs/sp/800/61/r3/final)。
 - **反模式 3：只采购 WORM 存储却从未实测断网洁净室冷启**。真事故当天才发现 Terraform 锁、镜像拉取或 KMS 角色 ARN 全绑死在旧账号，纸面 6 h RTO 沦为 3 天瘫痪。
 
-### 回归 SRE 正传
-
-- [SEC-23｜破坏性攻击与合规韧性：勒索不可变保险库、洁净室恢复与数据主权治理](https://zyaochen.github.io/sre-security/23-cyber-resilience-clean-room-compliance/)：详解逻辑气隙保险库、Compliance WORM 与洁净室编排。
-- [SEC-05｜硬件安全模块与信封加密](https://zyaochen.github.io/sre-security/05-kms-hsm-envelope/) 与 [SEC-13｜生产运维访问与不可篡改审计](https://zyaochen.github.io/sre-security/13-bastion-ssh-audit/)：夯实离线密钥分层与防擦除取证审计。
-- [PLT-20｜区域级冷启动与零依赖 Bootstrap](https://zyaochen.github.io/sre-platform/20-regional-cold-start-bootstrap/) 与 [PM-15｜Google Cloud 与 UniSuper 2024 删云复盘](https://zyaochen.github.io/outage-anatomy/15-gcp-unisuper-2024-deletion/)：剖析 Tier-0 自举顺序与异云保险库实战价值。
-
 ---
 
 ## 演练 4 · 高基数标签发布撑爆 TSDB 导致全站监控失明
@@ -281,7 +263,7 @@ $$K_{\text{probe}} = \lceil \log_2(72) \rceil = 7\text{ 轮}, \qquad V_{\text{va
 
 - **观测底座与内存基线**：多租户 Prometheus / Mimir 监控集群稳态承接 $`S_0 = 8{,}000{,}000`$ 条活跃逻辑时序，副本因子 $`RF = 3`$（共 2,400 万副本序列），分散在 $`8`$ 个 Ingester 分片上（单片 300 万条）。每片内存 $`64\text{ GiB}`$，安全红线 80%（$`51.20\text{ GiB}`$）。计入 Head 块、倒排索引（Postings）、符号表与 Go GC 余量，单条活跃序列耗内存 $`m_s = 10\text{ KiB}`$ [[13]](https://prometheus.io/docs/prometheus/latest/storage/)。稳态单片仅占 $`28.61\text{ GiB}`$（44.70%），全站 P0 SLO 告警均跑在这套共享 TSDB 上。
 - **高基数爆炸触发**：支付团队上线直方图指标 `payment_http_duration_seconds_bucket`（13 桶 + `_sum` + `_count` = 15 条序列），误将无界动态字段 `order_id` 写入标签 [[14]](https://prometheus.io/docs/practices/naming/)。每分钟 $`10{,}000`$ 个唯一 `order_id` × 15 序列 × 2 种 HTTP 方法，以 $`300{,}000\text{ 条逻辑序列/min}`$（$`5{,}000\text{ 条/s}`$）冲进共享 TSDB。
-- **二次重启死循环陷阱**：TSDB 在 Head 块落盘前把所有活跃序列持续写入本地 2 小时窗口 WAL；分片 OOM 被杀重启时必须全量重放磁盘 WAL 重建倒排索引，重启瞬时内存峰值达稳态的 $`1.4\text{ 倍}`$ [[13]](https://prometheus.io/docs/prometheus/latest/storage/)。2024 年 12 月 OpenAI 的集群瘫痪复盘也印证了失控遥测如何反噬核心控制面（见 [PM-21](https://zyaochen.github.io/outage-anatomy/21-openai-2024-k8s-telemetry/)）。
+- **二次重启死循环陷阱**：TSDB 在 Head 块落盘前把所有活跃序列持续写入本地 2 小时窗口 WAL；分片 OOM 被杀重启时必须全量重放磁盘 WAL 重建倒排索引，重启瞬时内存峰值达稳态的 $`1.4\text{ 倍}`$ [[13]](https://prometheus.io/docs/prometheus/latest/storage/)。2024 年 12 月 OpenAI 的集群瘫痪复盘也印证了失控遥测如何反噬核心控制面。
 
 ![高基数动态标签撑爆分片内存并把重启拖入回放死循环](assets/08-security-lockout-obs-blind/fig-05.svg)
 
@@ -348,12 +330,6 @@ $$M_{\text{wal,peak}} = \frac{6{,}710{,}886 \times 10 \times 1.4}{1024^2} = 89.6
 - **反模式 2：试图靠「回滚发布 + 原地反复重启」解救已 OOM 的 TSDB**。忽视 WAL 重放 1.4 倍峰值只会在 `CrashLoopBackOff` 中浪费数小时黄金恢复窗 [[13]](https://prometheus.io/docs/prometheus/latest/storage/)。
 - **反模式 3：只在存储端事后加内存，不在采集边缘与 SDK 设硬上限**。数据一旦写进 WAL 就已引爆倒排索引，必须在 OTel Collector 与 SDK 最外层就地拦截异常配置 [[15]](https://opentelemetry.io/docs/collector/resiliency/)。
 
-### 回归 SRE 正传
-
-- [OBS-06｜时序引擎内部解剖：Gorilla 压缩、倒排索引与 WAL 回放内存峰值](https://zyaochen.github.io/sre-observability/06-tsdb-gorilla-internals/)：深挖单序列内存构成与 WAL 重启峰值机理。
-- [OBS-07｜高基数内存爆炸与限流保护机制：乘法放大、Series Churn 与 Relabel 拦截](https://zyaochen.github.io/sre-observability/07-cardinality-explosion/)：落地多租户配额、基数校验机制与 Native Histogram。
-- [OBS-03｜采集网关流水线与背压控制](https://zyaochen.github.io/sre-observability/03-collector-pipeline-backpressure/) 与 [PM-21｜OpenAI 2024 集群瘫痪：遥测配置压垮控制面](https://zyaochen.github.io/outage-anatomy/21-openai-2024-k8s-telemetry/)：筑牢 Collector 背压防线并吸取遥测反噬教训。
-
 ---
 
 ## 演练 5 · 监控告警系统与业务共享同一区域/认证故障域
@@ -363,7 +339,7 @@ $$M_{\text{wal,peak}} = \frac{6{,}710{,}886 \times 10 \times 1.4}{1024^2} = 89.6
 以下为本次桌面推演的场景与示意参数（所有数值均可由 `calc/08.py` 复算）：
 
 - **共因耦合现状**：企业将统一监控平台（TSDB + Alertmanager + Grafana + 自建值班网关）全量部署在主业务所在 Region-A，工程师登录统一依赖同区的企业 SSO/OIDC IdP，告警经同区出口 NAT 发往内部聊天软件。单区域年均不可用概率按 99.9% 折算为 $`p_A = p_B = 10^{-3}`$（年均 8.76 h）；即便跨云部署，若共享同一全球配置流水线仍存在约 $`\beta = 5\%`$ 的共因失效因子。
-- **沉默的 22 分钟**：某工作日下午 Region-A 发生底层网络与认证中断（呼应 AWS S3 状态页自依赖 [PM-06](https://zyaochen.github.io/outage-anatomy/06-aws-s3-2017-typo-restart/)、Meta 骨干撤回连带内部认证锁死 [PM-01](https://zyaochen.github.io/outage-anatomy/01-meta-2021-bgp-lockout/) 与 Datadog 底层升级致多区失明 [PM-20](https://zyaochen.github.io/outage-anatomy/20-datadog-2023-systemd-blind/) [[16]](https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/)）。故障前 22 分钟零 P0 告警，直到大客户致电客服才人工升级；工程师登录监控与切流台时又因主 SSO 挂死被锁在门外。
+- **沉默的 22 分钟**：某工作日下午 Region-A 发生底层网络与认证中断（呼应 AWS S3 状态页自依赖 PM-06、Meta 骨干撤回连带内部认证锁死 PM-01 与 Datadog 底层升级致多区失明 PM-20 [[16]](https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/)）。故障前 22 分钟零 P0 告警，直到大客户致电客服才人工升级；工程师登录监控与切流台时又因主 SSO 挂死被锁在门外。
 - **预算与带宽约束**：业务 SLO 99.99%（30 天错误预算 $`4.32\text{ min}`$）。Region-A 原始全量遥测流（日志 + 全链路 + 明细指标）带宽 $`12\text{ Gbps}`$；剥离出的 Tier-0 核心黄金信号摘要仅需 $`5\text{ Mbps}`$。跨云出口流量单价按 $`0.09\text{ 美元/GB}`$ 估算。
 
 ![观测故障域解耦用万分之四带宽成本换取两分钟盲区止损](assets/08-security-lockout-obs-blind/fig-06.svg)
@@ -427,14 +403,8 @@ $$V_{\text{tier0}} = 1{,}620\text{ GB/月} \implies 145.80\text{ 美元/月}\;(\
 ### 致命反模式
 
 - **反模式 1：把「零告警响起」当成「系统健康」**。共因故障域下的全区中断恰好表现为彻底寂静，缺少外部 Dead Man's Switch 反查的监控体系总在最关键的 20 分钟缺席 [[19]](https://prometheus.io/docs/alerting/latest/alertmanager/) [[17]](https://sre.google/sre-book/practical-alerting/)。
-- **反模式 2：异云部署了元监控，却让鉴权、告警出口或配置下发绕回主区**。2021 年 Meta 故障中认证与运维工具连带自锁正是此类共因写照（见 [PM-01](https://zyaochen.github.io/outage-anatomy/01-meta-2021-bgp-lockout/)）；只要留一条回环依赖，异云监控实战即失效。
+- **反模式 2：异云部署了元监控，却让鉴权、告警出口或配置下发绕回主区**。2021 年 Meta 故障中认证与运维工具连带自锁正是此类共因写照；只要留一条回环依赖，异云监控实战即失效。
 - **反模式 3：不分层直接提报 12 Gbps 全量跨云搬迁，被成本否决后原地裸奔**。剥离万分之四带宽（5 Mbps）的 Tier-0 生命体征逃生，即可花 145.80 美元/月拿到 99.9% 的保命价值 [[18]](https://aws.amazon.com/builders-library/instrumenting-distributed-systems-for-operational-visibility/)。
-
-### 回归 SRE 正传
-
-- [OBS-05｜观测系统自身的独立故障域：Dead Man's Switch 心跳、带外控制面解耦与公开监控失明复盘](https://zyaochen.github.io/sre-observability/05-meta-monitoring-plane/)：完整展开元监控独立拓扑与 Watchdog 工程实践。
-- [OBS-13｜黑盒拨测与真实用户体验（RUM）](https://zyaochen.github.io/sre-observability/13-synthetic-rum-blackbox/) 与 [SRE-06｜告警与值班：燃烧率告警、降噪与可持续 on-call](https://zyaochen.github.io/sre-runbook/06-alerting-oncall/)：夯实全球多数派黑盒判据与告警降噪。
-- [PLT-08｜应急变更通道与 Break-Glass 工程](https://zyaochen.github.io/sre-platform/08-break-glass-emergency-delivery/)、[PM-20｜Datadog 2023 监控失明复盘](https://zyaochen.github.io/outage-anatomy/20-datadog-2023-systemd-blind/) 与 [PM-06｜AWS S3 2017 状态页自依赖](https://zyaochen.github.io/outage-anatomy/06-aws-s3-2017-typo-restart/)：复盘离线 Break-Glass 与状态页自依赖历史教训。
 
 ---
 

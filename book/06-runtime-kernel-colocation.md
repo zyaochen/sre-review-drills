@@ -101,12 +101,6 @@ $$T_{\text{gc,100}} = \frac{2.4 \times 1024}{320} = 7.68\text{ s}, \qquad T_{\te
 - **反模式 2：`livenessProbe` 与 `readinessProbe` 共用短超时与深依赖路径**。集群波峰抖动时 Kubelet 会批量 `SIGKILL` 存活 Pod，叠加 JVM 冷启与 JIT 预热暴击 CPU，把 30 秒抖动拖成半小时连环震荡。
 - **反模式 3：Go 容器单方面调高 `GOGC` 却不配 `GOMEMLIMIT`**。突发流量或在途对象翻倍时堆内存毫无刹车地超出 `memory.max` 触发 OOM Killer 强杀 [[7]](https://go.dev/doc/gc-guide)。
 
-### 回归 SRE 正传
-
-- [RT-01｜JVM 内存模型与 GC 停顿 SRE：G1、ZGC、堆外内存与容器限额对齐](https://zyaochen.github.io/sre-runtime/01-jvm-memory-gc-sre/)：详述 G1 Humongous 晋升失败与分代 ZGC 预算核对。
-- [RT-02｜Go 运行时内存、GC 与 GMP 调度：GOGC、GOMEMLIMIT、大对象与调度器卡顿](https://zyaochen.github.io/sre-runtime/02-go-runtime-gc-scheduler/)：拆解 Pacer、Mark Assist 与 `GOMEMLIMIT` 调优边界。
-- [CTL-08｜熔断与异常摘除的动态行为：半开探测、恢复振荡、摘除上限与负载均衡联动](https://zyaochen.github.io/sre-control/08-circuit-breaker-outlier/) 与 [RT-20｜进程级自保、局部降级与安全重启策略](https://zyaochen.github.io/sre-runtime/20-service-degradation-self-healing/)：对照 Panic Threshold 选型与防共振策略。
-
 ---
 
 ## 演练 2 · HTTP/2 单连接多路复用队头阻塞与连接池耗尽：70 路并发为何在千分之一丢包下锁死
@@ -195,12 +189,6 @@ $$P_{\text{loss,quic}} = 1 - (1 - 0.001)^{23} = 2.27\%, \qquad L_{\text{quic}} =
 - **反模式 2：L4 VIP 后跑 HTTP/2 或 gRPC 长连接却不设 `MAX_CONNECTION_AGE`**。L4 仅在建连时哈希选路，扩容出的新副本零流量空转，老副本直接打爆 [[10]](https://grpc.io/docs/guides/keepalive/)。
 - **反模式 3：在同机房短 RTT 零丢包链路盲目全量切 HTTP/3（QUIC）**。同机房私网 RTT 低于 0.5 ms，TCP 借助网卡 TSO/GRO 卸载吞吐极高；强上用户态 QUIC 既让 CPU 翻倍又易触发网络设备 UDP 限速。
 
-### 回归 SRE 正传
-
-- [RT-09｜HTTP/1.1、HTTP/2 与 gRPC 客户端运维：长连接失衡、多路复用队头阻塞与保活断流](https://zyaochen.github.io/sre-runtime/09-http-grpc-client-pooling/)：详解连接池分片算术、流控与 Keepalive 陷阱。
-- [NET-03｜TCP 传输与拥塞控制：握手挥手、BDP、重传、CUBIC 与 BBR](https://zyaochen.github.io/sre-network/03-tcp-congestion/) 与 [NET-04｜UDP、QUIC 与应用层握手：DNS 全链路、TLS 1.3 与 HTTP/3](https://zyaochen.github.io/sre-network/04-udp-quic-dns-tls/)：对照 Mathis 上界与 QUIC 消除 HOL 细节。
-- [NET-16｜南北网关与东西网格：Gateway API、Envoy、Sidecar 与 Ambient Mesh](https://zyaochen.github.io/sre-network/16-gateway-service-mesh/)：落地 L7 请求级负载均衡破除长连粘滞。
-
 ---
 
 ## 演练 3 · cgroups v2 CPU 节流与 PSI 飙升：平均利用率 30% 为何频繁冻结 87.5 毫秒
@@ -274,12 +262,6 @@ $$T_{\text{burn}} = \frac{200}{16} = 12.50\text{ ms}, \qquad T_{\text{freeze}} =
 - **反模式 1：见 CPU 节流与 P99 飙升就盲目 HPA 横向翻倍副本**。扩副本不改变单个 Pod 200 ms 配额墙，单次 300 ms 微突发照样在 12.5 ms 后撞墙冻结 87.5 ms，纯烧成倍算力预算。
 - **反模式 2：全局把 `cpuCFSQuotaPeriod` 从 100 ms 一刀切缩到 20 ms**。单期配额同步缩至 40 ms，大突发被迫跨 8 期挨 7 次抢占冻结，端到端从 106.25 ms 倒退至 141.25 ms。
 - **反模式 3：迷信 Guaranteed QoS 给所有微服务硬配 `requests.cpu == limits.cpu`**。缺乏独占绑核与突发桶的硬 CPU 上限是 100 ms 整倍数尾延迟尖刺的头号制造机 [[12]](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/)。
-
-### 回归 SRE 正传
-
-- [SYS-11｜cgroups v2 与资源配额：CPU 节流真相、Memory 水线、I/O 权重与 PSI](https://zyaochen.github.io/sre-system/11-cgroups-v2-psi/)：剖析 `cpu.max`、`cpu.max.burst` 与 PSI 口径。
-- [SYS-02｜进程线程与调度器：CFS 到 EEVDF、负载计算、抢占毛刺与 D 状态进程](https://zyaochen.github.io/sre-system/02-process-scheduler/) 与 [RT-05｜线程池、工作窃取与进程内舱壁](https://zyaochen.github.io/sre-runtime/05-thread-pools-bulkheads/)：梳理线程失配与上下文切换代价。
-- [PLT-11｜多租户平台隔离与噪声邻居治理：APF 优先级公平、配额超卖、Namespace 边界与虚拟集群](https://zyaochen.github.io/sre-platform/11-multi-tenancy-noisy-neighbors/)：对照多租户分层隔离架构。
 
 ---
 
@@ -358,12 +340,6 @@ $$M_{\text{claim}} = 120.0 + 80.0 + 51.2 + 6.0 = 257.2\text{ GiB} > 256.0\text{ 
 - **反模式 2：在 cgroups v1 用 `blkio` 限制离线缓冲写**。v1 `blkio` 仅管 `O_DIRECT`，所有 buffered write 经由 root cgroup 的 `kworker` 刷盘完全绕过限速，混部必须升 cgroups v2 [[11]](https://docs.kernel.org/admin-guide/cgroup-v2.html)。
 - **反模式 3：只调高 Kubelet 驱逐水线却放任 `vm.dirty_ratio = 20%`**。Kubelet 10 秒巡检赶不上 21.30 秒超出脏页墙引发的全机 D 状态卡死，内核主动封顶永远先于用户态驱逐。
 
-### 回归 SRE 正传
-
-- [SYS-03｜虚拟内存与回收：页表、TLB、HugePages、Direct Reclaim 与 OOM Killer](https://zyaochen.github.io/sre-system/03-virtual-memory-oom/) 与 [SYS-04｜文件系统与存储 I/O：VFS、脏页回写、io_uring、blk-mq 与 NVMe 尾延迟](https://zyaochen.github.io/sre-system/04-vfs-block-nvme/)：解剖脏页阻塞与 Refault 机理。
-- [SYS-15｜Kubelet 资源治理：QoS 分级、WorkingSet 口径、驱逐水线与容器 OOM 归因](https://zyaochen.github.io/sre-system/15-kubelet-qos-eviction/) 与 [SYS-16｜在离线混部与干扰治理：L3 Cache/内存带宽隔离（RDT）、BPF 调度器与算力回收](https://zyaochen.github.io/sre-system/16-colocation-isolation/)：梳理混部全栈软硬件隔离。
-- [RT-04｜原生内存分配器与容器 OOM 谜题：glibc malloc、jemalloc、tcmalloc 与 RSS 虚高](https://zyaochen.github.io/sre-runtime/04-native-allocators-offheap/)：区分 WorkingSet 虚高与真实泄漏。
-
 ---
 
 ## 演练 5 · K8s 滚动发布优雅下线 502 毛刺：EndpointSlice 异步竞态与排空时间预算
@@ -399,7 +375,7 @@ $$M_{\text{claim}} = 120.0 + 80.0 + 51.2 + 6.0 = 257.2\text{ GiB} > 256.0\text{ 
 
 - **主持人追问**：「若控制面因遥测风暴过载导致 EndpointSlice 同步退化至 15 秒，静态 10 秒 `preStop` 会不会破防？怎么建纵深防御？」
 - **根治架构**：
-  - 汲取 2024 年 OpenAI 控制面过载教训（见 [PM-21](https://zyaochen.github.io/outage-anatomy/21-openai-2024-k8s-telemetry/)），叠加三层防御：第一，网关仅针对未触达业务逻辑的连接级失败（`connect-failure,refused-stream`）配 1 次换机重试，严禁对非幂等写 `5xx`/`reset` 重试；第二，数千 Pod 集群由 O(N) iptables 迁移至 IPVS 或 Cilium eBPF Socket LB 压低同步尾延迟，并将 EndpointSlice 同步 P99 > 3 s 接入发布自动熔断闸门；第三，准入策略（Kyverno/OPA）强制校验核心服务配齐 `preStop` 与 `grace >= 45s`，满压滚动零 502 列为上线红线。
+  - 汲取 2024 年 OpenAI 控制面过载教训，叠加三层防御：第一，网关仅针对未触达业务逻辑的连接级失败（`connect-failure,refused-stream`）配 1 次换机重试，严禁对非幂等写 `5xx`/`reset` 重试；第二，数千 Pod 集群由 O(N) iptables 迁移至 IPVS 或 Cilium eBPF Socket LB 压低同步尾延迟，并将 EndpointSlice 同步 P99 > 3 s 接入发布自动熔断闸门；第三，准入策略（Kyverno/OPA）强制校验核心服务配齐 `preStop` 与 `grace >= 45s`，满压滚动零 502 列为上线红线。
 
 ### 快速量级估算
 
@@ -438,12 +414,6 @@ $$\Delta T_{\text{rollout}} = 10 \times (10 + 10) = 200\text{ s} = 3.33\text{ mi
 - **反模式 1：误以为 `preStop` 跑完才开始算 `terminationGracePeriodSeconds`**。若 `preStop 15s + drain 20s` 配默认 30 s 宽限，排空第 15 秒即遭 `SIGKILL` 强杀丢事务 [[18]](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/)。
 - **反模式 2：在无 Shell 的 Distroless 镜像写 `preStop: ["sh", "-c", "sleep 10"]`**。镜像无 `/bin/sh` 致钩子报错后立刻发 `SIGTERM` 静默失效，须用应用内置命令或 K8s 1.30+ 原生 `preStop.sleep` [[18]](https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/)。
 - **反模式 3：收 `SIGTERM` 后对在途请求直接回 503 或暴力 `RST`**。非幂等支付接口已入状态机却暴力断连，会诱发客户端重放造成重复扣款与资金对账错乱。
-
-### 回归 SRE 正传
-
-- [RT-17｜优雅启动、预热与零中断停机：JIT 预热、端点收敛竞态、SIGTERM 排空预算与探针陷阱](https://zyaochen.github.io/sre-runtime/17-graceful-shutdown-startup-probes/)：完整拆解多语言优雅停机与 `GOAWAY` 排空模板。
-- [NET-15｜Kubernetes 服务转发：从 iptables、IPVS、nftables 到 eBPF Socket LB](https://zyaochen.github.io/sre-network/15-k8s-service-ebpf/) 与 [PLT-10｜Kubernetes 舰队升级与 API 弃用治理：原地升级 vs 蓝绿重建、节点滚动排空与 PDB 死锁](https://zyaochen.github.io/sre-platform/10-k8s-fleet-upgrades-lifecycle/)：对照规则同步尾延迟与滚动排空保护机制。
-- [PM-21｜OpenAI 2024 集群瘫痪：遥测配置压垮 K8s 控制面与集群 DNS 失联](https://zyaochen.github.io/outage-anatomy/21-openai-2024-k8s-telemetry/)：复盘控制面过载击穿端点同步假设。
 
 ---
 

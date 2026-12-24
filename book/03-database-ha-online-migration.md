@@ -100,12 +100,6 @@ $$\text{RTO}_{\text{single}} = \frac{1{,}950.0}{15.0} + 15.0 = 145.0\text{ s}, \
 - **反模式 2：把人为压低至 1 秒超时的半同步当成严格 RPO=0 保障**。单次 1 秒抖动即触发静默异步降级 [[2]](https://dev.mysql.com/doc/refman/8.4/en/replication-semisync.html)，只在风平浪静时满足承诺，却在故障前夕悄然失效。
 - **反模式 3：旧主复活后直接重挂进集群或盲目跳过 GTID**。未送达的 18 秒游离事务已形成独立分叉历史，直接并网会污染复制拓扑并在后续反切时反向覆盖新订单 [[1]](https://dev.mysql.com/doc/refman/8.4/en/replication-gtids.html) [[3]](https://github.blog/news-insights/company-news/oct21-post-incident-analysis/)。
 
-### 回归 SRE 正传
-
-- [DATA-10｜主从复制与高可用切换：半同步退化、复制延迟雪崩、GTID 无损选主与代理层防脑裂](https://zyaochen.github.io/sre-data/10-mysql-pg-replication-ha/)：系统拆解 `AFTER_SYNC` 状态机、GTID 游离事务与代理围栏。
-- [DATA-01｜B+Tree 与 LSM-Tree 物理解剖：页分裂、WAL/fsync 持久性约定与写放大](https://zyaochen.github.io/sre-data/01-btree-lsm-wal/) 与 [SRE-11｜容灾的目标：RTO/RPO、容灾等级与成本](https://zyaochen.github.io/sre-runbook/11-dr-objectives/)：建立刷盘持久性约定与 RPO/RTO 成本模型。
-- [PM-11｜GitHub 2018 43 秒闪断：跨洋光缆抖动如何演变为 24 小时 MySQL 脑裂](https://zyaochen.github.io/outage-anatomy/11-github-2018-split-brain/)：对照真实生产切主游离事务分叉与离线对账全过程。
-
 ---
 
 ## 演练 2 · 十亿行核心表在线 DDL 触发元数据锁队列雪崩：MDL 阻塞链与从库限速墙
@@ -179,12 +173,6 @@ $$Q_{\text{cut,peak}} = 9{,}600 \times 0.25 = 2{,}400\;(200.0\%\text{ 池}), \qq
 - **反模式 1：把 `ALGORITHM=INPLACE, LOCK=NONE` 误当成生产零阻塞**。准备校验与提交切换元数据阶段仍须获取排他 MDL [[6]](https://dev.mysql.com/doc/refman/8.4/en/innodb-online-ddl.html)，表上只要存在一条滞留长事务，毫秒级切换就会变成全库级联瘫痪。
 - **反模式 2：沿用默认 1 年 `lock_wait_timeout` 裸跑主库 DDL**。无短超时退让机制的排他锁等待会死守队头，125 ms 内吃干全站连接池并将 1 秒变更放大成数十分钟停服 [[5]](https://dev.mysql.com/doc/refman/8.4/en/metadata-locking.html)。
 - **反模式 3：按主库 NVMe 余量给影子表迁移放开限速**。主库多核写入远快于从库回放，盲目拉高拷贝速率会让从库每 10 分钟就攒下 38.09 GiB 积压（停迁后仍需 18.57 分钟追平），直接击穿读库新鲜度与容灾切主窗口。
-
-### 回归 SRE 正传
-
-- [DATA-11｜水平分片与无锁变更：一致性哈希与双写迁移、gh-ost 在线 DDL 与元数据锁（MDL）阻塞链](https://zyaochen.github.io/sre-data/11-sharding-online-ddl/)：详述 MDL 兼容矩阵、`gh-ost` 架构与两步原子切表。
-- [DATA-02｜事务隔离与并发控制：MVCC 快照、间隙锁死锁、写偏序与长事务膨胀](https://zyaochen.github.io/sre-data/02-mvcc-locks-isolation/) 与 [DATA-04｜连接池、执行计划与雪崩保护：Little 定律算池容量](https://zyaochen.github.io/sre-data/04-pool-slowquery-overload/)：剖析长事务危害与连接池容量公式。
-- [SRE-09｜变更是头号故障源：发布、灰度、回滚与冻结](https://zyaochen.github.io/sre-runbook/09-change-management/)：建立数据库变更自动校验机制与窗口治理。
 
 ---
 
@@ -261,12 +249,6 @@ $$N_{\text{zombie}} = 2 \times \frac{8{,}000}{200} \times 30 = 2{,}400\text{ 条
 - **反模式 2：把配置中心推送当成切写零双写的唯一锁**。未在旧数据库存储层施加 `super_read_only` 与单调递增 Fencing Token 的切换，必然被滞后僵尸 Pod 偷偷写入不可追踪的孤儿数据 [[10]](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)。
 - **反模式 3：单向切写后立刻切断旧库同步通路**。大量分片路由与热点 Bug 只在全量切写数小时后暴露，没有反向 CDC 的单程票迁移会把团队锁进「不回退全站瘫痪、硬回退永久丢资金」的绝境 [[9]](https://vitess.io/docs/reference/vreplication/vreplication/)。
 
-### 回归 SRE 正传
-
-- [DATA-09｜跨服务数据一致性：2PC 阻塞窗口、Transactional Outbox、Saga 补偿、幂等键与实时对账](https://zyaochen.github.io/sre-data/09-2pc-saga-outbox/)：夯实单一信源、幂等键与增量对账底座。
-- [DATA-07｜物理时钟、租约与脑裂防护：NTP/PTP 跃变、GC 停顿越界、Fencing Token 与 TrueTime 误差界](https://zyaochen.github.io/sre-data/07-clock-lease-fencing/) 与 [DATA-13｜异地多活数据面：CDC 延迟保护与跨地域对账](https://zyaochen.github.io/sre-data/13-multi-region-data-reconcile/)：深化存储侧围栏与 CDC 对账协议。
-- [PLT-23｜计划内大规模迁移与退服工程：整机房搬迁、双写对账、僵尸流量清理与下线验收](https://zyaochen.github.io/sre-platform/23-large-scale-migration-decommissioning/)：规范迁移校验机制、僵尸流量清理与退服验收。
-
 ---
 
 ## 演练 4 · Raft/Paxos 多数派遭遇单节点慢盘引发选主抖动：Pre-Vote 与磁盘隔离
@@ -338,12 +320,6 @@ $$\text{Margin}_{\text{healthy}} = \frac{1{,}000}{8} = 125.0\times, \qquad \text
 - **反模式 1：误以为多数派天然免疫单节点 Fail-Slow 灰故障**。共识容错模型针对宕机停止设计 [[12]](https://raft.github.io/raft.pdf)，生产中比直接死机更危险的是「慢到错过心跳却仍能发出高任期拉票」的慢盘节点 [[14]](https://www.usenix.org/system/files/conference/fast18/fast18-gunawi.pdf)。
 - **反模式 2：暴力放大 `election-timeout` 掩盖存储尾延迟**。把超时拉到 10 秒虽压住抖动告警，却在真实主节点断电时制造长达 20 秒的控制面真空，诱发全局租约雪崩 [[13]](https://etcd.io/docs/v3.5/tuning/)。
 - **反模式 3：把 Raft WAL 与容器日志、镜像或 Compaction 混部在同一块 SSD**。顺序大写入打满 NVMe 写缓冲会让小块 `fsync` 尾延迟放大百倍，直接击穿元数据控制面生命线 [[11]](https://etcd.io/docs/v3.5/op-guide/hardware/)。
-
-### 回归 SRE 正传
-
-- [DATA-06｜多数派共识算术：Raft 选主与日志提交、ReadIndex 线性一致读、Pre-Vote 与网络分区行为](https://zyaochen.github.io/sre-data/06-raft-paxos-quorum/)：深挖 Pre-Vote、CheckQuorum 与多数派顺序统计延迟。
-- [DATA-08｜元数据控制面高可用：etcd BoltDB 配额锁死、碎片压缩、Watch 内存风暴与 ZooKeeper 会话闪断](https://zyaochen.github.io/sre-data/08-etcd-zk-controlplane/) 与 [PM-14｜Roblox 2021 73 小时大停机：Consul 流式竞争、BoltDB 膨胀与遥测死锁](https://zyaochen.github.io/outage-anatomy/14-roblox-2021-consul-73h/)：对照元数据持久化雪崩事故。
-- [SYS-04｜文件系统与存储 I/O：VFS、脏页回写、io_uring、blk-mq 与 NVMe 尾延迟](https://zyaochen.github.io/sre-system/04-vfs-block-nvme/) 与 [SYS-11｜cgroups v2 与资源配额：I/O 权重与 PSI](https://zyaochen.github.io/sre-system/11-cgroups-v2-psi/)：落地内核级 I/O 队列与 PSI 观测隔离。
 
 ---
 
@@ -423,12 +399,6 @@ $$\text{RTO}_{\text{cow,1h}} = 2.0 + \frac{3{,}600 \times 60}{220 \times 60} + 5
 - **反模式 1：把高可用流复制热备当成防误删备份**。流复制应对的是硬件与可用区故障，对逻辑误删则是毫秒级放大器 [[17]](https://www.postgresql.org/docs/current/warm-standby.html)，缺乏延迟隔离与只读时间点快照的高可用集群遇一次笔误即全军覆没。
 - **反模式 2：只盯备份任务是否绿灯，从不实测全量恢复耗时**。全备写入成功不代表能在 30 分钟内拉起 6 TiB 数据加 14 小时 WAL [[18]](https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/) [[20]](https://sre.google/sre-book/data-integrity/)，未经恢复演练验证的 RTO 合同纯属纸面合规。
 - **反模式 3：盲目拉长延迟从库窗口却不核算追平速率与本地 WAL 空间**。给写密集库配 6–12 小时延迟从库不仅会因单线程回放失守 RTO，还极易撑爆本地 `pg_wal` 分区导致复制静默中断。
-
-### 回归 SRE 正传
-
-- [DATA-05｜静默损坏、逻辑误删与 PITR 恢复：端到端校验和、物理快照、日志回放速度与恢复演练算术](https://zyaochen.github.io/sre-data/05-corruption-backup-pitr/)：系统推导物理快照、WAL 回放带宽墙与多层数据保护。
-- [SRE-14｜数据面高可用：数据库、缓存、KV 的副本、一致性与故障域](https://zyaochen.github.io/sre-runbook/14-data-plane-ha/) 与 [SRE-16｜演练与混沌工程：从 game day 到持续验证](https://zyaochen.github.io/sre-runbook/16-chaos-drills/)：把数据面高可用边界与持续自动化恢复演练落到日常节奏。
-- [PM-12｜GitLab.com 2017 误删主库：五道备份防线为何在关键时刻集体失灵](https://zyaochen.github.io/outage-anatomy/12-gitlab-2017-db-backup-fail/)：复盘误删主库后五道备份防线连环失灵的真实历史教训。
 
 ---
 

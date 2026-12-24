@@ -95,13 +95,7 @@ $$\text{RTO}_{\text{restore}} = \frac{12 \times 1{,}024 \times 1{,}024}{250} = 5
 
 - **反模式 1：把 `prevent_destroy = true` 当成万能防删锁**。当整个 `resource` 或 `module` 块被重构删掉或 `count = 0` 时，配置树内已无该声明，销毁请求仍会下发 [[3]](https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle)。必须由 OPA 审查 `plan.json` 并叠加云端 IAM/SCP 显式拒绝备用保护。
 - **反模式 2：启用无人值守的夜间自动 Apply 纠正漂移**。自动回写会在值班人员毫无察觉时把凌晨手工路由或安全组急救补丁抹平，二次触发故障。漂移巡检必须默认只读，回写方向必须由人裁决。
-- **反模式 3：常规自动化角色持有核心库与加密密钥删除权**。2024 年 Google Cloud 与 UniSuper 双区域私有云误删事件表明，自动化编排缺少空白参数校验与批量删除硬拦截时足以穿透多区冗余（见 [PM-15](https://zyaochen.github.io/outage-anatomy/15-gcp-unisuper-2024-deletion/)）[[5]](https://cloud.google.com/blog/products/infrastructure/details-of-google-cloud-gcve-incident)。
-
-### 回归 SRE 正传
-
-- [PLT-01｜IaC 状态管理、锁与爆炸半径：Terraform/OpenTofu State 切分与误删防线](https://zyaochen.github.io/sre-platform/01-iac-state-blast-radius/) 与 [PLT-02｜基础设施漂移、手动急救与状态对账：Drift 检测、盲目回写灾难与导入治理](https://zyaochen.github.io/sre-platform/02-config-drift-reconciliation/)：系统展开分层 State 与无损对账剧本。
-- [SRE-20｜一切即代码：IaC、GitOps、策略即代码与平台工程](https://zyaochen.github.io/sre-runbook/20-everything-as-code/) 与 [SEC-08｜细粒度授权与策略引擎：RBAC/ABAC/Zanzibar 关系模型、云 IAM 提权路径收敛与 OPA 评估延迟治理](https://zyaochen.github.io/sre-security/08-iam-rbac-policy/)：落地 OPA 策略即代码与 IAM/SCP 权限边界。
-- [PM-15｜Google Cloud 与 UniSuper 2024 删云：空白参数隐式 TTL 与双区共毁](https://zyaochen.github.io/outage-anatomy/15-gcp-unisuper-2024-deletion/)：复盘自动化隐式默认值与异账号不可变备份教训。
+- **反模式 3：常规自动化角色持有核心库与加密密钥删除权**。2024 年 Google Cloud 与 UniSuper 双区域私有云误删事件表明，自动化编排缺少空白参数校验与批量删除硬拦截时足以穿透多区冗余[[5]](https://cloud.google.com/blog/products/infrastructure/details-of-google-cloud-gcve-incident)。
 
 ---
 
@@ -174,15 +168,9 @@ $$V_{\text{total}} = 600 \times 5.0332 = 3{,}019.90\text{ Gbit}, \qquad T_{\text
 
 ### 致命反模式
 
-- **反模式 1：回滚流程强绑重新编译与全量 CI**。健康态即吞掉近半个月度预算，依赖源或 CI 波动时更直接瘫痪 [[6]](https://sre.google/sre-book/release-engineering/)。2012 年 Knight Capital 升级漏发后缺乏确定性不可变切换，回滚反放大故障并在 45 分钟内损失 4.4 亿美元（见 [PM-19](https://zyaochen.github.io/outage-anatomy/19-knight-capital-2012-deploy/)）。
-- **反模式 2：应急通道与业务共享同一套 SSO、DNS 或骨干网**。2021 年 Meta 全球断联中，内部鉴权与运维工具依赖已撤回 BGP 的同一套骨干网，抢救通道自身被物理自锁（见 [PM-01](https://zyaochen.github.io/outage-anatomy/01-meta-2021-bgp-lockout/)）[[11]](https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/)。
+- **反模式 1：回滚流程强绑重新编译与全量 CI**。健康态即吞掉近半个月度预算，依赖源或 CI 波动时更直接瘫痪 [[6]](https://sre.google/sre-book/release-engineering/)。2012 年 Knight Capital 升级漏发后缺乏确定性不可变切换，回滚反放大故障并在 45 分钟内损失 4.4 亿美元。
+- **反模式 2：应急通道与业务共享同一套 SSO、DNS 或骨干网**。2021 年 Meta 全球断联中，内部鉴权与运维工具依赖已撤回 BGP 的同一套骨干网，抢救通道自身被物理自锁[[11]](https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/)。
 - **反模式 3：不暂停协调器手改集群，或暂停后无限期忘开**。前者触发人机拉锯覆写，后者累积数月暗漂移并在下次发布集中引爆。
-
-### 回归 SRE 正传
-
-- [PLT-05｜CI/CD 流水线可用性与自依赖破局：当发布系统挂在事故同一条船上](https://zyaochen.github.io/sre-platform/05-cicd-pipeline-resilience/) 与 [PLT-08｜应急变更通道与 Break-Glass 工程：离线回滚、静态配置逃生与事后状态回填](https://zyaochen.github.io/sre-platform/08-break-glass-emergency-delivery/)：详述独立故障域逃生通道与回填完整链路。
-- [PLT-06｜制品库、镜像分发与大规模拉取风暴：OCI Registry 高可用、限流熔断与 P2P 加速](https://zyaochen.github.io/sre-platform/06-artifact-registry-image-distribution/) 与 [PLT-07｜大规模 GitOps 协调运维：ArgoCD/Flux 同步瓶颈、仓库结构与防全局错配](https://zyaochen.github.io/sre-platform/07-gitops-at-scale/)：剖析 LKG 本地钉留、P2P 与 ArgoCD 安全暂停。
-- [PM-01｜Meta 2021 全球断联：骨干命令、BGP 撤回与物理自锁](https://zyaochen.github.io/outage-anatomy/01-meta-2021-bgp-lockout/) 与 [PM-19｜Knight Capital 2012 45 分钟崩盘：单机漏发、休眠标志复活与回滚放大](https://zyaochen.github.io/outage-anatomy/19-knight-capital-2012-deploy/)：对照真实案例剖析自依赖锁死与回滚放大。
 
 ---
 
@@ -262,13 +250,7 @@ $$\text{MaxBlast}_{\text{R1}} = \frac{4}{240} = 1.67\%\;(-90.00\%), \qquad Q_{\t
 
 - **反模式 1：强行对已升级控制面执行跨次版本原地降级**。etcd 写入新版 Schema 后原地降级极易引发控制面崩溃 [[12]](https://kubernetes.io/releases/version-skew-policy/)，必须靠前置扫描与 Ring 0/1 浸泡拦雷。
 - **反模式 2：按字母序切波次把同业务多活集群放进同一批**。一旦踩中插件兼容性缺陷，互为冗余的多个 Cell 同时丧失协调能力。
-- **反模式 3：拖到 EOL 临期突击大并发升级且不设自动熔断**。OpenAI 2024 集群瘫痪同样警示了控制面批量变更缺少灰度熔断时，CoreDNS 与控制面会在数分钟内连环失联（见 [PM-21](https://zyaochen.github.io/outage-anatomy/21-openai-2024-k8s-telemetry/)）。
-
-### 回归 SRE 正传
-
-- [PLT-09｜多集群舰队架构与规模拐点：单大集群上限、Cell 化拆分与跨集群流量治理](https://zyaochen.github.io/sre-platform/09-multi-cluster-fleet-architecture/) 与 [PLT-10｜Kubernetes 舰队升级与 API 弃用治理：原地升级 vs 蓝绿重建、节点滚动排空与 PDB 死锁](https://zyaochen.github.io/sre-platform/10-k8s-fleet-upgrades-lifecycle/)：全面展开舰队波次、蓝绿节点池与 API 弃用治理。
-- [SRE-18｜Kubernetes 时代的 SRE：控制循环、声明式与工作负载生命周期](https://zyaochen.github.io/sre-runbook/18-kubernetes-sre/) 与 [CTL-12｜协调循环与自动化爆炸半径：选主、reconcile 风暴、级联驱逐与速率限制](https://zyaochen.github.io/sre-control/12-reconcile-automation-blast-radius/)：深入舰队编排速率限制与自动熔断。
-- [PM-21｜OpenAI 2024 集群瘫痪：遥测配置压垮 K8s 控制面与集群 DNS 失联](https://zyaochen.github.io/outage-anatomy/21-openai-2024-k8s-telemetry/)：复盘大规模集群控制面与 DNS 失联的放大链。
+- **反模式 3：拖到 EOL 临期突击大并发升级且不设自动熔断**。OpenAI 2024 集群瘫痪同样警示了控制面批量变更缺少灰度熔断时，CoreDNS 与控制面会在数分钟内连环失联。
 
 ---
 
@@ -344,14 +326,8 @@ $$C_{\text{res,ODCR}} = 1{,}810.0\text{ 美元/h}\;(\text{4h 差额 }2{,}440\tex
 ### 致命反模式
 
 - **反模式 1：全量 Spot 押注当前最便宜的单一实例族**。高竞争热门池在促销期强相关回收，55.88% 折扣会在 6 分钟内化作 52% 算力蒸发 [[17]](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-best-practices.html)。
-- **反模式 2：区域 vCPU 配额紧贴峰值在用算力**。旧机排空未销毁前的重叠期直接触发 `VcpuLimitExceeded` 把补机拖成 24 分钟串行队列 [[16]](https://docs.aws.amazon.com/servicequotas/latest/userguide/intro.html)。2021 年 Slack 复工瘫痪即呈现了节点替换供给滞后引发的亚稳态过载（见 [PM-13](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/)）。
+- **反模式 2：区域 vCPU 配额紧贴峰值在用算力**。旧机排空未销毁前的重叠期直接触发 `VcpuLimitExceeded` 把补机拖成 24 分钟串行队列 [[16]](https://docs.aws.amazon.com/servicequotas/latest/userguide/intro.html)。2021 年 Slack 复工瘫痪即呈现了节点替换供给滞后引发的亚稳态过载。
 - **反模式 3：混淆 Savings Plan/RI 与物理容量预留（ODCR）**。前者只是计费折扣，不锁物理机架；大促期要防 ICE 必须配合 ODCR [[18]](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-capacity-reservations.html)。
-
-### 回归 SRE 正传
-
-- [PLT-15｜云厂商配额、API 限流与弹性枯竭：库存不足、实例族替代矩阵与预留容量策略](https://zyaochen.github.io/sre-platform/15-cloud-quotas-capacity-exhaustion/) 与 [PLT-16｜云平台 FinOps 与可靠性成本权衡：跨 AZ 流量费、预留承诺优化与单位业务成本](https://zyaochen.github.io/sre-platform/16-cloud-finops-unit-economics/)：拆解 ODCR 与 SP 边界及多池抗毁定价。
-- [PLT-13｜容量建模与需求预测：业务指标映射、季节性高峰、提前期安全库存与瓶颈木桶](https://zyaochen.github.io/sre-platform/13-capacity-modeling-demand-forecast/) 与 [SRE-22｜云也会坏：公有云事故、多区域与多云的取舍、FinOps](https://zyaochen.github.io/sre-runbook/22-cloud-also-fails/)：落地大促前 30 天配额与库存核验清单。
-- [PM-13｜Slack 2021 复工瘫痪：TGW 丢包、反向缩容与资源供给亚稳态](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/)：对照真实案例剖析供给滞后与弹性失灵。
 
 ---
 
@@ -426,15 +402,9 @@ $$\text{RTO}_{\text{serial}} = 17.0 + 18.0 + 354.53 + 17.30 \approx 406.82\text{
 
 ### 致命反模式
 
-- **反模式 1：以热态正常推定冷启动也能自然拉起**。热态缓存掩盖了底层依赖环；2017 年 AWS S3 大中断中，大规模索引子系统冷重启耗时远超热态乐观预期，且状态页自身依赖受损区域一并失灵（见 [PM-06](https://zyaochen.github.io/outage-anatomy/06-aws-s3-2017-typo-restart/)）[[21]](https://aws.amazon.com/message/41926/)。
+- **反模式 1：以热态正常推定冷启动也能自然拉起**。热态缓存掩盖了底层依赖环；2017 年 AWS S3 大中断中，大规模索引子系统冷重启耗时远超热态乐观预期，且状态页自身依赖受损区域一并失灵[[21]](https://aws.amazon.com/message/41926/)。
 - **反模式 2：来电后一次性放开全量计算节点注册与外部流量**。36,000 并发 LIST 与 10 Tbit 拉取风暴会二次击穿控制面，全冷缓存接 100% 流量立刻引发数据库雪崩。
 - **反模式 3：把单库恢复带宽墙留到灾难现场临时解决**。8 TiB 单流 354.53 分钟受限于物理吞吐，必须在架构设计期即锁死 16 分片并行恢复能力。
-
-### 回归 SRE 正传
-
-- [PLT-20｜区域级冷启动与零依赖 Bootstrap：Tier-0 依赖破环、启动顺序编排与从零恢复演练](https://zyaochen.github.io/sre-platform/20-regional-cold-start-bootstrap/) 与 [PLT-18｜隐蔽依赖发现与控制面隔离：静态稳定性、强弱依赖降级与隐性单点审计](https://zyaochen.github.io/sre-platform/18-dependency-mapping-hidden-couplings/)：深入 Tier 0 零依赖底座与空白区冷启演练。
-- [CTL-11｜Kubernetes 控制面过载：Informer 重新 List 风暴、API 优先级与公平性、工作队列限速](https://zyaochen.github.io/sre-control/11-k8s-control-plane-overload/) 与 [SEC-05｜硬件安全模块与信封加密：HSM/KMS 密钥分层、DEK/KEK 轮换算术、解密限流与冷启动自锁防护](https://zyaochen.github.io/sre-security/05-kms-hsm-envelope/)：掌握 APF 防 List 风暴与 KMS/HSM 冷启解封防自锁。
-- [PM-06｜AWS S3 2017 区域中断：运维笔误、超长冷重启与状态页自依赖](https://zyaochen.github.io/outage-anatomy/06-aws-s3-2017-typo-restart/) 与 [PM-09｜AWS us-east-1 2025 DNS 竞态：DynamoDB 空解析与 EC2 控制面雪崩](https://zyaochen.github.io/outage-anatomy/09-aws-useast1-2025-dynamodb-dns/)：复盘冷重启时间墙与底层 DNS/控制面循环依赖。
 
 ---
 
