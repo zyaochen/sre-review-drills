@@ -12,13 +12,13 @@
 - **百 GB 权重扩容与静默退化校验受制于带宽守恒与统计功效**：40 台回源 40 Gbps 拉 140 GiB 耗时 20.79 分钟并诱发 HPA 惊群，切 P2P 加流水线直载压至 32.5 秒（38.39x）。量化/编译缺陷绕过 5xx，百条烟测检出 -2.0 pp 退化功效仅 6.58%（漏报 93.42%），须组合 50 题 Logprob KL 探针与每组 3,839 样本的 mSPRT 校验机制。
 - **生产 Ops Agent 防线须固化在控制面硬状态机与全局配额上**：30 秒轮询重启 30 Pod 撞上 90 秒恢复窗，同时打掉 90/200 Pod（45.0%），幸存负载 118.18% 并与 HPA 共振。即便 99.5% 准确率，月 600 次写操作仍有 95.06% 误伤概率；须靠 IAM/Admission 锁死 5% 在途硬顶（10 Pod、5/min）、多控制器互斥租约与人工闸门。
 
-| 题号 | 场景命题 | 核心物理与控制约束 | 区分 Staff 级的关键判据 | 对应 SRE 正传 |
-|---|---|---|---|---|
-| 演练 1 | 万卡训练慢卡与 Checkpoint ETTR 权衡 | Young-Daly 周期、阻塞 $`\delta`$、重启 $`R`$、1 慢卡浪费 4,681.1 卡 | 算清同步最优仅 76.22%，用 6 s 异步快照 + 2% 热备（10.77x ROI）与 28 min 踢卡线破局 | AI-05 / AI-06 / AI-07 / CTL-19 / FAC-18 |
-| 演练 2 | RoCEv2 PFC 死锁与单链路劣化 | 16:1 Incast 2.10 μs 触 XOFF、3 跳 94.37 μs 扩散、Go-Back-N 慢 5.88x | 识破 XOFF < K_min 架空 DCQCN，定出 640 KiB Headroom、Watchdog 与 Pre-FEC BER 预摘除 | NET-18 / NET-19 / NET-20 / OBS-18 |
-| 演练 3 | 推理 KV 显存碎片、混布与 PD 分离 | 320 KiB/tok、84.38% 碎片、32K Prefill 2,293.8 ms、429.5 Gbps KV 网 | 否决 25G 网卡硬上 PD（3.44 s 破 TTFT），落地 Chunked Prefill 与 400G RDMA 动态弹性 PD 池 | AI-09 / AI-10 / AI-11 / DATA-20 |
-| 演练 4 | 百 GB 权重冷启动与静默精度校验机制 | 5,600 GiB 回源 20.79 min vs P2P 32.5 s、-2pp 需 3,839/组、百条漏报 93.42% | 拆穿 5xx 假绿与百条烟测幻觉，组合 P2P 直载、50 题 Logprob KL 探针与 mSPRT 校验机制 | AI-12 / AI-15 / CTL-15 / PM-22 |
-| 演练 5 | Ops Agent 自动修复与控制器共振熔断 | 在途 90/200 下线（118.18% 负载）、600 次 0.5% 误判中招 95.06% | 否定 Prompt 软约束，推导出 18.75% 全局上限与 5% Agent 硬顶、共享互斥租约与人工闸门 | SRE-29 / AI-18 / CTL-12 / SEC-20 / PM-21 |
+| 题号 | 场景命题 | 核心物理与控制约束 | 区分 Staff 级的关键判据 |
+| --- | --- | --- | --- |
+| 演练 1 | 万卡训练慢卡与 Checkpoint ETTR 权衡 | Young-Daly 周期、阻塞 $`\delta`$、重启 $`R`$、1 慢卡浪费 4,681.1 卡 | 算清同步最优仅 76.22%，用 6 s 异步快照 + 2% 热备（10.77x ROI）与 28 min 踢卡线破局 |
+| 演练 2 | RoCEv2 PFC 死锁与单链路劣化 | 16:1 Incast 2.10 μs 触 XOFF、3 跳 94.37 μs 扩散、Go-Back-N 慢 5.88x | 识破 XOFF < K_min 架空 DCQCN，定出 640 KiB Headroom、Watchdog 与 Pre-FEC BER 预摘除 |
+| 演练 3 | 推理 KV 显存碎片、混布与 PD 分离 | 320 KiB/tok、84.38% 碎片、32K Prefill 2,293.8 ms、429.5 Gbps KV 网 | 否决 25G 网卡硬上 PD（3.44 s 破 TTFT），落地 Chunked Prefill 与 400G RDMA 动态弹性 PD 池 |
+| 演练 4 | 百 GB 权重冷启动与静默精度校验机制 | 5,600 GiB 回源 20.79 min vs P2P 32.5 s、-2pp 需 3,839/组、百条漏报 93.42% | 拆穿 5xx 假绿与百条烟测幻觉，组合 P2P 直载、50 题 Logprob KL 探针与 mSPRT 校验机制 |
+| 演练 5 | Ops Agent 自动修复与控制器共振熔断 | 在途 90/200 下线（118.18% 负载）、600 次 0.5% 误判中招 95.06% | 否定 Prompt 软约束，推导出 18.75% 全局上限与 5% Agent 硬顶、共享互斥租约与人工闸门 |
 
 ![AI 基础设施与 Ops Agent 五类评审盲区皆源于忽略同步瓶颈与反馈放大](assets/10-ai-training-inference-agents/fig-01.svg)
 
