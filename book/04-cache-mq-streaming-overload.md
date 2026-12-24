@@ -12,13 +12,13 @@
 - **死信回放严禁混回主 Topic**：全速重放 270 万死信将总写入推至 14,640 TPS（146.4% 写墙），混入主队列更以 FIFO 队头阻塞把实时订单拖至 270 秒；即使限速 2,000 TPS，2% 的 500 ms 慢锁异常配置经 5 次重试也占满 91.07% 线程池。标准防线是独立低优通道、零重试异常配置隔离与动态速率桶。
 - **流计算非对齐检查点只是止血绷带**：反压下热分区 600 events/s 让对齐屏障排队 327.68 秒超时，开启 Unaligned 虽可 1 秒内保住位点，但快照膨胀 2.31 倍至 10.58 GiB；长期须补 7 天 State TTL 将 RocksDB 写放大从 16 压至 7 守住 500 MiB/s NVMe，并打散热键。
 
-| 题号 | 场景命题 | 核心物理与排队约束 | 区分 Staff 级的关键判据 | 对应 SRE 正传 |
-|---|---|---|---|---|
-| 演练 1 | 大促热 Key 失效击穿与合并锁反噬 | 10 Gbps 单分片网卡墙（9.83 Gbps）、9 轮自旋 135 万 QPS、L1 3,750x 卸流 | 识破分布式锁自旋反噬与裸 Singleflight 慢查传染，用 L1 + 逻辑过期 + XFetch 化解 | DATA-14 / DATA-15 / EDGE-07 / CTL-03 |
-| 演练 2 | Redis 集群扩容槽位迁移尾延迟毛刺 | 128 MiB 大键主线程冻结 2,574.85 ms、50 ms 超时重试占满 117.2% 连接池 | 拆出 DUMP+传输+RESTORE+DEL 四段阻塞，先拆 128 KiB 子键并设 20 MiB/s 限速 | DATA-14 / DATA-04 / RT-05 / CTL-02 |
-| 演练 3 | Kafka 消费组反复 Rebalance 停摆 | 占空比跌至 28%（9.6k < 24k）、滚动发版 48 次 STW 积压 2,073.6 万条 | 拒绝缩紧 poll 超时，组合静态成员 + 协作重平衡 + 50 条小批次留出 80 倍余量 | DATA-16 / RT-13 / CTL-03 / PM-07 |
-| 演练 4 | 死信队列集中回放二次打垮核心库 | 14,640 TPS 超出 10k 写墙、FIFO 队头阻塞 270 s、2% 异常配置吞噬 91.07% 线程池 | 严禁回灌主 Topic，拆出异常配置零重试隔离与峰 1.5k / 谷 5.5k 自适应速率桶 | DATA-04 / RT-13 / RT-14 / CTL-06 |
-| 演练 5 | 有状态流计算 Checkpoint 反压与状态膨胀 | 热分区屏障对齐 327.68 s 超时、Unaligned 膨胀 2.31x、WA=16 写 937.5 MiB/s 撞盘 | 明确 Unaligned 仅作止血与恢复代价，补 State TTL 压 WA 至 7 并根治热键与 Sink 瓶颈 | DATA-24 / DATA-03 / RT-08 / OBS-03 |
+| 题号 | 场景命题 | 核心物理与排队约束 | 区分 Staff 级的关键判据 |
+| --- | --- | --- | --- |
+| 演练 1 | 大促热 Key 失效击穿与合并锁反噬 | 10 Gbps 单分片网卡墙（9.83 Gbps）、9 轮自旋 135 万 QPS、L1 3,750x 卸流 | 识破分布式锁自旋反噬与裸 Singleflight 慢查传染，用 L1 + 逻辑过期 + XFetch 化解 |
+| 演练 2 | Redis 集群扩容槽位迁移尾延迟毛刺 | 128 MiB 大键主线程冻结 2,574.85 ms、50 ms 超时重试占满 117.2% 连接池 | 拆出 DUMP+传输+RESTORE+DEL 四段阻塞，先拆 128 KiB 子键并设 20 MiB/s 限速 |
+| 演练 3 | Kafka 消费组反复 Rebalance 停摆 | 占空比跌至 28%（9.6k < 24k）、滚动发版 48 次 STW 积压 2,073.6 万条 | 拒绝缩紧 poll 超时，组合静态成员 + 协作重平衡 + 50 条小批次留出 80 倍余量 |
+| 演练 4 | 死信队列集中回放二次打垮核心库 | 14,640 TPS 超出 10k 写墙、FIFO 队头阻塞 270 s、2% 异常配置吞噬 91.07% 线程池 | 严禁回灌主 Topic，拆出异常配置零重试隔离与峰 1.5k / 谷 5.5k 自适应速率桶 |
+| 演练 5 | 有状态流计算 Checkpoint 反压与状态膨胀 | 热分区屏障对齐 327.68 s 超时、Unaligned 膨胀 2.31x、WA=16 写 937.5 MiB/s 撞盘 | 明确 Unaligned 仅作止血与恢复代价，补 State TTL 压 WA 至 7 并根治热键与 Sink 瓶颈 |
 
 ![数据面缓存与流系统五类雪崩都源于吞吐错配与隐性阻塞](assets/04-cache-mq-streaming-overload/fig-01.svg)
 
@@ -252,7 +252,7 @@ $$T_{\text{batch,good}} = 50 \times 0.075 = 3.75\text{ s}, \qquad \text{Margin} 
 
 - **反模式 1：积压告警一响就盲目扩容 Pod 或调大 `max.poll.records`**。Eager 风暴中每次增减副本都追加一轮 18 秒全局停顿；调大单批拉取量只会让积压满包更容易超出 `max.poll.interval.ms` [[10]](https://kafka.apache.org/documentation/)；且消费者数超过分区数（$`N > P`$）后新增副本完全闲置。
 - **反模式 2：在无状态 Deployment 上配静态 `group.instance.id` 或把 `session.timeout.ms` 设得短于重启耗时**。滚动升级新旧 Pod 重叠启动会触发同 ID 互踢；会话超时短于 20 秒重启时间则静态成员形同虚设 [[11]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-345%3A+Introduce+static+membership+protocol+to+reduce+consumer+rebalances)。
-- **反模式 3：把消息丢进无界异步线程池后立即自动提交位移**。Pod 一旦 OOM 崩溃，已提前提交但尚未落库的数万条订单将永久丢失；参考 PM-07 的教训，无界线程与连接膨胀本身也会反噬协调面。
+- **反模式 3：把消息丢进无界异步线程池后立即自动提交位移**。Pod 一旦 OOM 崩溃，已提前提交但尚未落库的数万条订单将永久丢失；参考 的教训，无界线程与连接膨胀本身也会反噬协调面。
 
 ---
 
@@ -403,7 +403,7 @@ $$W_{\text{phys,tuned,steady}} = 19.53 \times 7 = 136.72\text{ MiB/s}, \qquad W_
 ### 致命反模式
 
 - **反模式 1：反压下盲目拉大 `checkpoint.timeout` 并增加并发检查点数**。面对 327 秒级屏障堵塞，放宽超时并允许并发检查点会让多轮屏障滞留缓冲与状态后端，加剧内存与存储写放大并拉长恢复时间。
-- **反模式 2：把 Unaligned Checkpoint 当成永久默认开关而放弃治理反压**。Unaligned 仅把在途数据压力转嫁给对象存储与重启恢复 [[18]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)；不消除 Sink 瓶颈、热键倾斜与状态膨胀，最终仍会演变为数小时延迟或磁盘耗尽崩溃（类似 PM-14 中底层存储文件持续膨胀拖垮集群的教训）。
+- **反模式 2：把 Unaligned Checkpoint 当成永久默认开关而放弃治理反压**。Unaligned 仅把在途数据压力转嫁给对象存储与重启恢复 [[18]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)；不消除 Sink 瓶颈、热键倾斜与状态膨胀，最终仍会演变为数小时延迟或磁盘耗尽崩溃（类似 中底层存储文件持续膨胀拖垮集群的教训）。
 - **反模式 3：配置 State TTL 却未开启 RocksDB Compaction Filter 后台清理**。默认读时过期对只写不读的僵尸黑产键毫无清理作用，过期数据永久滞留底层 SST，继续维持 16 倍写放大直到把本地 NVMe 写停顿 [[20]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/state_backends/) [[19]](https://github.com/facebook/rocksdb/wiki/Write-Stalls)。
 
 ---
