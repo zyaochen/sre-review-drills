@@ -94,11 +94,6 @@ $$P_{B,\text{OptA}} = 15.60 \times 1.0330 = 16.11\text{ kW}\;(80.57\%), \qquad P
 - **反模式 2：在分钟级热脱扣窗口里跑 `kubectl drain` 或等人工审批**。排空期 IO 爆发只会加速推向 1.35x 跳闸线。
 - **反模式 3：无分级盲切 PDU 插口，或仅砍批处理后把 B 路停在 80.57% 零余量态**。前者撕裂 Tier-0 多数派，后者一遇风扇提速或高峰波动即二次全黑。
 
-### 回归 SRE 正传
-
-- [FAC-01｜数据中心供电链解剖](https://zyaochen.github.io/sre-facility/01-power-chain/) 与 [FAC-03｜机柜配电与功率预算](https://zyaochen.github.io/sre-facility/03-rack-power-budget/)：拆解 2N 全链拓扑、NEC 80% 规约与反时限脱扣曲线。
-- [CTL-17｜功率封顶控制环](https://zyaochen.github.io/sre-control/17-power-capping-control/) 与 [SRE-03｜可用性的乘法、冗余的加法](https://zyaochen.github.io/sre-runbook/03-failure-domains/)：建立完整链路封顶控制与静态稳定故障域模型。
-
 ---
 
 ## 演练 2 · 市电断电叠加柴发并机失败的 UPS 倒计时与有序关机
@@ -119,7 +114,7 @@ $$P_{B,\text{OptA}} = 15.60 \times 1.0330 = 16.11\text{ kW}\;(80.57\%), \qquad P
 #### 第一轮（0–5 min · 止血与定界）
 
 - **主持人追问**：「当前 $`t = 3.0\text{ min}`$，设施组申请再等 5 min 到 $`t = 8.0\text{ min}`$ 手动并机，业务担心切流造成 20 min 中断。满载空等 5 min 会发生什么？你的第一道指令是什么？」
-- **常见卡点**：轻信铭牌 15 min 或面板 SOC 百分比盲目放行 5 min。2023 年 Cloudflare PDX-04 断电事故中，柴发与倒换连环失手耗尽 UPS 引发控制面硬掉电正是前车之鉴 [[8]](https://blog.cloudflare.com/post-mortem-on-cloudflare-control-plane-and-analytics-outage/)（见 [PM-16](https://zyaochen.github.io/outage-anatomy/16-cloudflare-2023-pdx04-power/)）。拖到 $`t = 8.0\text{ min}`$ 仅余 1.94 min 硬截止，48 GiB 脏页刷盘中途断电将酿成长周期数据修复与级联雪崩 [[9]](https://sre.google/sre-book/addressing-cascading-failures/)。
+- **常见卡点**：轻信铭牌 15 min 或面板 SOC 百分比盲目放行 5 min。2023 年 Cloudflare PDX-04 断电事故中，柴发与倒换连环失手耗尽 UPS 引发控制面硬掉电正是前车之鉴 [[8]](https://blog.cloudflare.com/post-mortem-on-cloudflare-control-plane-and-analytics-outage/)。拖到 $`t = 8.0\text{ min}`$ 仅余 1.94 min 硬截止，48 GiB 脏页刷盘中途断电将酿成长周期数据修复与级联雪崩 [[9]](https://sre.google/sre-book/addressing-cascading-failures/)。
 - **观测信号与第一动作**：
   1. 核三组硬读数：UPS 直流母线实时电压、电流与最新核容 SOH（不信虚高 SOC）；1 号柴发（700 kW）能否独立合闸带载；全厅非核心负载占比与带外 Redfish 下电通道就绪度。
   2. 立刻否决满载空等 5 min——满载安全线仅 8.95 min，减 5.50 min 停机预算，不归点（PONR）在 $`t = 3.45\text{ min}`$，此刻只剩 $`27.0\text{ s}`$。若无自动减载预案，27 s 内直接启切流与有序停机；若有秒级带外减载，15 s 内强砍 45% 非核心负荷至 632.5 kW 重置倒计时并归零本区流量权重备用保护。
@@ -171,11 +166,6 @@ $$T_{\text{total,hard}} = 2.0 + 0.7989 \times 21.27 = 19.00\text{ min}\;(+\,9.05
 - **反模式 2：满载未减载时同意设施组「再给 5 分钟手动拉并机」**。跨过不归点会造成既无柴发又来不及刷完 48 GiB 脏页的全站损毁。
 - **反模式 3：停机顺序倒挂或将关机编排托管在主业务网**。先停存储后停数据库必毁元数据，主交换机断电则令业务网脚本集体失联。
 
-### 回归 SRE 正传
-
-- [FAC-02｜UPS 与柴油发电机](https://zyaochen.github.io/sre-facility/02-ups-generator/) 与 [FAC-12｜设施运维与人为失误](https://zyaochen.github.io/sre-facility/12-facility-ops-human-error/)：掌握 Peukert 折损、并机失灵与维护期风险暴露。
-- [SRE-07｜事故管理：指挥体系与先止损](https://zyaochen.github.io/sre-runbook/07-incident-management/) 与 [PM-16｜Cloudflare 2023 PDX-04 断电](https://zyaochen.github.io/outage-anatomy/16-cloudflare-2023-pdx04-power/)：复盘不归点指挥与控制面解耦。
-
 ---
 
 ## 演练 3 · 制冷中断后的风冷与液冷 GPU 热失控、降频与蓄冷规划
@@ -210,7 +200,7 @@ $$T_{\text{total,hard}} = 2.0 + 0.7989 \times 21.27 = 19.00\text{ min}\;(+\,9.05
 
 #### 第三轮（长期 · 架构根治）
 
-- **主持人追问**：「2023 年巴黎机房火灾源于水冷漏水波及电池室短路起火 [[15]](https://status.cloud.google.com/incidents/dS9ps52MUnxQfyDGPfkY)（见 [PM-17](https://zyaochen.github.io/outage-anatomy/17-gcp-paris-2023-water-fire/)）。迈向 80–120 kW 全液冷集群，如何构建设施与训练协同防线？」
+- **主持人追问**：「2023 年巴黎机房火灾源于水冷漏水波及电池室短路起火 [[15]](https://status.cloud.google.com/incidents/dS9ps52MUnxQfyDGPfkY)。迈向 80–120 kW 全液冷集群，如何构建设施与训练协同防线？」
 - **根治架构**：
   - 动力全 UPS 化与蓄冷前置审批：CRAH、冷冻水泵、CDU 泵与电动阀全入 2N UPS；50 kW 以上液冷 Pod 强配 1.5 倍冷机重启时长的蓄冷罐并审楼板承重。
   - 硬件级毫秒热保护回路与慢节点摘除：CDU 三模温压传感器经带外链路直连 DCGM/PowerCap 实现「5 s 封顶 → 15 s 异步内存 Checkpoint 暂停计算 → 复冷续跑」；训练框架自动热摘除局部过温降频的 Straggler。
@@ -249,11 +239,6 @@ $$V_{\text{buf,total}} = \frac{960.0 \times 360}{1{,}020 \times 3.90 \times 15} 
 - **反模式 1：以「水比热容大」为由把传统风冷 20 min 蓄冷经验套用到 80 kW 液冷机柜**。600 L 存液配 960 kW 会在 49.7 s 内把整片 GPU 烤至硬件急停。
 - **反模式 2：将冷冻水泵、CRAH 或 CDU 循环泵接在市电而非 UPS**。柴发合闸前，3.7 s（液冷）与 47.4 s（风冷）早已触发温控急停。
 - **反模式 3：完全失冷时依赖人工审批停训，或仅做 50% 封顶企图硬撑 4 min**。人工以分钟计、液冷热逃逸以秒计，50% 封顶仅适合制冷降容。
-
-### 回归 SRE 正传
-
-- [FAC-07｜液冷：冷板与浸没、CDU 与漏液保护](https://zyaochen.github.io/sre-facility/07-liquid-cooling/) 与 [FAC-08｜制冷中断后的热时间常数](https://zyaochen.github.io/sre-facility/08-thermal-ride-through/)：掌握液冷热容与蓄冷核算。
-- [FAC-17｜GPU 机柜功率密度](https://zyaochen.github.io/sre-facility/17-gpu-rack-power-density/)、[CTL-18｜GPU 功耗墙与热降频](https://zyaochen.github.io/sre-control/18-gpu-power-thermal-throttling/) 与 [PM-17｜Google Cloud 2023 巴黎机房火灾](https://zyaochen.github.io/outage-anatomy/17-gcp-paris-2023-water-fire/)：贯通慢节点放大与水电共因防灾。
 
 ---
 
@@ -327,11 +312,6 @@ $$\text{RTT}_A(19\text{ km}) = 0.186\text{ ms}, \qquad \text{RTT}_B(26\text{ km}
 - **反模式 2：将「不同运营商合同」或「实测 RTT 不同」当成物理路径隔离证据**。城域裸纤转租套壳极常见，中段 1.8 km 过桥暗管重叠即可让双路归零。
 - **反模式 3：部署无独立第三仲裁区的对称双机房强一致双活**。直连全断瞬间，两座健康机房将在停写不可用与双写脑裂间进退两难。
 
-### 回归 SRE 正传
-
-- [FAC-04｜设施等级与可用性算术](https://zyaochen.github.io/sre-facility/04-tier-availability-math/) 与 [FAC-11｜物理故障域](https://zyaochen.github.io/sre-facility/11-physical-fault-domains/)：完整推导组合可用性共因修正与物理边界审计。
-- [SRE-12｜多活与单元化](https://zyaochen.github.io/sre-runbook/12-multi-active-cells/)、[DATA-06｜多数派共识算术](https://zyaochen.github.io/sre-data/06-raft-paxos-quorum/) 与 [DATA-13｜异地多活数据面](https://zyaochen.github.io/sre-data/13-multi-region-data-reconcile/)：打通第三仲裁多数派原理与跨机房一致性取舍。
-
 ---
 
 ## 演练 5 · 单批次 SSD 32,768 小时固件悬崖与三副本重建饱和
@@ -400,11 +380,6 @@ $$T_{\text{upgrade}} = 24.0 + 10 \times 2.0 + 12.0 = 56.0\text{ h}\;(\text{余 }
 - **反模式 1：将随机独立故障下的三副本持久性直觉套用于单批次固件悬崖**。20 盘/h 同步掉盘遇 8.01 盘/h 重建墙，12 h 即永久撕毁 16 个 PG。
 - **反模式 2：为 3%–5% 采购折扣一次买齐同型号、同批次、同日上架、同固件硬盘**。等价于亲手给数据底座埋下同步倒计时炸弹。
 - **反模式 3：滚动刷固件不设 `noout` 或跨机柜并发重启**。前者引爆无效回填拖垮业务，后者让 0.5% 变砖与重启窗叠加直接击穿同 PG 三副本。
-
-### 回归 SRE 正传
-
-- [FAC-13｜硬件故障率](https://zyaochen.github.io/sre-facility/13-hardware-failure-rates/) 与 [FAC-16｜固件与 BMC 机群管理](https://zyaochen.github.io/sre-facility/16-firmware-bmc-fleet/)：夯实批次相关性建模与大规模固件安全滚刷。
-- [DATA-05｜静默损坏与 PITR 恢复](https://zyaochen.github.io/sre-data/05-corruption-backup-pitr/)、[DATA-18｜对象存储与纠删码重建带宽](https://zyaochen.github.io/sre-data/18-object-storage-ec-cache/) 与 [SYS-04｜文件系统与 NVMe 尾延迟](https://zyaochen.github.io/sre-system/04-vfs-block-nvme/)：理清重建带宽墙与线上尾延迟约束。
 
 ---
 

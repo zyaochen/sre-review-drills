@@ -7,8 +7,8 @@
 本书是四卷「SRE 编外体系」中的架构评审与故障推演卷，与十二卷 SRE 正传及另外三卷编外姊妹书（《分布式算法演进录》《世界级生产事故解剖录》《可靠性形式化验证与故障仿真》）各司其职、双向互链：
 
 - **与 12 本 SRE 正传的分工**：十二卷正传按技术域纵向讲透底层机理、内核与组件参数、监控公式与值班 Runbook 清单；本书刻意不重复堆砌操作命令与告警模板，而是站在「考官与架构评审标尺」视角，用 50 道跨层约束冲突题检验工程师能否把正传知识综合落地，并通过 195 条题级回链精准指向 12 本正传的 145 个唯一章节。
-- **与《世界级生产事故解剖录》的分工**：[《世界级生产事故解剖录》](https://zyaochen.github.io/outage-anatomy/) 逐分钟复原 2012–2025 年间 22 起真实公开生产事故的跨层级联历史；本书面向「尚未发生的变更评审、招聘面试与桌面演练」，训练事前拦截与临场定量权衡，同时在 33 处推演中与 18 起真实事故建立对照映照。
-- **与《分布式算法演进录》的分工**：[《分布式算法演进录》](https://zyaochen.github.io/distributed-algorithms/) 聚焦共识、时钟、事务与亚稳态的协议起源、形式化不变量与开源源码分叉；本书关注这些机制在真实容量预算、物理故障域、组织值班与成本上限下的工程取舍。
+- **与《世界级生产事故解剖录》的分工**：《世界级生产事故解剖录》 逐分钟复原 2012–2025 年间 22 起真实公开生产事故的跨层级联历史；本书面向「尚未发生的变更评审、招聘面试与桌面演练」，训练事前拦截与临场定量权衡，同时在 33 处推演中与 18 起真实事故建立对照映照。
+- **与《分布式算法演进录》的分工**：《分布式算法演进录》 聚焦共识、时钟、事务与亚稳态的协议起源、形式化不变量与开源源码分叉；本书关注这些机制在真实容量预算、物理故障域、组织值班与成本上限下的工程取舍。
 - **统一六段式推演框架**：每篇专题章固定包含 5 道开放推演（`## 演练 1` 至 `## 演练 5`），每题均按「场景与约束简报 → 三轮递进追问 → 快速量级估算 → 三档评估标尺（Pass / Strong / Staff）→ 致命反模式 → 回归 SRE 正传」六段展开。推演场景按真实生产机理构造，示意参数均明确标注；引用真实公开事故作对照时，均标明涉事方、年份与一手复盘来源。
 
 ## 五阶段与索引 11 篇目录总表
@@ -73,24 +73,3 @@
 - **架构评审主持人（ARB 预审与大促校验机制）**：大促或核心迁移前，按待审系统风险对号入座——边缘与出口成本选 `02-D1` + `02-D5`，数据库改表与切库选 `03-D2` + `03-D3`，灰度发布与扩缩选 `05-D2` + `05-D5`，机房与 AI 集群选 `09-D1` + `10-D1/D3/D5`，把 [DRILL-11 第 4 章](./11-rubric-calibration-index.md) 10 条评审必杀追问直接放进准入清单。
 - **一线 SRE 与值班团队（季度 Game Day 桌面演练）**：按季度轮换四大自锁高发主题——控制面自锁演 `07-D2` + `08-D2`，数据与备份防线演 `03-D5` + `08-D3`，监控失明与灰故障演 `01-D5` + `02-D3` + `08-D4/D5`，物理热电与 AI 新栈演 `09-D2/D3` + `10-D2/D4`，演练结束直接跳往题尾回链的 SRE 正传章节落地 Runbook。
 
-## SRE 正传十二书与编外体系导航
-
-| 体系与书名 | 核心主题与分工边界 | 在线阅读 |
-|---|---|---|
-| SRE-RunBook | 可靠性目标、度量、事故指挥、变更管理、多活单元化、依赖治理与大规模组织演进 | [进入阅读](https://zyaochen.github.io/sre-runbook/) |
-| SRE-Network | 协议栈、TCP 拥塞、Clos 机房、DCI 骨干、互联网 BGP Anycast、容器 CNI 与 AI 织网 | [进入阅读](https://zyaochen.github.io/sre-network/) |
-| SRE-System | Linux 调度、VFS/NVMe、多路 NUMA、启动链与内核韧性、cgroups v2 与混部隔离 | [进入阅读](https://zyaochen.github.io/sre-system/) |
-| SRE-Data | 存储引擎、多数派共识、Fencing 租约、主从高可用、备份 PITR 与分布式流存储 | [进入阅读](https://zyaochen.github.io/sre-data/) |
-| SRE-Security | 工程密码学、mTLS 与 PKI 轮换、准入 Webhook、eBPF 检测、WAF 与洁净室恢复 | [进入阅读](https://zyaochen.github.io/sre-security/) |
-| SRE-Observability | 采集背压、独立观测故障域、分布式时序、持续剖析、黑盒 RUM 与 AI 遥测 | [进入阅读](https://zyaochen.github.io/sre-observability/) |
-| SRE-Control | 排队论、亚稳态故障、弃载与重试预算、自动扩缩、异常配置与渐进发布控制 | [进入阅读](https://zyaochen.github.io/sre-control/) |
-| SRE-Facility | 供电链、UPS 与柴油发电机、机柜功率预算、液冷热容、物理故障域与固件机群 | [进入阅读](https://zyaochen.github.io/sre-facility/) |
-| SRE-AI Infra | GPU 算力调度、大规模训练 ETTR、在线推理显存、量化评测校验与 Agent 保护机制 | [进入阅读](https://zyaochen.github.io/sre-ai-infra/) |
-| SRE-Runtime | GC 与内存分配、线程池与舱壁、进程内背压、HTTP/2 客户端池与优雅下线 | [进入阅读](https://zyaochen.github.io/sre-runtime/) |
-| SRE-Platform | IaC 状态与漂移、CI/CD 破环、Break-Glass 应急通道、多集群舰队与区域冷启动 | [进入阅读](https://zyaochen.github.io/sre-platform/) |
-| SRE-Edge | Anycast 接入、全球 DNS 调度、多 CDN 护源、弱网退避、RUM 与 95 计费 FinOps | [进入阅读](https://zyaochen.github.io/sre-edge/) |
-| 分布式算法演进录（编外卷） | 1978–2026 共识、时钟、事务、亚稳态与形式化验证的理论推演与源码分叉 | [进入阅读](https://zyaochen.github.io/distributed-algorithms/) |
-| 世界级生产事故解剖录（编外卷） | 2012–2025 共 22 起世界级公开生产事故的跨层解剖、级联分类学与正传反查 | [进入阅读](https://zyaochen.github.io/outage-anatomy/) |
-| SRE 架构评审与故障推演（本卷 · 编外卷） | 50 道覆盖 12 层基础设施的生产级开放推演、快速量级复算、三档标尺与反模式总图谱 | 本书总览 |
-| 可靠性形式化验证与故障仿真（编外卷） | 9 套 TLA+ 双配置反例与 10 个离散事件相变仿真，用可复现实验验证可靠性边界 | [进入阅读](https://zyaochen.github.io/reliability-verification/) |
-| 生产故障现场取证与排障实录（编外卷） | 18 起六大故障域现场破案实录、假线索证伪与确定性取证引擎 `tools/forensics.py` | [进入阅读](https://zyaochen.github.io/sre-debugging-labs/) |

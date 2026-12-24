@@ -101,14 +101,8 @@ $$C_{\text{total}}(3\text{ AZ}) = 3 \times \frac{180{,}000}{1 \times 0.80} = 675
 ### 致命反模式
 
 - **反模式 1：以总容量大于总流量替代静态稳定余量评估**。30 万名义容量承接 18 万峰值在稳态看似宽裕，但单 AZ 宕机直接削去 1/3 容量，叠加瞬态放大后迅速跨过 100% 拐点进入亚稳态——即便故障区恢复，积压队列与重试也会持续锁死服务 [[5]](https://sre.google/sre-book/addressing-cascading-failures/)。
-- **反模式 2：在故障切流期依赖自动扩缩容救火**。2021 年 12 月 AWS us-east-1 网络拥塞事故中，该区域的内部网络抖动反而触发大规模自动扩缩容请求，加剧拥塞与控制面过载（见 [PM-08](https://zyaochen.github.io/outage-anatomy/08-aws-useast1-2021-network-auto/)）。容灾必须遵循静态稳定：设计故障范围内不依赖控制面拉新机 [[1]](https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)。
+- **反模式 2：在故障切流期依赖自动扩缩容救火**。2021 年 12 月 AWS us-east-1 网络拥塞事故中，该区域的内部网络抖动反而触发大规模自动扩缩容请求，加剧拥塞与控制面过载。容灾必须遵循静态稳定：设计故障范围内不依赖控制面拉新机 [[1]](https://aws.amazon.com/builders-library/static-stability-using-availability-zones/)。
 - **反模式 3：只在凌晨低峰跑切流演练**。凌晨流量仅为晚高峰的 20%，三切二后利用率从 12% 升至 18%，排队延迟全无感。此类演练只测通了路由开关，对 80%–120% 临界区的容量墙、冷启与重试风暴毫无检验力。
-
-### 回归 SRE 正传
-
-- [SRE-10｜容量与过载：排队论、利用率与压测](https://zyaochen.github.io/sre-runbook/10-capacity-overload/)：推导利用率拐点、M/M/c 排队延迟曲线与全链路压测红线。
-- [CTL-06｜弃载：自适应 LIFO 与 CoDel、优先级与按成本弃载](https://zyaochen.github.io/sre-control/06-load-shedding/) 与 [CTL-07｜重试预算与截止时间传播](https://zyaochen.github.io/sre-control/07-retry-budget-deadline/)：落地边缘分级弃载与全局重试预算。
-- [CTL-20｜全局切流作为控制器](https://zyaochen.github.io/sre-control/20-global-traffic-shift-control/) 与 [PM-08｜AWS us-east-1 2021 内部网络拥塞](https://zyaochen.github.io/outage-anatomy/08-aws-useast1-2021-network-auto/)：剖析切流速率与扩缩容反噬教训。
 
 ---
 
@@ -196,12 +190,6 @@ $$B_{\text{cross}} = \frac{24{,}000 \times 16{,}384 \times 8}{10^9} = 3.1457\tex
 - **反模式 2：让无状态路由层实时依赖集中式映射数据库**。一旦路由元数据控制面抖动，原本隔离的 16 个 Cell 会同时拒绝转发，单元化隔离形同虚设。
 - **反模式 3：忽视扇出倍率把单租户强行跨洲打散**。25% 的单次跨洲概率经 4 路扇出放大成 68.36% 的端到端拖尾，跨地域部署必须遵循整租户亲和（Locality Affinity），避免高频在线事务跨洋拼接。
 
-### 回归 SRE 正传
-
-- [SRE-03｜可用性的乘法、冗余的加法：故障域、相关故障与爆炸半径](https://zyaochen.github.io/sre-runbook/03-failure-domains/)：建立故障域隔离与相关故障定量框架。
-- [SRE-12｜多活与单元化：从主备到 cell 架构](https://zyaochen.github.io/sre-runbook/12-multi-active-cells/) 与 [NET-12｜多活与跨地域网络：光速时延下限、同城双活、异地单元化与流量逃逸](https://zyaochen.github.io/sre-network/12-multi-dc-ha/)：详解 Cell 封顶、薄路由层与光速下限。
-- [DATA-11｜水平分片与无锁变更：一致性哈希与双写迁移](https://zyaochen.github.io/sre-data/11-sharding-online-ddl/)：提供大租户无损迁出至独立 Cell 的双写对账规范。
-
 ---
 
 ## 演练 3 · 全球 DNS 切流排空失效：低 TTL 幻觉、长连接粘滞与 Anycast 收敛
@@ -238,7 +226,7 @@ $$B_{\text{cross}} = \frac{24{,}000 \times 16{,}384 \times 8}{10^9} = 3.1457\tex
 - **主持人追问**：「如何重构全球流量调度，既把常规排空压进 90 秒，又杜绝 BGP 撤回像 Meta 2021 年那样把运维通道和权威 DNS 一并锁死？」
 - **根治架构**：
   - 三层协同排空：网关常态化配置带抖动的 `max_connection_age`（180–300 秒）与可编程 `GOAWAY` 开关；切流控制采用独立于日常部署控制面的数据面静态路由开关（如 AWS Route 53 ARC 路由控制理念）[[12]](https://docs.aws.amazon.com/r53recovery/latest/dg/what-is-route53-recovery.html)；维护走「DNS 置零 + GOAWAY + 边缘专线透传」，整区硬断网由 BGP 健康探针自动撤回。
-  - BGP 防自锁红线：2021 年 10 月 Meta 全球断联近 6 小时的关键机理是骨干变更撤回 BGP 后连带使权威 DNS 不可达并锁死内部修复通道 [[13]](https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/)（见 [PM-01](https://zyaochen.github.io/outage-anatomy/01-meta-2021-bgp-lockout/)）。架构上必须把权威 DNS 与业务 BGP 故障域完全隔离，并给自动 BGP 撤回加上全局最低存活区域数保护机制（Fail-Closed Floor）。
+  - BGP 防自锁红线：2021 年 10 月 Meta 全球断联近 6 小时的关键机理是骨干变更撤回 BGP 后连带使权威 DNS 不可达并锁死内部修复通道 [[13]](https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/)。架构上必须把权威 DNS 与业务 BGP 故障域完全隔离，并给自动 BGP 撤回加上全局最低存活区域数保护机制（Fail-Closed Floor）。
 
 ### 快速量级估算
 
@@ -278,12 +266,6 @@ $$B_{\text{proxy}} = \frac{12{,}500 \times 8{,}192 \times 8}{10^9} = 0.8192\text
 - **反模式 2：未发 `GOAWAY` 直接撤回 BGP 或暴力停服**。数百万活跃 HTTP/2 与 gRPC 连接瞬间被硬重置，不仅在途交易报错，还会引发全网客户端同步冷启动 TLS 握手与重试风暴，打垮接管区域 [[10]](https://sre.google/sre-book/load-balancing-frontend/)。
 - **反模式 3：只在企业办公网用短连接脚本验收排空 RTO**。办公网解析器规整且无长连接复用，测出「60 秒归零」的虚假绿灯，真实公网灾难来临时才暴露 近半数流量排不走的绝境。
 
-### 回归 SRE 正传
-
-- [SRE-13｜流量调度与故障切换：DNS、Anycast、全局负载均衡与切流](https://zyaochen.github.io/sre-runbook/13-traffic-failover/)：系统梳理多区域流量切换协同边界。
-- [NET-04｜UDP、QUIC 与应用层握手：DNS 全链路、TLS 1.3 与 HTTP/3](https://zyaochen.github.io/sre-network/04-udp-quic-dns-tls/) 与 [NET-11｜互联网边界与全局调度：自治系统、Peering、BGP 劫持泄露、Anycast 与 GSLB](https://zyaochen.github.io/sre-network/11-internet-bgp-anycast/)：深入 DNS 递归缓存与 BGP 收敛动力学。
-- [PM-01｜Meta 2021 全球断联：骨干命令、BGP 撤回与物理自锁](https://zyaochen.github.io/outage-anatomy/01-meta-2021-bgp-lockout/)：完整复盘 BGP 撤回诱发 DNS 失联与运维自锁。
-
 ---
 
 ## 演练 4 · 跨区域多活双写脑裂收敛：实体分级定界、冲突泊松算术与 CDC 追赶
@@ -320,7 +302,7 @@ $$B_{\text{proxy}} = \frac{12{,}500 \times 8{,}192 \times 8}{10^9} = 0.8192\text
 - **主持人追问**：「业务方拒绝全站走跨洋同步共识把 P99 从 12 ms 拖到 102 ms。长期如何既守住 A 类零超卖、又保 B/C 类本地 12 ms 延迟，还杜绝 GitHub 2018 年 43 秒闪断修 24 小时的惨剧？」
 - **根治架构**：
   - 实体三分类定界：A 类（10%）按属性拆分——全局唯一账务走单主或跨洋多数派共识（承担 102 ms P99 换严格线性一致）[[15]](https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf)，可拆分限量库存采用 Escrow 预分配配额桶（每区各持一半本地配额，日常本地 12 ms 扣减，低水位异步跨洋借调，分区时用完本地额度即止损，财务敞口归零）；B 类（30%）改用 OR-Set / PN-Counter CRDT 实现数学可证明的无损合集收敛 [[16]](https://inria.hal.science/inria-00555588)；C 类（60%）保留异步双写，用 HLC（混合逻辑时钟）替代裸 NTP 时间戳并推行用户级区域写亲和。
-  - 防自动脑裂与分钟级对账：借鉴 2018 年 10 月 GitHub 43 秒跨区域（美东枢纽至美东主数据中心）闪断触发 MySQL 切换美西分叉并耗时 24 小时 11 分钟恢复对账的教训 [[17]](https://github.blog/news-insights/company-news/oct21-post-incident-analysis/)（见 [PM-11](https://zyaochen.github.io/outage-anatomy/11-github-2018-split-brain/)），严禁未经 Fencing 隔离与分叉点核验就自动提升对端主库，并配套冲突隔离队列与流式不变量对账。
+  - 防自动脑裂与分钟级对账：借鉴 2018 年 10 月 GitHub 43 秒跨区域（美东枢纽至美东主数据中心）闪断触发 MySQL 切换美西分叉并耗时 24 小时 11 分钟恢复对账的教训 [[17]](https://github.blog/news-insights/company-news/oct21-post-incident-analysis/)，严禁未经 Fencing 隔离与分叉点核验就自动提升对端主库，并配套冲突隔离队列与流式不变量对账。
 
 ### 快速量级估算
 
@@ -364,12 +346,6 @@ A 类走跨洋同步共识时写入 P99 为 $`12 + 90 = 102\text{ ms}`$，其余
 - **反模式 2：追赶期为保在线库把 CDC 限速压到低于新写入速率**。净追赶速率为负会让积压无限发散、冲突窗永久拉长，最终撑爆消息队列磁盘被迫全库停写。
 - **反模式 3：把跨洲双活的 RPO 笼统报成单一数字**。未按实体不变量拆解的「RPO < 1 秒」掩盖了 A 类账务在分区双写下不可逆的财务错乱风险。
 
-### 回归 SRE 正传
-
-- [DATA-13｜异地多活数据面：单元化分片路由、CRDT/LWW 双向同步冲突、CDC 延迟保护与跨地域对账](https://zyaochen.github.io/sre-data/13-multi-region-data-reconcile/)：系统讲解双活冲突、CRDT 选型与 CDC 延迟保护。
-- [DATA-07｜物理时钟、租约与脑裂防护](https://zyaochen.github.io/sre-data/07-clock-lease-fencing/) 与 [DATA-23｜无主复制、仲裁幻觉与一致性谱系](https://zyaochen.github.io/sre-data/23-leaderless-quorum-consistency/)：深挖时钟漂移、HLC 与 Fencing Token。
-- [PM-11｜GitHub 2018 43 秒闪断：美东光链路抖动如何演变为 24 小时 MySQL 脑裂](https://zyaochen.github.io/outage-anatomy/11-github-2018-split-brain/)：逐分钟复盘短时分区放大为 24 小时脑裂的完整路径。
-
 ---
 
 ## 演练 5 · 单可用区灰故障黑洞：200 OK 慢 8 倍、健康检查全绿与被动摘除保护
@@ -406,7 +382,7 @@ A 类走跨洋同步共识时写入 P99 为 $`12 + 90 = 102\text{ ms}`$，其余
 - **根治架构**：
   - 跨区延迟差分判定（Cross-AZ Differential Health）：控制器每 10 秒横向比对三区真实业务 P50/P99，仅当单区持续高于另两区中位数 3 倍以上才触发整区摘除；若三区同步变慢则判定为公共依赖故障，严禁摘除任何 AZ，转而触发入口分级弃载 [[19]](https://web.eecs.umich.edu/~ryanph/paper/grayfailure-hotos17.pdf) [[20]](https://aws.amazon.com/builders-library/implementing-health-checks/)。
   - Per-AZ 舱壁连接池：上游网关按 AZ 切分独立连接与并发配额（每区独立上限），哪怕 AZ-3 在摘除前突发慢 8 倍，最多占满自有配额局部快败，绝不饿死 AZ-1 与 AZ-2。
-  - Slow Start 回切与端到端语义拨测：节点恢复时经 120 秒线性权重斜坡防闪断振荡，并叠加绕过 5xx 盲区的业务语义金丝雀拨测（2025 年 Anthropic 静默退化复盘 [PM-22](https://zyaochen.github.io/outage-anatomy/22-anthropic-2025-silent-degrade/) 同样印证只盯 5xx 的脆弱性）。
+  - Slow Start 回切与端到端语义拨测：节点恢复时经 120 秒线性权重斜坡防闪断振荡，并叠加绕过 5xx 盲区的业务语义金丝雀拨测（2025 年 Anthropic 静默退化复盘 PM-22 同样印证只盯 5xx 的脆弱性）。
 
 ### 快速量级估算
 
@@ -444,12 +420,6 @@ AZ-3 单独吃掉全局 80.00% 的在途并发槽位，总并发达到 2,500 池
 - **反模式 1：把共享数据库查询塞进 `/healthz` 深探针**。数据面公共依赖的一次短暂锁等待会被控制面直接放大为全集群 120 台实例同时 Unhealthy 的空池死锁 [[20]](https://aws.amazon.com/builders-library/implementing-health-checks/)。
 - **反模式 2：只盯全站平均延迟和 5xx，不按故障域分桶告警**。3 AZ 分母稀释让 8 倍灰故障在均值曲线上只表现为 83 ms，等连接池耗尽拉响 503 时故障已成全站雪崩。
 - **反模式 3：无脑拉高 `max_ejection_percent` 却不做跨区差分**。80% 摘除上限在单区演练中光鲜亮丽，遇上公共下游抖动则会把幸存节点推至 2.5 倍过载，正反馈压垮全站 [[18]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/outlier)。
-
-### 回归 SRE 正传
-
-- [CTL-08｜熔断与异常摘除的动态行为：半开探测、恢复振荡、摘除上限与负载均衡联动](https://zyaochen.github.io/sre-control/08-circuit-breaker-outlier/)：推导被动摘除、Slow Start 与摘除上限稳定边界。
-- [CTL-02｜排队论给控制器的约束：利特尔定律、利用率拐点、尾延迟放大与滞后信号](https://zyaochen.github.io/sre-control/02-queueing-for-controllers/) 与 [NET-16｜南北网关与东西网格：Gateway API、Envoy、Sidecar 与 Ambient Mesh](https://zyaochen.github.io/sre-network/16-gateway-service-mesh/)：深入 Little 定律并发饥饿与 Envoy Outlier Detection。
-- [SRE-15｜依赖治理：超时、重试预算、熔断、降级与亚稳态故障](https://zyaochen.github.io/sre-runbook/15-dependency-governance/) 与 [PM-22｜Anthropic 2025 静默劣化：上下文误路由、硬件异常与编译错误绕过 5xx 告警](https://zyaochen.github.io/outage-anatomy/22-anthropic-2025-silent-degrade/)：对照真实案例剖析绕过 5xx 的静默退化。
 
 ---
 

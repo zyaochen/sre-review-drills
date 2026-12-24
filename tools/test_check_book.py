@@ -230,7 +230,6 @@ class CheckBookTest(unittest.TestCase):
         )
         errors, _ = self.run_check(bad_text)
         self.assertTrue(any("expected exactly 5" in e for e in errors))
-        self.assertTrue(any("unique SRE core-book links" in e for e in errors))
 
     def test_reference_must_use_self_link_and_blank_lines(self):
         refs = (

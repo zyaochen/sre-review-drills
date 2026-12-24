@@ -117,12 +117,6 @@ $$P_{\text{reject}} = \max\!\left(0, \frac{20{,}000 - 2 \times 8{,}000}{20{,}001
 - **反模式 2：亚稳态锁死期采取小步温柔限流或滚动重启下游**。不跨过迟滞下沿（71.81%）的温柔限流无法让积压斜率转负；滚动重启则会削减有效产能，直接把半死系统推入全黑洞 [[1]](https://sigops.org/s/conferences/hotos/2021/papers/hotos21-s11-bronson.pdf)。
 - **反模式 3：对 429 / 503 过载响应继续自动重试**。服务端返回过载码是在发出背压信号，继续重试等于把上游舰队组织成同步内部 DDoS [[7]](https://sre.google/sre-book/addressing-cascading-failures/)。
 
-### 回归 SRE 正传
-
-- [CTL-03｜亚稳态故障：触发与维持效应、迟滞环、重试放大与恢复所需的降载深度](https://zyaochen.github.io/sre-control/03-metastable-failures/)：推导亚稳态双稳态相图与逃逸降载深度。
-- [CTL-07｜重试预算与截止时间传播](https://zyaochen.github.io/sre-control/07-retry-budget-deadline/) 与 [CTL-06｜弃载：自适应 LIFO 与 CoDel](https://zyaochen.github.io/sre-control/06-load-shedding/)：落地令牌桶重试预算、客户端自适应限流与 CoDel 队列。
-- [SRE-15｜依赖治理：超时、重试预算、熔断、降级与亚稳态故障](https://zyaochen.github.io/sre-runbook/15-dependency-governance/) 与 [PM-13｜Slack 2021 复工瘫痪](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/)：对照工业界真实复盘剖析控制环路亚稳态。
-
 ---
 
 ## 演练 2 · 指标滞后、冷启动与 HPA 锯齿振荡：延迟反馈下的周期过冲
@@ -160,7 +154,7 @@ $$P_{\text{reject}} = \max\!\left(0, \frac{20{,}000 - 2 \times 8{,}000}{20{,}001
 - **根治架构**：
   - 前馈预测 + 反应式残差解耦：有排期与昼夜规律的抬升交由前馈控制器提前 $`\Delta t_{\text{lead}} \ge T_d + 90\text{ s}`$ 预扩；反应式 HPA 仅吸收 $`\pm 20\%`$ 预测残差 [[10]](https://sre.google/workbook/managing-load/)。
   - 快扩慢缩非对称阻尼与准入联动：`scaleUp` 激进快速，`scaleDown` 设 `stabilizationWindowSeconds >= 315 s` 且限速每分钟 10%（30 Pod）；超出热池的极端黑天鹅突发交由入口自适应并发限流瞬时削峰。
-  - 防多控制器互扰与反向缩容：禁止同一工作负载混挂 HPA 与 VPA Auto，并对低流量缩容叠加入口错误率守卫，防止网络丢包致流量虚低时误砍健康实例（如 2021 年 Slack 复工事故 [PM-13](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/) [[11]](https://slack.engineering/slacks-outage-on-january-4th-2021/)）。
+  - 防多控制器互扰与反向缩容：禁止同一工作负载混挂 HPA 与 VPA Auto，并对低流量缩容叠加入口错误率守卫，防止网络丢包致流量虚低时误砍健康实例（如 2021 年 Slack 复工事故 PM-13 [[11]](https://slack.engineering/slacks-outage-on-january-4th-2021/)）。
 
 ### 快速量级估算
 
@@ -202,13 +196,7 @@ $$T_{d,\text{opt}} = 15 + 15 + 0 + 25 = 55\text{ s}\;(\text{死区缩减 } 73.81
 
 - **反模式 1：振荡时缩短 HPA `sync-period` 与采集周期**。建机与预热占 210 秒中的 150 秒，加快传感器与控制器频率只会把高频噪声注入环路并放大振幅 [[8]](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)。
 - **反模式 2：在 CPU HPA 中配 2–4 倍 `cpu.limit / cpu.request` 突发比**。过载期抢占突发核让利用率虚高至 180%–300%，诱骗 HPA 大幅过冲后再把利用率砸穿触发猛缩。
-- **反模式 3：无错误率守卫的纯流量/CPU 缩容**。上游网络丢包致到达流量虚低时，自动缩容会砍掉健康副本，网络恢复后瞬间压垮残存实例（[PM-13](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/) 与 [PM-08](https://zyaochen.github.io/outage-anatomy/08-aws-useast1-2021-network-auto/) [[11]](https://slack.engineering/slacks-outage-on-january-4th-2021/)）。
-
-### 回归 SRE 正传
-
-- [CTL-04｜控制器振荡与稳定性：采样周期、PID 与积分饱和、抖动抑制与多控制器互扰](https://zyaochen.github.io/sre-control/04-oscillation-stability/)：推导纯时滞驱动锯齿振荡的相位裕度边界。
-- [CTL-09｜自动扩缩控制环](https://zyaochen.github.io/sre-control/09-autoscaling-loops/) 与 [CTL-10｜预测式扩缩与容量缓冲](https://zyaochen.github.io/sre-control/10-predictive-scaling-headroom/)：落地 Pause 热节点池、非对称阻尼与前馈预扩。
-- [RT-17｜优雅启动、预热与零中断停机](https://zyaochen.github.io/sre-runtime/17-graceful-shutdown-startup-probes/) 与 [PM-13｜Slack 2021 复工瘫痪](https://zyaochen.github.io/outage-anatomy/13-slack-2021-tgw-metastable/)：压缩预热死区并防范反向缩容灾难。
+- **反模式 3：无错误率守卫的纯流量/CPU 缩容**。上游网络丢包致到达流量虚低时，自动缩容会砍掉健康副本，网络恢复后瞬间压垮残存实例（PM-13 与 PM-08 [[11]](https://slack.engineering/slacks-outage-on-january-4th-2021/)）。
 
 ---
 
@@ -286,12 +274,6 @@ $$Q_{\text{ramp,0}} = 24{,}000 \times 10\% = 2{,}400\text{ RPS}\;(\text{占冷�
 - **反模式 1：全舰队写死固定冷却窗且零抖动**。一次下游瞬断成为全局发令枪，将 200 台上游彻底锁相，每隔 30 秒齐步撞墙。
 - **反模式 2：把半开当成「一探即满血」的二值闸门**。冷启动下游往往仅剩 20% 有效产能，0% 瞬间切回 100% 必然触发二次雪崩 [[14]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/load_balancing/slow_start)。
 - **反模式 3：把 4xx 与合法慢调用混进小样本熔断窗口**。在 `n=10` 窗口下，正常尾部波动即可让舰队误跳率逼近 100%，把无故障系统自锁成全站中断 [[13]](https://resilience4j.readme.io/docs/circuitbreaker)。
-
-### 回归 SRE 正传
-
-- [CTL-08｜熔断与异常摘除的动态行为：半开探测、恢复振荡、摘除上限与负载均衡联动](https://zyaochen.github.io/sre-control/08-circuit-breaker-outlier/)：系统分析半开惊群、恢复振荡与慢启动斜坡。
-- [CTL-05｜自适应并发限制](https://zyaochen.github.io/sre-control/05-adaptive-concurrency/) 与 [RT-05｜线程池、工作窃取与进程内舱壁](https://zyaochen.github.io/sre-runtime/05-thread-pools-bulkheads/)：以连续自适应准入与舱壁替代二值熔断。
-- [PM-14｜Roblox 2021 73 小时大停机](https://zyaochen.github.io/outage-anatomy/14-roblox-2021-consul-73h/)：对照高频探测与控制面过载互相锁死的公开复盘。
 
 ---
 
@@ -376,12 +358,6 @@ $$P_{\text{hedged}}(20) = 1 - (1 - 0.0001)^{20} = 0.200\%\;(\text{改善 } 91.1\
 - **反模式 2：跨主机传递绝对墙钟时间戳作截止期**。数据中心服务器即便部署 NTP，几十毫秒的时钟偏置仍足以在 200 ms 链路里批量误杀健康请求 [[16]](https://grpc.io/blog/deadlines/)。
 - **反模式 3：无预算约束开启全量 Hedged Requests**。面对单机毛刺是利器，面对全集群共因过载则是瞬间翻倍流量的雪崩加速器 [[17]](https://research.google/pubs/the-tail-at-scale/)。
 
-### 回归 SRE 正传
-
-- [CTL-07｜重试预算与截止时间传播](https://zyaochen.github.io/sre-control/07-retry-budget-deadline/)：详述相对剩余超时传播、最低预算短路与取消信号链。
-- [CTL-02｜排队论给控制器的约束](https://zyaochen.github.io/sre-control/02-queueing-for-controllers/) 与 [RT-08｜进程内队列、缓冲与背压](https://zyaochen.github.io/sre-runtime/08-inprocess-backpressure-memory-queues/)：剖析槽位饥饿与出队前寿命校验。
-- [OBS-02｜OpenTelemetry 埋点与上下文传播](https://zyaochen.github.io/sre-observability/02-otel-sdk-context/)：防止异步跨线程断链，保障 Deadline 与 Trace 贯通。
-
 ---
 
 ## 演练 5 · 金丝雀低流量漏检高并发缺陷：统计功效不足与多指标误报
@@ -421,7 +397,7 @@ $$P_{\text{hedged}}(20) = 1 - (1 - 0.0001)^{20} = 0.200\%\;(\text{改善 } 91.1\
 - **根治架构**：
   - 生产流量影子镜像前置：在切入任何真实流量前，用网关将 1.3x 单机流量异步镜像至隔离 Canary Pod（写接口必须染色走沙箱/Mock 下游，严禁双写污染真实资金表），零用户损伤验证锁竞争、GC 与 P99。
   - mSPRT 始终有效序贯检验 + 正交指标收敛：用混合序贯概率比检验（mSPRT）替代固定样本检验 [[20]](https://arxiv.org/abs/1512.04922)，允许每 10–30 秒连续评估提前止损且全局严格守住 $`\alpha \le 0.05`$；阻断指标收敛至 3–4 个正交维度（5xx、P99、饱和度/锁等待、业务核心校验）。
-  - 业务语义校验机制与四环渐进：结合影子响应 Diff 与业务语义拨测堵住只看 5xx 的盲区（对照 2025 年 Anthropic 静默退化事故 [PM-22](https://zyaochen.github.io/outage-anatomy/22-anthropic-2025-silent-degrade/)），严格按 `影子 1.3x -> 1.3% 单机实流 -> 5% 单 AZ -> 25% -> 100%` 自动燃烧率校验机制推进 [[18]](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)。
+  - 业务语义校验机制与四环渐进：结合影子响应 Diff 与业务语义拨测堵住只看 5xx 的盲区，严格按 `影子 1.3x -> 1.3% 单机实流 -> 5% 单 AZ -> 25% -> 100%` 自动燃烧率校验机制推进 [[18]](https://argo-rollouts.readthedocs.io/en/stable/features/analysis/)。
 
 ### 快速量级估算
 
@@ -460,12 +436,6 @@ $$\text{Bad}_{\text{canary,30s}} = 130 \times 30 \times 0.20 = 780\;(0.0060\%\te
 - **反模式 1：给 1% 金丝雀起多台 Pod 均匀分流**。单机并发被稀释至生产的一半甚至三分之一，锁争用、连接池泄漏与内存拐点在灰度期全数隐身 [[19]](https://sre.google/workbook/canarying-releases/)。
 - **反模式 2：用固定样本检验每 30 秒偷看十几个非正交指标**。假阳性率飙破 40%，最终逼得团队养成手动跳过自动分析检查的习惯 [[20]](https://arxiv.org/abs/1512.04922)。
 - **反模式 3：对非幂等写接口无染色直接镜像生产流量**。扣款与库存扣减若原样双发至生产存储，会直接造成双倍扣款与资金账务污染。
-
-### 回归 SRE 正传
-
-- [CTL-15｜金丝雀的统计判定：样本量与功效、SPRT 与 mSPRT 序贯检验、多重比较与偷看问题](https://zyaochen.github.io/sre-control/15-canary-sequential-testing/)：推导样本量、FWER 膨胀与 mSPRT 实现。
-- [CTL-14｜渐进发布控制器](https://zyaochen.github.io/sre-control/14-progressive-delivery-controllers/) 与 [SRE-09｜变更是头号故障源](https://zyaochen.github.io/sre-runbook/09-change-management/)：落地分环模板与自动回滚保护机制。
-- [OBS-16｜变更感知与自动定界工程](https://zyaochen.github.io/sre-observability/16-change-aware-triage/) 与 [PM-22｜Anthropic 2025 静默劣化](https://zyaochen.github.io/outage-anatomy/22-anthropic-2025-silent-degrade/)：对照静默退化教训补齐业务语义校验机制。
 
 ---
 

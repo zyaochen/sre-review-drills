@@ -104,12 +104,6 @@ $$\text{Top }1\% = \frac{H(1{,}000)}{H(100{,}000)} = 61.91\%, \qquad \text{Top }
 - **反模式 2：备 CDN 平时设为 0% 冷备省维护费**。0% 流量既让缓存彻底冰冷，又让证书、WAF 与回源白名单暗中失配，真切流时先撞 403/525 错失止血窗。
 - **反模式 3：无视不可缓存响应开启全局请求合并**。将带用户私密状态的 URL 纳入 Collapsed Forwarding 会把并发请求强行串行化，瞬间拖垮 P99 延迟 [[4]](https://docs.fastly.com/en/guides/request-collapsing)。
 
-### 回归 SRE 正传
-
-- [EDGE-03｜多 CDN 融合与实时切换：健康探测防震荡、权重收敛完整链路与单一运营商退化逃逸](https://zyaochen.github.io/sre-edge/03-multi-cdn-orchestration/)：详解多 CDN 权重完整链路、温备比例与切回迟滞。
-- [EDGE-05｜多层 CDN 缓存与 Origin Shield](https://zyaochen.github.io/sre-edge/05-multi-tier-cache-origin-shield/) 与 [EDGE-07｜请求合并与回源惊群治理](https://zyaochen.github.io/sre-edge/07-request-coalescing-thundering-herd/)：深入二级护盾与 Hit-for-Pass 避坑。
-- [PM-03｜Fastly 2021 全球 503：单客户有效配置如何引爆潜伏缺陷](https://zyaochen.github.io/outage-anatomy/03-fastly-2021-edge-503/)：复盘单家全球 CDN 瞬间 503 的跨层冲击。
-
 ---
 
 ## 演练 2 · Edge 缓存键投毒与多租户串页止血：为何全站 Purge-All 与粗放 Vary 会制造二次雪崩
@@ -193,12 +187,6 @@ $$E_{\text{straggler}} = 500 \times \frac{2}{200} \times 180 = 900\text{ 次残�
 - **反模式 2：恐慌按下全站 Purge-All 或追加 `Vary: User-Agent, Cookie`**。两者都会瞬间掀翻 92% 边缘护盾，把 10 万+ RPS 砸垮 3 万上限源站，将 3% 切片故障升级为全站宕机。
 - **反模式 3：仅凭 URL 文件后缀在边缘强行覆写源站缓存头**。后端路由宽容解析与边缘后缀正则的语义错位，是 Web Cache Deception 串页的经典根因 [[6]](https://portswigger.net/web-security/web-cache-deception)。
 
-### 回归 SRE 正传
-
-- [EDGE-06｜缓存键设计与缓存投毒防线：查询参数爆炸、Vary 碎片化与 Web Cache Deception](https://zyaochen.github.io/sre-edge/06-cache-key-vary-poisoning/)：剖析 Unkeyed Header 投毒与 Vary 爆炸边界。
-- [EDGE-08｜全局瞬时失效与版本化缓存](https://zyaochen.github.io/sre-edge/08-global-purge-cache-invalidation/)：详解 Hard/Soft Purge、掉队 POP 尾延迟与 Epoch 盐备用保护。
-- [SEC-17｜应用边界防护与规则安全变更](https://zyaochen.github.io/sre-security/17-waf-bot-edge-guardrails/) 与 [PM-02｜Cloudflare 2019 WAF 事故](https://zyaochen.github.io/outage-anatomy/02-cloudflare-2019-waf-regex/)：强调应急边缘规则同样须过灰度与 CPU 耗时校验机制。
-
 ---
 
 ## 演练 3 · 单国运营商 BGP/DNS 断链但全球大盘全绿：拆穿分母稀释与幸存者偏差
@@ -275,12 +263,6 @@ $$Q_{\text{ISP}} = 1{,}120.0\text{ RPS}\;(\text{占源站上限 }2.49\%), \quad 
 - **反模式 1：将端侧 RUM 上报域托管在与主业务相同的 CDN 前缀下**。黑洞同时吞噬业务包与错误信标，令监控面板呈现零报错完美假绿。
 - **反模式 2：只盯全球聚合错误率，或因单国舆情恐慌触发全球切商**。全球分母抹平 1% 以下区域灾难，而全球盲切则直接把 0.80% 局部故障放大成 100% 全球源站雪崩。
 - **反模式 3：不设最小样本量或凭单台探针自动切 CDN**。单探针 2% 抖动会让 1-of-5 策略误报率冲到 9.61%，引发高频缓存清空与路由抖动。
-
-### 回归 SRE 正传
-
-- [EDGE-17｜全球 RUM 与合成拨测体系](https://zyaochen.github.io/sre-edge/17-global-rum-synthetic-observability/) 与 [OBS-13｜黑盒拨测与真实用户体验（RUM）](https://zyaochen.github.io/sre-observability/13-synthetic-rum-blackbox/)：深入带外信标、切片告警与多数派拨测。
-- [EDGE-01｜Anycast 与边缘接入](https://zyaochen.github.io/sre-edge/01-anycast-bgp-edge-ingress/) 与 [EDGE-02｜DNS 全球流量调度](https://zyaochen.github.io/sre-edge/02-dns-global-traffic-routing/)：落地 EDNS0 ECS 与 BGP 局部逃逸。
-- [NET-11｜互联网边界与全局调度](https://zyaochen.github.io/sre-network/11-internet-bgp-anycast/)：剖析 BGP 路由泄露机理与跨国互联路径诊断。
 
 ---
 
@@ -361,12 +343,6 @@ $$D_{\text{exit}} = 1 - \frac{112{,}000}{820{,}230.4} = 86.35\%, \qquad \text{�
 - **反模式 1：客户端、网关、RPC 各自开启看似克制的 2–4 次重试**。跨层串联按乘法而非加法放大，15 秒毛刺即可引爆 8.20 倍永久亚稳态 [[16]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
 - **反模式 2：采用固定延迟或无抖动退避**。同步超时终端会在同一毫秒集体拍打网关制造 25 倍脉冲波，必须强制叠加 Full Jitter 打散相位 [[17]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)。
 - **反模式 3：亚稳态锁死时只小幅限流 10%–20% 或滚动重启后端**。重启只会进一步削减在线算力，小幅限流跨不过 86.35% 退坑门槛，必须边缘深度快败一次性清空队列。
-
-### 回归 SRE 正传
-
-- [EDGE-13｜移动端弱网与网络切换韧性](https://zyaochen.github.io/sre-edge/13-mobile-weak-network-resilience/) 与 [EDGE-14｜端侧重试、熔断与优雅降级](https://zyaochen.github.io/sre-edge/14-client-retry-backoff-degradation/)：落地端侧令牌桶、首屏备用保护与 QUIC 迁移。
-- [CTL-03｜亚稳态故障](https://zyaochen.github.io/sre-control/03-metastable-failures/) 与 [CTL-07｜重试预算与截止时间传播](https://zyaochen.github.io/sre-control/07-retry-budget-deadline/)：推导亚稳态相变条件与全链路重试预算。
-- [SRE-15｜依赖治理：超时、重试预算、熔断、降级与亚稳态故障](https://zyaochen.github.io/sre-runbook/15-dependency-governance/)：查阅值班脱离重试亚稳态的标准动作。
 
 ---
 
@@ -450,12 +426,6 @@ $$\text{Cost}_{\text{warm}} = 14{,}400 \times 0.08 \times 35 = 1{,}152.0 \times 
 - **反模式 1：对音视频分片实施边缘 HTTP 429 硬拒载**。硬限流只会引发播放器缓冲枯竭、高卡顿率与高密重试，同时输掉体验与带宽曲线。
 - **反模式 2：只看 CDN 账单把大流量裸切去冷备 CDN 躲 95 峰**。公有云公网出口单价远高于 CDN 分发单价，冷备 20% 未命中会在 35 小时内把 20.16 万美元直接拱手送给云厂商。
 - **反模式 3：放任 OTA 与资源预下载在晚高峰无校验机制抢带宽**。可延迟后台大包与直播高峰叠加最容易顶破 36 小时悬崖，造成全月带宽成本翻倍。
-
-### 回归 SRE 正传
-
-- [EDGE-19｜CDN 95 计费与出口税 FinOps](https://zyaochen.github.io/sre-edge/19-cdn-95th-billing-egress-finops/)：系统推导 CDN 95 计费与云源站出口税联合优化公式。
-- [EDGE-12｜流媒体与大文件边缘分发](https://zyaochen.github.io/sre-edge/12-streaming-media-edge-delivery/) 与 [EDGE-20｜全球边缘混沌演练与整网逃逸](https://zyaochen.github.io/sre-edge/20-edge-chaos-pop-evacuation-drill/)：落地 ABR 平滑削峰与冷热逃逸演练。
-- [PLT-16｜云平台 FinOps 与可靠性成本权衡](https://zyaochen.github.io/sre-platform/16-cloud-finops-unit-economics/)：把带宽、出口税与容灾冗余纳入统一单位成本治理。
 
 ---
 

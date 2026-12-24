@@ -102,12 +102,6 @@ $$Q_{\text{redis,L1}} = \frac{120}{3.0} = 40.0\text{ QPS}\;(\text{压缩 } 3{,}7
 - **反模式 2：直接调用无超时的 `singleflight.Do()` 且不设 L1 本地缓存**。单次领跑慢查卡住 2 秒会连带受波及拖死全集群 30 万协程；且面对整点对齐过期的 200 个热键，跨 120 Pod 的「每机 1 次」汇总仍会 10 倍打爆数据库连接池 [[3]](https://pkg.go.dev/golang.org/x/sync/singleflight)。
 - **反模式 3：所有缓存统一设整数 TTL 且无异步续期**。统一 60 秒 TTL 在大促整点预热下等于人为制造定时共振雪崩；必须叠加随机 TTL 抖动并对核心爆款实施逻辑过期与 XFetch 提前刷新 [[4]](https://www.vldb.org/pvldb/vol8/p886-vattani.pdf)。
 
-### 回归 SRE 正传
-
-- [DATA-14｜内存缓存高可用：Redis 单线程阻塞、大 Key/热 Key、穿透击穿雪崩、fork 写时拷贝与槽迁移](https://zyaochen.github.io/sre-data/14-redis-cache-anomalies/)：系统梳理热键识别、多级缓存分级与穿透击穿雪崩防御体系。
-- [DATA-15｜缓存与数据库一致性：Cache-Aside 并发脏写、延迟双删盲区、CDC 异步失效与 Lease 租约保护机制](https://zyaochen.github.io/sre-data/15-cache-db-consistency/)：详解 Memcache Leases 语义、CDC 主动失效与强弱一致边界切分。
-- [EDGE-07｜请求合并与回源惊群治理：Collapsed Forwarding、stale-while-revalidate 与热点失效防雪崩](https://zyaochen.github.io/sre-edge/07-request-coalescing-thundering-herd/) 与 [CTL-03｜亚稳态故障：触发与维持效应、迟滞环、重试放大与恢复所需的降载深度](https://zyaochen.github.io/sre-control/03-metastable-failures/)：剖析请求合并的超时保护机制与重试维持效应。
-
 ---
 
 ## 演练 2 · Redis 集群扩缩容槽位迁移导致 P99 尾延迟毛刺
@@ -184,12 +178,6 @@ $$T_{\text{parallel}} = \frac{8{,}192\text{ MiB}}{20\text{ MiB/s}} = 409.6\text{
 - **反模式 2：扩容期间单源并发迁移多槽并开无节制管道批量**。既挤爆源端网卡与主线程，又让海量请求反复遭遇 `-ASK` 重定向（增 1 RTT 与 `ASKING` 指令）或因多键跨槽触发 `-TRYAGAIN` 重试风暴 [[6]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。
 - **反模式 3：在线主节点直接执行 `--bigkeys` 或同步 `DEL` 删百兆大键**。高频全库扫描挤占主线程 CPU，同步 `DEL` 40 万字段会原地制造百毫秒级冻结；清理大键必须走 `UNLINK` 并开启 `lazyfree` 异步回收 [[9]](https://redis.io/docs/latest/operate/oss_and_stack/management/optimization/memory-optimization/)。
 
-### 回归 SRE 正传
-
-- [DATA-14｜内存缓存高可用：Redis 单线程阻塞、大 Key/热 Key、穿透击穿雪崩、fork 写时拷贝与槽迁移](https://zyaochen.github.io/sre-data/14-redis-cache-anomalies/)：完整解剖 Redis 事件循环、大键拆解与槽位平滑迁移。
-- [DATA-04｜连接池、执行计划与雪崩保护：Little 定律算池容量、统计失真、计划跳变与 SQL 熔断](https://zyaochen.github.io/sre-data/04-pool-slowquery-overload/) 与 [RT-05｜线程池、工作窃取与进程内舱壁：队列无界、父子任务死锁与上下文切换崩塌](https://zyaochen.github.io/sre-runtime/05-thread-pools-bulkheads/)：阐述按分片舱壁隔离连接池防连带受波及。
-- [CTL-02｜排队论给控制器的约束：利特尔定律、利用率拐点、尾延迟放大与滞后信号](https://zyaochen.github.io/sre-control/02-queueing-for-controllers/)：复盘单线程停顿与重试队列的耦合发散。
-
 ---
 
 ## 演练 3 · Kafka 消费组反复 Rebalance 导致全链路消费停摆
@@ -264,13 +252,7 @@ $$T_{\text{batch,good}} = 50 \times 0.075 = 3.75\text{ s}, \qquad \text{Margin} 
 
 - **反模式 1：积压告警一响就盲目扩容 Pod 或调大 `max.poll.records`**。Eager 风暴中每次增减副本都追加一轮 18 秒全局停顿；调大单批拉取量只会让积压满包更容易超出 `max.poll.interval.ms` [[10]](https://kafka.apache.org/documentation/)；且消费者数超过分区数（$`N > P`$）后新增副本完全闲置。
 - **反模式 2：在无状态 Deployment 上配静态 `group.instance.id` 或把 `session.timeout.ms` 设得短于重启耗时**。滚动升级新旧 Pod 重叠启动会触发同 ID 互踢；会话超时短于 20 秒重启时间则静态成员形同虚设 [[11]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-345%3A+Introduce+static+membership+protocol+to+reduce+consumer+rebalances)。
-- **反模式 3：把消息丢进无界异步线程池后立即自动提交位移**。Pod 一旦 OOM 崩溃，已提前提交但尚未落库的数万条订单将永久丢失；参考 [PM-07](https://zyaochen.github.io/outage-anatomy/07-aws-kinesis-2020-threads/) 的教训，无界线程与连接膨胀本身也会反噬协调面。
-
-### 回归 SRE 正传
-
-- [DATA-16｜分布式消息与流存储：Kafka ISR 水位与 Unclean 选主、页缓存污染、Rebalance 风暴与积压追赶](https://zyaochen.github.io/sre-data/16-kafka-pulsar-log-stream/)：深度拆解 Kafka 协调器状态机、重平衡协议演进与积压恢复算术。
-- [RT-13｜消息消费端可靠性与反压：Rebalance 风暴、提交偏移量陷阱与异常配置消息隔离](https://zyaochen.github.io/sre-runtime/13-message-consumer-rebalance/)：给出 `pause()/resume()` 进程内反压循环与顺序位移提交标准模板。
-- [CTL-03｜亚稳态故障：触发与维持效应、迟滞环、重试放大与恢复所需的降载深度](https://zyaochen.github.io/sre-control/03-metastable-failures/) 与 [PM-07｜AWS Kinesis 2020 扩容崩塌：全连接线程撞墙与跨服务连带受波及](https://zyaochen.github.io/outage-anatomy/07-aws-kinesis-2020-threads/)：理解成员变更风暴如何演变为自持故障。
+- **反模式 3：把消息丢进无界异步线程池后立即自动提交位移**。Pod 一旦 OOM 崩溃，已提前提交但尚未落库的数万条订单将永久丢失；参考 PM-07 的教训，无界线程与连接膨胀本身也会反噬协调面。
 
 ---
 
@@ -348,12 +330,6 @@ $$N_{\text{keys,7d}} = 3{,}000 \times 86{,}400 \times 7 = 1.814 \times 10^9, \qq
 - **反模式 2：拿数据库 100% 物理上限减当前实时 TPS 设定回放速度**。利用率越过 80% 尾延迟即非线性发散，10% 的实时流量波峰即可把核心库推过 100% 崩溃壁垒并诱发重试雪崩 [[5]](https://sre.google/sre-book/addressing-cascading-failures/)。
 - **反模式 3：不区分瞬态与确定性错误，放任异常配置无限重试循环**。缺少最大投递次数封顶与零重试分流，2% 异常配置足以吞掉 91% 并发并持续制造数据库锁冲突与日志风暴 [[16]](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html)。
 
-### 回归 SRE 正传
-
-- [RT-13｜消息消费端可靠性与反压：Rebalance 风暴、提交偏移量陷阱与异常配置消息隔离](https://zyaochen.github.io/sre-runtime/13-message-consumer-rebalance/) 与 [RT-14｜异步任务队列、分布式定时与幂等工程：租约续期、重入防抖与惊群定时风暴](https://zyaochen.github.io/sre-runtime/14-job-queues-cron-idempotency/)：落地异常配置分流、独立 Redrive 速率桶与防重幂等设计。
-- [DATA-04｜连接池、执行计划与雪崩保护：Little 定律算池容量、统计失真、计划跳变与 SQL 熔断](https://zyaochen.github.io/sre-data/04-pool-slowquery-overload/)：结合主库写水位与独立低优连接池保护核心库。
-- [CTL-06｜弃载：自适应 LIFO 与 CoDel、优先级与按成本弃载、弃载点选在哪一层](https://zyaochen.github.io/sre-control/06-load-shedding/) 与 [CTL-05｜自适应并发限制：AIMD、Vegas、Gradient 算法、最小 RTT 估计与并发上限漂移](https://zyaochen.github.io/sre-control/05-adaptive-concurrency/)：将回放限速升级为反馈完整链路控制器。
-
 ---
 
 ## 演练 5 · 有状态流计算 Checkpoint 反压超时与状态膨胀
@@ -427,14 +403,8 @@ $$W_{\text{phys,tuned,steady}} = 19.53 \times 7 = 136.72\text{ MiB/s}, \qquad W_
 ### 致命反模式
 
 - **反模式 1：反压下盲目拉大 `checkpoint.timeout` 并增加并发检查点数**。面对 327 秒级屏障堵塞，放宽超时并允许并发检查点会让多轮屏障滞留缓冲与状态后端，加剧内存与存储写放大并拉长恢复时间。
-- **反模式 2：把 Unaligned Checkpoint 当成永久默认开关而放弃治理反压**。Unaligned 仅把在途数据压力转嫁给对象存储与重启恢复 [[18]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)；不消除 Sink 瓶颈、热键倾斜与状态膨胀，最终仍会演变为数小时延迟或磁盘耗尽崩溃（类似 [PM-14](https://zyaochen.github.io/outage-anatomy/14-roblox-2021-consul-73h/) 中底层存储文件持续膨胀拖垮集群的教训）。
+- **反模式 2：把 Unaligned Checkpoint 当成永久默认开关而放弃治理反压**。Unaligned 仅把在途数据压力转嫁给对象存储与重启恢复 [[18]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)；不消除 Sink 瓶颈、热键倾斜与状态膨胀，最终仍会演变为数小时延迟或磁盘耗尽崩溃（类似 PM-14 中底层存储文件持续膨胀拖垮集群的教训）。
 - **反模式 3：配置 State TTL 却未开启 RocksDB Compaction Filter 后台清理**。默认读时过期对只写不读的僵尸黑产键毫无清理作用，过期数据永久滞留底层 SST，继续维持 16 倍写放大直到把本地 NVMe 写停顿 [[20]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/state_backends/) [[19]](https://github.com/facebook/rocksdb/wiki/Write-Stalls)。
-
-### 回归 SRE 正传
-
-- [DATA-24｜派生数据与有状态流处理：CDC 物化视图、Chandy-Lamport 检查点、Watermark 迟到数据与端到端精确一次](https://zyaochen.github.io/sre-data/24-derived-data-stream-consistency/)：深入 Chandy-Lamport 异步屏障快照与对齐/非对齐检查点机制。
-- [DATA-03｜后台回收与尾延迟雪崩：RocksDB Compaction 写停顿、PostgreSQL XID 回卷与 InnoDB Purge](https://zyaochen.github.io/sre-data/03-compaction-gc-stall/)：推导 LSM-Tree 写放大公式、L0 停顿阈值与 NVMe 带宽预算。
-- [RT-08｜进程内队列、缓冲与背压：Bounded Queue、对象池副作用与慢消费者内存拖垮](https://zyaochen.github.io/sre-runtime/08-inprocess-backpressure-memory-queues/)、[OBS-03｜采集网关流水线与背压控制：OTel Collector 批处理、memory_limiter 防 OOM、本地磁盘队列与一致性路由](https://zyaochen.github.io/sre-observability/03-collector-pipeline-backpressure/) 与 [PM-14｜Roblox 2021 73 小时大停机：Consul 流式竞争、BoltDB 膨胀与遥测死锁](https://zyaochen.github.io/outage-anatomy/14-roblox-2021-consul-73h/)：从跨层流水线背压审视状态膨胀风险。
 
 ---
 
